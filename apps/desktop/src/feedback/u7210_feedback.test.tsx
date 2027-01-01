@@ -5,14 +5,14 @@ import {
   screen,
   waitFor,
 } from "@solidjs/testing-library";
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Check } from "@contracts/feedback/Check";
 import type { Filed } from "@contracts/feedback/Filed";
 import { RpcError, type FeedbackFacts } from "../app/seam";
 import {
-  ConnectedProjectContext,
   connectProject,
+  type ConnectedProject,
 } from "../state/connectedProject";
 import {
   field as filter,
@@ -77,15 +77,17 @@ const mount = async (
     () => 0,
   );
 
+  const [connection, setConnection] = createSignal<ConnectedProject | undefined>(connected);
+
   render(() => (
-    <ConnectedProjectContext value={connected}>
-      <Feedback notify={(candidate) => toasts.push(candidate)} />
-    </ConnectedProjectContext>
+    <Feedback notify={(candidate) => toasts.push(candidate)} app={app} connection={connection} project={() => "/p"} />
   ));
   await connected.rail.settled();
 
   return {
     app,
+    connected,
+    setConnection,
     sends,
     toasts,
     answer: (next: () => Promise<Filed>) => {
@@ -161,9 +163,7 @@ it("u7210a_the_command_list_offers_send_feedback", async () => {
   connected.app.feedbackFacts = read;
   app.handlers["feedback.check"] = () => ready;
   render(() => (
-    <ConnectedProjectContext value={connected}>
-      <Feedback notify={() => {}} />
-    </ConnectedProjectContext>
+    <Feedback notify={() => {}} app={connected.app} connection={() => connected} project={() => "/p"} />
   ));
   openSwitcher();
   await waitFor(() => expect(filter()).not.toBeNull());
@@ -496,4 +496,72 @@ it("fb11_a_long_log_is_cut_before_the_outcome_and_the_version", async () => {
   expect(encodeURIComponent(body).length).toBeLessThanOrEqual(6000);
   expect(body).toContain("## Done when");
   expect(body).toContain("- roundup 1.2.3 (abc)");
+});
+
+it("fb13_a_report_request_opens_the_dialog_across_a_daemon_reopen", async () => {
+  const { setConnection, connected } = await mount();
+
+  setConnection(undefined);
+  flush();
+  requestFeedback({ kind: "error", text: "Could not open the Terminal" });
+  await waitFor(() => expect(field().value).toBe("Could not open the Terminal"));
+  setConnection(connected);
+  flush();
+  await waitFor(() => expect(field().value).toBe("Could not open the Terminal"));
+});
+
+it("fb13_an_open_dialog_keeps_its_text_when_the_connection_is_replaced", async () => {
+  const { setConnection, connected } = await mount();
+
+  await open();
+  type("the Rail jumps");
+  setConnection(undefined);
+  flush();
+  expect(field().value).toBe("the Rail jumps");
+  setConnection(connected);
+  flush();
+  await waitFor(() => expect(refused()).toBe(false));
+  expect(field().value).toBe("the Rail jumps");
+});
+
+it("fb13_send_while_the_daemon_is_away_files_in_the_browser_or_shows_a_line", async () => {
+  const { app, sends, setConnection } = await mount();
+
+  await open();
+  setConnection(undefined);
+  flush();
+  await waitFor(() => expect(note()).toBe(copy.noDaemon));
+  await press();
+  await waitFor(() => expect(app.openedTargets).toHaveLength(1));
+  expect(new URL(sentTo(app)[0] ?? "").searchParams.get("title")).toBe("the Rail jumps");
+  expect(sends).toEqual([]);
+  await waitFor(() => expect(form()).toBeNull());
+});
+
+it("fb13_send_after_a_reopen_files_once_on_the_new_connection", async () => {
+  const { sends, setConnection, connected } = await mount();
+
+  await open();
+  setConnection(undefined);
+  flush();
+  await waitFor(() => expect(note()).toBe(copy.noDaemon));
+  setConnection(connected);
+  flush();
+  await waitFor(() => expect(note()).toBeUndefined());
+  await press();
+  await waitFor(() => expect(form()).toBeNull());
+  expect(sends).toHaveLength(1);
+});
+
+it("fb14_a_report_press_without_a_connection_is_kept_and_opens_later", async () => {
+  const { setConnection, connected } = await mount();
+
+  setConnection(undefined);
+  flush();
+  render(() => <DialogFailure message="Could not open the Terminal" dismiss={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Report…" }));
+  await waitFor(() => expect(field().value).toBe("Could not open the Terminal"));
+  setConnection(connected);
+  flush();
+  expect(field().value).toBe("Could not open the Terminal");
 });
