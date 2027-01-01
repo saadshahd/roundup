@@ -221,7 +221,6 @@ async fn rsr1a_a_restart_between_the_reply_and_the_last_step_finishes_it() {
 
     remove(&run, &id, "rsr1a-3").await;
     assert!(!on_rail(&run, &id).await);
-    // Each try moves the folder aside and a failed one moves it back.
     let deletes_left = run.dir.path().join("delete-fails");
     until("a delete fails and the folder stays", || {
         std::fs::read_to_string(&deletes_left)
@@ -268,7 +267,6 @@ async fn rsr1b_nothing_writes_in_the_folder_during_the_save() {
     let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
     std::fs::write(folder.join("fresh.txt"), "untracked").unwrap();
     std::fs::write(run.dir.path().join("folder"), folder.to_str().unwrap()).unwrap();
-    // `agent.spawn` replies before the program has written the log the save check reads.
     let launches = folder.join(format!("launches-{id}.jsonl"));
     until("the program logs its launch", || {
         std::fs::read_to_string(&launches).is_ok_and(|log| log.ends_with('\n'))
