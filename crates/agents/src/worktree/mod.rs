@@ -939,6 +939,8 @@ mod ci_branch;
 mod comparison;
 mod owned;
 pub use owned::Starts;
+mod change_blobs;
+pub use change_blobs::{Side, changes_ref};
 mod shell_calls;
 pub use shell_calls::{Before, Listing};
 mod remote_main;

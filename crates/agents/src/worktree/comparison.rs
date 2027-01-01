@@ -565,7 +565,7 @@ pub(super) fn numstat_row(row: &str) -> Option<LineCounts> {
     })
 }
 
-const CONTENT_LIMIT: usize = 4 * 1024 * 1024;
+pub(super) const CONTENT_LIMIT: usize = 4 * 1024 * 1024;
 const BUDGET: u64 = 16 * 1024 * 1024;
 
 fn validate_comparison_path(path: &str) -> Result<(), RpcError> {
