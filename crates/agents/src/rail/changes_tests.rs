@@ -98,7 +98,7 @@ fn seeded() -> (tempfile::TempDir, Rail) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn whc2a_every_turn_end_hands_what_was_written_to_the_record() {
+async fn whc2a_every_turn_end_hands_off() {
     let (_dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let ws = shared
         .rail()
@@ -181,7 +181,75 @@ async fn whc2a_every_turn_end_hands_what_was_written_to_the_record() {
 }
 
 #[test]
-fn whc2b_one_row_per_file_with_one_part_per_checkout() {
+fn whc2a_twenty_one_and_two_files_with_one_in_both_make_twenty_two() {
+    let (_dir, rail) = seeded();
+    for n in 0..21 {
+        write(&rail, "2", "/co", &format!("f{n}.rs"), Some('1'), Some('2'));
+    }
+    write(&rail, "3", "/co", "f0.rs", Some('1'), Some('2'));
+    write(&rail, "3", "/co", "extra.rs", Some('1'), Some('2'));
+    assert!(listed(&rail, "1").is_empty());
+    rail.hand_off(&["2".into(), "3".into()]).unwrap();
+    assert_eq!(listed(&rail, "1").len(), 22);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn whc2a_every_turn_end_hands_off_as_done_error_stopped_or_continued() {
+    let (_dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let ws = shared
+        .rail()
+        .insert(NodeKind::Workstream, "ws", None, None)
+        .unwrap()
+        .base
+        .id;
+    let earlier = running_agent(&shared, Some(&ws));
+    write(
+        &shared.rail(),
+        &earlier,
+        "/co",
+        "earlier.rs",
+        Some('1'),
+        Some('2'),
+    );
+    shared
+        .rail()
+        .hand_off(std::slice::from_ref(&earlier))
+        .unwrap();
+    write(
+        &shared.rail(),
+        &earlier,
+        "/co",
+        "now.rs",
+        Some('1'),
+        Some('2'),
+    );
+    let names = || -> Vec<String> {
+        listed(&shared.rail(), &ws)
+            .into_iter()
+            .map(|f| f.0)
+            .collect()
+    };
+    assert_eq!(names(), ["/repo:earlier.rs"]);
+
+    let endings = [
+        Observation::Failed("boom".into()),
+        Observation::Exit { code: Some(1) },
+        Observation::Stopped,
+        Observation::Exit { code: Some(0) },
+    ];
+    for (n, ending) in endings.into_iter().enumerate() {
+        let id = running_agent(&shared, Some(&ws));
+        let file = format!("end{n}.rs");
+        write(&shared.rail(), &id, "/co", &file, Some('1'), Some('2'));
+        assert!(!names().iter().any(|f| f.ends_with(&file)));
+        shared.observe(Actor::daemon(), &id, "1", ending).unwrap();
+        assert!(names().iter().any(|f| f.ends_with(&file)), "{n}");
+        assert!(names().iter().any(|f| f.ends_with("earlier.rs")));
+    }
+}
+
+#[test]
+fn whc2b_one_file_by_several_hands() {
     let (_dir, rail) = seeded();
     write(&rail, "2", "/co", "f.rs", Some('1'), Some('2'));
     rail.hand_off(&["2".into()]).unwrap();
@@ -232,7 +300,7 @@ fn whc2b_one_row_per_file_with_one_part_per_checkout() {
 }
 
 #[test]
-fn whc2c_entries_go_to_the_nearest_workstream_and_groups_and_modes_collect_nothing() {
+fn whc2c_writes_go_to_the_workstream_they_were_made_in() {
     let (_dir, mut rail) = seeded();
     write(&rail, "4", "/co", "g.rs", Some('1'), Some('2'));
     rail.hand_off(&["4".into()]).unwrap();
