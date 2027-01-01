@@ -67,6 +67,7 @@ pub(crate) struct Store {
     pub(crate) work: Arc<Notify>,
     depth: u32,
     pub(crate) moved: std::collections::HashMap<u32, String>,
+    pub(crate) slept: std::collections::HashMap<String, i64>,
 }
 
 impl Store {
@@ -76,6 +77,7 @@ impl Store {
             work: Arc::new(Notify::new()),
             depth: 0,
             moved: std::collections::HashMap::new(),
+            slept: std::collections::HashMap::new(),
         })
     }
 

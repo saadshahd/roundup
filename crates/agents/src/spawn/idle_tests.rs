@@ -126,7 +126,7 @@ async fn a5556c_start_paths_require_explicit_input() {
         Observation::Signal(serde_json::json!({"hook_event_name":"UserPromptSubmit","prompt":"earlier request"})), None).unwrap();
     assert!(earlier.input_started());
     shared.runs().put(&node.id, Slot::Running(earlier));
-    let (done, _completion) = oneshot::channel();
+    let (done, _completion) = tokio::sync::watch::channel(None);
     let conversation = "00000000-0000-4000-8000-000000000001";
     let mut runs = HashMap::from([(
         crate::id::AgentId::parse(&node.id).unwrap(),

@@ -236,26 +236,23 @@ impl Messages {
             ctx.emit(EventData::MessageDelivered(message.clone().into()));
         }
         if message.status == MessageStatus::Pending && receiver_status.is_some() {
-            let resume = receiver_status
-                .as_ref()
-                .filter(|n| n.asleep())
-                .map(|n| n.id.clone());
+            let asleep = receiver_status.as_ref().is_some_and(sleeping);
+            let by = match ctx.actor.kind {
+                ActorKind::User => Actor::user(),
+                _ => Actor::daemon(),
+            };
             let inner = Arc::clone(&self.inner);
-            let to = p.to.clone();
+            let (to, id) = (p.to.clone(), message.id);
             let mut delivery = Handoff(Some(Box::pin(crate::pushes::carrying_ledger_hold(
                 async move {
-                    if let Some(job) = resume {
-                        let ctx = Ctx {
-                            actor: Actor::user(),
-                            bus: inner.bus.clone(),
-                            touches: Arc::clone(&inner.touches),
-                        };
-                        let id = serde_json::json!({"id": job});
-                        if let Err(err) = inner.agents.call(&ctx, "agent.resume", id).await {
-                            log::warn!("resume of {job} for a Message failed: {err}");
-                        }
+                    if asleep {
+                        wake(&inner, &by, &to).await;
                     }
                     nudge(&inner, &to).await;
+                    if !asleep && slept_meanwhile(&inner, &to, id).await {
+                        wake(&inner, &by, &to).await;
+                        nudge(&inner, &to).await;
+                    }
                 },
             ))));
             let finished = match delivery.0.as_mut() {
@@ -277,4 +274,33 @@ impl Messages {
         };
         failure::with_waiting(&self.inner, message)
     }
+}
+
+fn sleeping(node: &RailNode) -> bool {
+    node.asleep()
+        || node
+            .status()
+            .is_some_and(|status| status.label == agents::ASLEEP)
+}
+
+async fn wake(inner: &Inner, by: &Actor, agent: &str) {
+    let ctx = Ctx {
+        actor: by.clone(),
+        bus: inner.bus.clone(),
+        touches: Arc::clone(&inner.touches),
+    };
+    let id = serde_json::json!({"id": agent});
+    if let Err(err) = inner.agents.call(&ctx, "agent.resume", id).await {
+        log::warn!("resume of {agent} for a Message failed: {err}");
+    }
+}
+
+async fn slept_meanwhile(inner: &Inner, agent: &str, message: u32) -> bool {
+    let pending = lock(&inner.store)
+        .get(message)
+        .is_ok_and(|found| found.is_some_and(|m| m.status == MessageStatus::Pending));
+    pending
+        && load_rail_nodes(inner)
+            .await
+            .is_ok_and(|nodes| nodes.iter().any(|n| n.id == agent && sleeping(n)))
 }

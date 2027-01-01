@@ -1,15 +1,11 @@
 use std::sync::Arc;
 
-use agents::{IDLE_END_AFTER, IdleWatch};
 use contracts::Kind;
 use contracts::agent::EndedBy;
-use rpc::RpcError;
 use serde_json::json;
-use tokio::time::Instant;
 
 use crate::a8473e::end_of;
 use crate::common::{Fixture, star, status_of, until_file};
-use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
 fn line(by: EndedBy) -> &'static str {
@@ -20,10 +16,7 @@ fn line(by: EndedBy) -> &'static str {
         EndedBy::Guard => {
             "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order."
         }
-        EndedBy::Asleep => {
-            "roundup slept your idle program; the user did not interrupt you. Go on with your order."
-        }
-        EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => "",
+        EndedBy::Asleep | EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => "",
     }
 }
 
@@ -44,23 +37,6 @@ fn signal(sig: &str, pid: &str) {
 }
 
 async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
-    if by == EndedBy::Asleep {
-        star(f.dir.path());
-        let (id, _) = idle_job(f, "job").await;
-        let attempt = f.attempt(&id).await;
-        let reported = move |_: &str| Ok::<_, RpcError>(vec![attempt.clone()]);
-        let (mut watch, t0) = (IdleWatch::default(), Instant::now());
-        f.agents
-            .end_idle_jobs(&mut watch, t0, &reported)
-            .await
-            .unwrap();
-        f.agents
-            .end_idle_jobs(&mut watch, t0 + IDLE_END_AFTER, &reported)
-            .await
-            .unwrap();
-        end_of(f, &id).await;
-        return id;
-    }
     let id = f.spawn(None, None).await.unwrap().id.clone();
     let pid = until_file(&f.dir.path().join("pid"))
         .await
@@ -120,7 +96,6 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
-        (EndedBy::Asleep, true),
         (EndedBy::UserStop, false),
         (EndedBy::AgentExit, false),
         (EndedBy::HostDied, false),
@@ -139,7 +114,6 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
-        (EndedBy::Asleep, true),
     ])
     .await;
 }

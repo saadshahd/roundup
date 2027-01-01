@@ -38,7 +38,6 @@ impl Agents {
                         conversation: None,
                         fork: false,
                         prompt: None,
-                        tells_own_stop: true,
                         publication: RailPublication::Immediate,
                         mode: Some(ResumeMode::Normal),
                         permission_mode: self.launcher.selected_permission_mode(id),
