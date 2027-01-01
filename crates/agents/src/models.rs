@@ -82,6 +82,21 @@ pub(crate) fn discard_launch(dir: &std::path::Path, id: &str) -> std::io::Result
     agy::discard(dir, id)
 }
 
+pub fn named(engine: Option<String>) -> Option<String> {
+    engine.map(|id| match (id.as_str(), claude_code::engines().first()) {
+        ("claude", Some((own, _))) => (*own).to_owned(),
+        _ => id,
+    })
+}
+
+fn unlisted(id: &str, engines: &[EngineOffer]) -> RpcError {
+    let ids: Vec<&str> = engines.iter().map(|offer| offer.id.as_str()).collect();
+    invalid(format!(
+        "engine {id:?} is not one the Daemon lists: {}",
+        ids.join(", ")
+    ))
+}
+
 pub(crate) fn adapter(engine: Option<&str>) -> Result<Adapter, RpcError> {
     match engine {
         None => Ok(Adapter::ClaudeCode),
@@ -241,15 +256,14 @@ fn check_in(
     model: Option<&str>,
     effort: Option<&str>,
 ) -> Result<(), RpcError> {
-    let offer = match engine {
+    let named = named(engine.map(str::to_owned));
+    let offer = match named.as_deref() {
         None => engines.first(),
         Some(id) => engines.iter().find(|offer| offer.id == id),
     }
-    .ok_or_else(|| {
-        invalid(match engine {
-            Some(id) => format!("engine {id:?} is not one the Daemon lists"),
-            None => "the Daemon lists no Engine".to_owned(),
-        })
+    .ok_or_else(|| match engine {
+        Some(id) => unlisted(id, engines),
+        None => invalid("the Daemon lists no Engine".to_owned()),
     })?;
     for (what, id, listed) in [
         ("model", model, &offer.models),
@@ -365,10 +379,9 @@ pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -
 }
 
 pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
-    match engine {
-        Some(id) if !list().engines.iter().any(|offer| offer.id == id) => Err(invalid(format!(
-            "engine {id:?} is not one the Daemon lists"
-        ))),
+    let engines = list().engines;
+    match named(engine.map(str::to_owned)).as_deref() {
+        Some(id) if !engines.iter().any(|offer| offer.id == id) => Err(unlisted(id, &engines)),
         _ => Ok(()),
     }
 }
@@ -923,5 +936,47 @@ mod tests {
         let opus = candidates.iter().find(|c| c.model == "opus").unwrap();
         assert_eq!(opus.tier, auto_route::Tier::Subscription);
         assert!((opus.headroom.remaining_pct - 60.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn lc36_an_engine_named_claude_starts_on_claude_code() {
+        assert_eq!(
+            named(Some("claude".to_owned())).as_deref(),
+            Some("claude-code")
+        );
+        assert!(check_engine(Some("claude")).is_ok());
+    }
+
+    #[test]
+    fn lc36_the_model_named_beside_claude_is_checked_against_claude_codes_offer() {
+        assert!(check_listed(Some("claude"), Some("opus"), None).is_ok());
+        let err = check_listed(Some("claude"), Some("nope"), None).unwrap_err();
+        let same = check_listed(Some("claude-code"), Some("nope"), None).unwrap_err();
+        assert_eq!(err.message, same.message);
+    }
+
+    #[test]
+    fn lc36_an_unlisted_engine_fails_naming_the_listed_ids() {
+        for err in [
+            check_engine(Some("gpt")).unwrap_err(),
+            check_listed(Some("gpt"), None, None).unwrap_err(),
+        ] {
+            assert!(
+                err.message
+                    .contains("engine \"gpt\" is not one the Daemon lists")
+            );
+            assert!(err.message.contains("claude-code"));
+        }
+    }
+
+    #[test]
+    fn lc36_claude_code_and_no_engine_are_unchanged() {
+        assert_eq!(
+            named(Some("claude-code".to_owned())).as_deref(),
+            Some("claude-code")
+        );
+        assert_eq!(named(None), None);
+        assert!(check_engine(None).is_ok());
+        assert!(check_listed(None, Some("opus"), None).is_ok());
     }
 }
