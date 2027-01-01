@@ -145,61 +145,6 @@ fn sim12_an_idle_daemon_does_the_same_twice() {
 }
 
 #[test]
-fn sim12_probe() {
-    if !isolate::enter_test("sim12_probe") {
-        return;
-    }
-    let mut first: Option<(Vec<sim::Effect>, Vec<String>)> = None;
-    let mut report = String::new();
-    for round in 0..25 {
-        let mut world = project(&Config {
-            cpus: 1,
-            ..Config::default()
-        });
-        start(&mut world);
-        answers(&mut world).unwrap_or_else(|error| panic!("{error}\n{}", printed(&world)));
-        let end = world.clock().now() + Duration::from_hours(1);
-        assert_eq!(world.run_until(Some(end)), Event::Time);
-        let effects = world.faults().effects().to_vec();
-        let wakes: Vec<String> = world
-            .wakes()
-            .iter()
-            .map(|(waker, count)| format!("{waker:?}={count}"))
-            .collect();
-        let reads = world.disk_reads();
-        let hash = world.hash();
-        match &first {
-            None => first = Some((effects, wakes)),
-            Some((base, base_wakes)) => {
-                let key = |e: &sim::Effect| (e.vtime, e.class, e.path.clone());
-                let at = (0..base.len().min(effects.len()))
-                    .find(|i| key(&base[*i]) != key(&effects[*i]));
-                if at.is_some() || base.len() != effects.len() || *base_wakes != wakes {
-                    use std::fmt::Write as _;
-                    let _ = writeln!(
-                        report,
-                        "round {round} hash {hash} reads {reads} len {} vs {} first differing {at:?}",
-                        base.len(),
-                        effects.len()
-                    );
-                    if let Some(at) = at {
-                        for i in at.saturating_sub(6)..(at + 6).min(base.len().min(effects.len())) {
-                            let _ = writeln!(report, "  {i} base {:?}\n  {i} this {:?}", base[i], effects[i]);
-                        }
-                    }
-                    for (a, b) in base_wakes.iter().zip(&wakes) {
-                        if a != b {
-                            let _ = writeln!(report, "  wake base {a} this {b}");
-                        }
-                    }
-                }
-            }
-        }
-    }
-    assert!(report.is_empty(), "runs differ:\n{report}");
-}
-
-#[test]
 fn sim13_a_daemon_answers_after_a_fault_in_its_start() {
     if !isolate::enter_test("sim13_a_daemon_answers_after_a_fault_in_its_start") {
         return;

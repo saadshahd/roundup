@@ -86,6 +86,12 @@ fn first_free(locks: &[(usize, File)]) -> usize {
 }
 
 fn outside(mut command: Command) -> i32 {
+    unthrottle().unwrap_or_else(|error| {
+        fail(
+            "cannot stop the kernel throttling real-time threads",
+            &error,
+        )
+    });
     let (cpu, _lock) = take_cpu();
     command.env(STAGE, "1").env(CPU, cpu.to_string());
     let runner = std::process::id();
@@ -101,6 +107,14 @@ fn outside(mut command: Command) -> i32 {
         .status()
         .unwrap_or_else(|error| fail("cannot make namespaces (is this root?)", &error));
     status.code().unwrap_or(99)
+}
+
+fn unthrottle() -> io::Result<()> {
+    let path = "/proc/sys/kernel/sched_rt_runtime_us";
+    if std::fs::read_to_string(path)?.trim() == "-1" {
+        return Ok(());
+    }
+    std::fs::write(path, "-1")
 }
 
 fn mount(kind: &std::ffi::CStr, at: &std::ffi::CStr, flags: libc::c_ulong) -> io::Result<()> {
