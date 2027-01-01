@@ -359,7 +359,6 @@ async fn n16_all_stores_share_one_project_database() {
     expected.remove("decision_answers_agent");
     expected.remove("chains");
     expected.remove("iterations");
-    expected.remove("workstream_changes");
     let mut actual: std::collections::BTreeMap<_, _> =
         standalone::schema(&db).into_iter().collect();
     actual.remove("door_settlement");
@@ -564,6 +563,7 @@ async fn u5740c_current_project_drops_only_retired_tables() {
                 "door_told",
                 "push_intents",
                 "push_slots",
+                "workstream_changes_filled",
             ],
         )
     };
