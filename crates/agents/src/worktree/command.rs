@@ -152,7 +152,8 @@ impl Git {
             .args(args)
             .stdin(stdin);
         let Some(mut deadline) = deadline else {
-            return rpc::busy::output_with_stdin(&mut command).map_err(spawn_error);
+            return rpc::busy::output_with_stdin(&mut command)
+                .map_err(|err| super::git_spawn_error_in(err, project));
         };
         rpc::busy::counted(&mut command, |command| {
             let cap = self.step_end.map_or(Instant::now() + CHANGING_CAP, |end| {
@@ -166,7 +167,9 @@ impl Git {
                 .stderr(stderr.try_clone().map_err(|err| err.to_string())?)
                 .process_group(0);
             check_deadline(deadline)?;
-            let mut child = command.spawn().map_err(spawn_error)?;
+            let mut child = command
+                .spawn()
+                .map_err(|err| super::git_spawn_error_in(err, project))?;
             let status = loop {
                 let pause = Duration::from_millis(5)
                     .min(deadline.saturating_duration_since(Instant::now()));
@@ -221,14 +224,6 @@ impl Git {
     }
 }
 
-fn spawn_error(err: std::io::Error) -> String {
-    if err.kind() == std::io::ErrorKind::NotFound {
-        "git not found".into()
-    } else {
-        err.to_string()
-    }
-}
-
 fn size_of(folder: &Path) -> Option<u64> {
     fs_more::directory::directory_size_in_bytes(folder).ok()
 }
@@ -259,6 +254,34 @@ impl Drop for Guard<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn g21_a_missing_directory_is_not_git_not_found() {
+        let parent = tempfile::tempdir().unwrap();
+        let gone = parent.path().join("gone");
+        let git = Git::with_path(std::env::var("PATH").unwrap());
+        let err = git.output(&gone, &["status"], None).unwrap_err();
+        assert!(err.contains(&gone.display().to_string()), "{err}");
+        assert!(!err.contains("git not found"), "{err}");
+        let err = git
+            .output_watching(&gone, &["status"], None, Some(parent.path()))
+            .unwrap_err();
+        assert!(err.contains(&gone.display().to_string()), "{err}");
+        assert!(!err.contains("git not found"), "{err}");
+    }
+
+    #[test]
+    fn g21_a_missing_git_is_still_git_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = tempfile::tempdir().unwrap();
+        let git = Git::with_path(empty.path());
+        let err = git.output(dir.path(), &["status"], None).unwrap_err();
+        assert_eq!(err, "git not found");
+        let err = git
+            .output_watching(dir.path(), &["status"], None, Some(dir.path()))
+            .unwrap_err();
+        assert_eq!(err, "git not found");
+    }
 
     #[test]
     fn pm1a_git_grep_runs_as_a_read() {
@@ -387,14 +410,5 @@ mod gp13396 {
             String::from_utf8_lossy(&out.stdout).trim(),
             first.to_str().unwrap()
         );
-    }
-
-    #[test]
-    fn gp13396c_a_missing_git_gives_todays_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let err = Git::with_path(dir.path())
-            .output(dir.path(), &["status"], None)
-            .unwrap_err();
-        assert!(err.contains("git not found"), "{err}");
     }
 }
