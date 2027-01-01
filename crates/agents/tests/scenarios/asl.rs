@@ -494,6 +494,7 @@ async fn held_by_a_first_prompt() {
     let f = Fixture::running(PROMPTED);
     let id = f.spawn(None, Some("go")).await.unwrap().base.id;
     f.session_start(&id, CONVERSATION, "startup").await.unwrap();
+    f.until_inbox(1).await;
     let quiet = QUIET_TIMES.standing;
     asleep_once(&f, "(f) a first prompt", &id, quiet, async || {
         turn(&f, &id).await;

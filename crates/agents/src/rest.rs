@@ -34,7 +34,7 @@ impl Shared {
             || run.closing()
             || run.relaunching()
             || run.steer().is_some()
-            || run.first().awaiting_first_turn();
+            || run.first().on_its_way();
         (can_wake && !in_use).then(|| Rest {
             kind: status.kind,
             since: status.since,
