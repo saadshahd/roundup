@@ -281,6 +281,7 @@ fn whc2d_the_record_survives_restore_successor_and_restart() {
     drop(rail);
 
     let rail = Rail::open(&db).unwrap();
+    rail.hand_off_pending().unwrap();
     let names: Vec<String> = listed(&rail, "1").into_iter().map(|f| f.0).collect();
     assert_eq!(names, ["/repo:f.rs", "/repo:p.rs"]);
     assert_eq!(listed(&rail, "1")[0], kept[0]);
