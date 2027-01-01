@@ -51,3 +51,5 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/keychain.rs` | 1 s look at the login keychain while it is locked | none: a keychain lock has no event |
 | `crates/agents/src/github_wait.rs` | one wait to the end of a GitHub refusal (GRC2); none while GitHub answers | none: GitHub sends no event when a refusal ends; a test read ending wakes its waiters |
 | `crates/agents/src/wall_clock.rs` | one wait to the end of the next snooze; 60 s after a failed save; none while no row has a snooze time | a change to a snooze |
+| `crates/agents/src/ending/children.rs` | 50 ms check, for at most the grace, that a stopped Agent's child programs are gone | none: a child's exit is not our child, so it has no event |
+| `crates/rupd/src/removal/deferred.rs` | one backoff wait before retrying an unfinished removal step | none: a step fails for a cause with no event (a busy file, a running program) |

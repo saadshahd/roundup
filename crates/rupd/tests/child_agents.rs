@@ -13,6 +13,8 @@ mod door_terminal;
 mod door_terminals;
 #[path = "support/idle.rs"]
 mod idle;
+#[path = "support/left.rs"]
+mod left;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 mod saved_work;

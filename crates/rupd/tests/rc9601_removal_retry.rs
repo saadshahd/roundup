@@ -1,4 +1,5 @@
 use crate::child_run;
+use crate::left::{left_program, named};
 use child_run::Run;
 use rpc::Client;
 use serde_json::{Value, json};
@@ -143,7 +144,7 @@ async fn subscribed(run: &Run) -> Client {
 }
 
 #[tokio::test]
-async fn rc9601a_a_removal_that_failed_once_succeeds_on_retry() {
+async fn rsr1a_a_save_that_fails_once_is_retried_and_the_row_stays_gone() {
     let run = Run::start_with(repository_failing_deletes(1)).await;
     let node = agent(&run).await;
     let id = node["id"].as_str().unwrap();
@@ -154,49 +155,181 @@ async fn rc9601a_a_removal_that_failed_once_succeeds_on_retry() {
     std::fs::write(folder.join("target/out"), "ignored").unwrap();
     let mut events = subscribed(&run).await;
 
-    remove(&run, id, "rc9601a-1").await;
-    assert!(
-        failure(&mut events, "rc9601a-1", Duration::from_secs(10))
-            .await
-            .is_some()
-    );
-    assert!(on_rail(&run, id).await);
-
-    remove(&run, id, "rc9601a-2").await;
+    remove(&run, id, "rsr1a-1").await;
+    assert!(!on_rail(&run, id).await);
     until_off_rail(&run, &mut events, id, &folder).await;
     assert_eq!(
-        failure(&mut events, "rc9601a-2", Duration::from_millis(500)).await,
+        failure(&mut events, "rsr1a-1", Duration::from_millis(500)).await,
         None
     );
 }
 
 #[tokio::test]
-async fn rc9601b_a_second_failure_sends_its_step_and_cause_again() {
-    let run = Run::start_with(repository_failing_deletes(2)).await;
+async fn rsr1a_a_save_that_always_fails_keeps_the_folder_and_the_row_gone() {
+    let run = Run::start_with(repository_failing_deletes(100)).await;
     let node = agent(&run).await;
     let id = node["id"].as_str().unwrap();
     let mut events = subscribed(&run).await;
 
-    for operation in ["rc9601b-1", "rc9601b-2"] {
-        remove(&run, id, operation).await;
-        let causes = failure(&mut events, operation, Duration::from_secs(10))
-            .await
-            .unwrap();
-        assert_eq!(causes.len(), 1);
-        assert_eq!(causes[0].id, id);
-        assert_eq!(causes[0].step, contracts::RemovalStep::Delete);
-        assert!(
-            causes[0].message.contains("fake: cannot delete"),
-            "{causes:?}"
-        );
-        assert!(on_rail(&run, id).await);
-    }
+    remove(&run, id, "rsr1a-2").await;
+    assert!(!on_rail(&run, id).await);
+    let causes = failure(&mut events, "rsr1a-2", Duration::from_secs(15))
+        .await
+        .unwrap();
+    assert_eq!(causes.len(), 1);
+    assert_eq!(causes[0].id, id);
+    assert_eq!(causes[0].step, contracts::RemovalStep::Delete);
+    assert!(
+        causes[0].message.contains("fake: cannot delete"),
+        "{causes:?}"
+    );
+    assert!(!on_rail(&run, id).await);
+    assert_eq!(
+        failure(&mut events, "rsr1a-2", Duration::from_secs(1)).await,
+        None
+    );
+}
 
-    let log = std::fs::read_to_string(run.data.path().join("rupd.log")).unwrap();
-    let lines: Vec<_> = log
-        .lines()
-        .filter(|l| l.contains("failed at Delete") && l.contains("fake: cannot delete"))
-        .collect();
-    assert_eq!(lines.len(), 2, "{log}");
-    assert!(lines[0].contains("rc9601b-1") && lines[1].contains("rc9601b-2"));
+fn restart(run: &mut Run) {
+    run.daemon.leave_survivors();
+    let _ = run.daemon.child.kill();
+    let _ = run.daemon.child.wait();
+    let _ = std::fs::remove_file(&run.daemon.socket);
+    run.daemon = child_run::launch(run.dir.path(), run.data.path());
+}
+
+#[tokio::test]
+async fn rsr1a_a_restart_between_the_reply_and_the_last_step_finishes_it() {
+    let mut run = Run::start_with(repository_failing_deletes(1000)).await;
+    let node = agent(&run).await;
+    let id = node["id"].as_str().unwrap().to_owned();
+    let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
+
+    remove(&run, &id, "rsr1a-3").await;
+    assert!(!on_rail(&run, &id).await);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(folder.exists(), "the delete has not gone through");
+
+    std::fs::write(run.dir.path().join("delete-fails"), "0").unwrap();
+    restart(&mut run);
+    run.user = std::sync::Arc::new(Client::connect(&run.daemon.socket).await.unwrap());
+    assert!(!on_rail(&run, &id).await);
+    let mut events = subscribed(&run).await;
+    until_off_rail(&run, &mut events, &id, &folder).await;
+    assert_eq!(
+        failure(&mut events, "rsr1a-3", Duration::from_millis(500)).await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn rsr1b_nothing_writes_in_the_folder_during_the_save() {
+    let run = Run::start_with(|dir| {
+        repository_failing_deletes(0)(dir);
+        let log = dir.join("save-log");
+        let wrapper = dir.join("bin/git");
+        let real = std::fs::read_to_string(&wrapper).unwrap();
+        let check = format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = add ] || [ \"$1\" = write-tree ]; then\n\
+             for f in \"$(cat '{dir}/folder')\"/launches-*.jsonl; do [ -f \"$f\" ] || continue\n\
+             echo checked >> '{log}'\n\
+             for p in $(grep -o '\"pid\": [0-9]*' \"$f\" | grep -o '[0-9]*'); do\n\
+             s=$(ps -o stat= -p $p 2>/dev/null); case \"$s\" in ''|Z*) ;; *) echo \"alive $p $s\" >> '{log}';; esac; done; done\n\
+             fi\n",
+            dir = dir.display(),
+            log = log.display()
+        );
+        std::fs::write(&wrapper, real.replacen("#!/bin/sh\n", &check, 1)).unwrap();
+    })
+    .await;
+    let node = agent(&run).await;
+    let id = node["id"].as_str().unwrap();
+    let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
+    std::fs::write(folder.join("fresh.txt"), "untracked").unwrap();
+    std::fs::write(run.dir.path().join("folder"), folder.to_str().unwrap()).unwrap();
+    let mut events = subscribed(&run).await;
+
+    remove(&run, id, "rsr1b-1").await;
+    until_off_rail(&run, &mut events, id, &folder).await;
+
+    let log = std::fs::read_to_string(run.dir.path().join("save-log")).unwrap();
+    assert!(log.contains("checked"), "the save ran: {log:?}");
+    assert!(
+        !log.contains("alive"),
+        "a program ran during the save: {log}"
+    );
+}
+
+#[tokio::test]
+async fn rsr1c_a_daemon_start_ends_programs_of_a_removed_agent_and_spares_a_railed_one() {
+    let mut run = Run::start().await;
+    let project = rupd::data::project_data(run.data.path(), run.dir.path()).unwrap();
+    let gone = run.dir.path().join("2-roundup-61655.sock");
+    let door = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"kept","parent":null}),
+        )
+        .await
+        .unwrap();
+    let railed_id = door["id"].as_str().unwrap().to_owned();
+    let started = tempfile::tempdir().unwrap();
+    let shell = named(run.dir.path(), "/bin/bash", "shell");
+    let script = "export RUPD_SOCKET=\"$1\"; \
+                  ROUNDUP_AGENT=4040 ROUNDUP_PROJECT_DATA=\"$2\" \"$3\" -c 'echo $$ >\"$0/orphan\"; sleep 600 & echo $! >\"$0/child\"; wait' \"$4\" & \
+                  ROUNDUP_AGENT=\"$5\" ROUNDUP_PROJECT_DATA=\"$2\" \"$3\" -c 'echo $$ >\"$0/railed\"; sleep 600' \"$4\" & \
+                  \"$3\" -c 'echo $$ >\"$0/unmarked\"; sleep 600' \"$4\" & wait";
+    let _core = left_program(
+        &named(run.dir.path(), "/bin/bash", "herdr-core"),
+        &[
+            "-c".as_ref(),
+            script.as_ref(),
+            "core".as_ref(),
+            gone.as_os_str(),
+            project.as_os_str(),
+            shell.as_os_str(),
+            started.path().as_os_str(),
+            railed_id.as_ref(),
+        ],
+        &[],
+    );
+    let pid = |name: &'static str| {
+        let path = started.path().join(name);
+        async move {
+            let mut tick = tokio::time::interval(Duration::from_millis(20));
+            tokio::time::timeout(Duration::from_secs(10), async {
+                loop {
+                    tick.tick().await;
+                    if let Ok(text) = std::fs::read_to_string(&path)
+                        && let Ok(pid) = text.trim().parse()
+                    {
+                        return crate::left::Left(pid);
+                    }
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("{name} starts"))
+        }
+    };
+    let (orphan, child, railed, unmarked) = (
+        pid("orphan").await,
+        pid("child").await,
+        pid("railed").await,
+        pid("unmarked").await,
+    );
+    assert!(orphan.runs() && child.runs() && railed.runs() && unmarked.runs());
+
+    restart(&mut run);
+    tokio::time::timeout(Duration::from_secs(30), async {
+        let mut tick = tokio::time::interval(Duration::from_millis(50));
+        while orphan.runs() || child.runs() {
+            tick.tick().await;
+        }
+    })
+    .await
+    .expect("the Daemon ends the removed Agent's program and its child");
+    assert!(railed.runs(), "a program whose Agent is on the Rail stays");
+    assert!(unmarked.runs(), "a program the Daemon did not start stays");
 }

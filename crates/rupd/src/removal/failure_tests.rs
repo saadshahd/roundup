@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn rm9142a_the_failure_event_names_the_failed_step_and_cause() {
+async fn rsr1a_the_failure_event_names_the_failed_step_and_cause_and_the_row_stays_gone() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = crate::test_daemon_with_agents(dir.path(), |agents| {
         agents.with_terminal_kills(|_| async { Err(RpcError::internal("kill failed")) })
@@ -49,7 +49,7 @@ async fn rm9142a_the_failure_event_names_the_failed_step_and_cause() {
         vec![("1", contracts::RemovalStep::Stop, true)]
     );
     let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
-    assert_eq!(tree[0]["id"], "1");
+    assert!(ids_of(&tree).is_empty());
 }
 
 async fn failure_of(events: &mut rpc::Live, operation: &str) -> Vec<String> {
@@ -77,7 +77,7 @@ fn ids_of(tree: &Value) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn rf8741b_a_failed_agent_returns_alone() {
+async fn rsr1a_a_failed_agent_stays_gone_and_restores_with_the_others() {
     let dir = tempfile::tempdir().unwrap();
     let killed = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let seen = killed.clone();
@@ -112,7 +112,7 @@ async fn rf8741b_a_failed_agent_returns_alone() {
     .unwrap();
     assert_eq!(failure_of(&mut events, "op1").await, vec!["2".to_owned()]);
     let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
-    assert_eq!(ids_of(&tree), vec!["2".to_owned()]);
+    assert!(ids_of(&tree).is_empty());
     let mut stopped = killed.lock().unwrap().clone();
     stopped.sort();
     assert_eq!(stopped, vec!["t1".to_owned(), "t3".to_owned()]);
@@ -132,10 +132,21 @@ async fn rf8741b_a_failed_agent_returns_alone() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn rf8741c_a_second_failure_returns_the_row_and_sends_the_event() {
+async fn rsr1a_a_stop_that_fails_once_is_retried_without_a_failure_line() {
     let dir = tempfile::tempdir().unwrap();
-    let daemon = crate::test_daemon_with_agents(dir.path(), |agents| {
-        agents.with_terminal_kills(|_| async { Err(RpcError::internal("kill failed")) })
+    let tries = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let seen = tries.clone();
+    let daemon = crate::test_daemon_with_agents(dir.path(), move |agents| {
+        agents.with_terminal_kills(move |_| {
+            let first = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+            async move {
+                if first {
+                    Err(RpcError::internal("kill failed"))
+                } else {
+                    Ok(())
+                }
+            }
+        })
     })
     .unwrap();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
@@ -145,19 +156,32 @@ async fn rf8741c_a_second_failure_returns_the_row_and_sends_the_event() {
     )
     .unwrap();
     let mut events = daemon.bus.subscribe();
-    for operation in ["op1", "op2"] {
-        call(
-            &daemon,
-            "rail.removeSelection",
-            json!({"ids":["1"],"operation":operation,"worktree":"discard"}),
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            failure_of(&mut events, operation).await,
-            vec!["1".to_owned()]
-        );
-        let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
-        assert_eq!(ids_of(&tree), vec!["1".to_owned()]);
+    call(
+        &daemon,
+        "rail.removeSelection",
+        json!({"ids":["1"],"operation":"op1","worktree":"discard"}),
+    )
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut ticks = tokio::time::interval(Duration::from_millis(20));
+        while db
+            .query_row("SELECT count(*) FROM rail_removal_pending", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+            > 0
+        {
+            ticks.tick().await;
+        }
+    })
+    .await
+    .unwrap();
+    while let Ok(event) = events.try_recv() {
+        assert!(!matches!(
+            event.data,
+            contracts::EventData::RailRemovalFailed { .. }
+        ));
     }
+    assert!(ids_of(&call(&daemon, "rail.tree", Value::Null).await.unwrap()).is_empty());
 }

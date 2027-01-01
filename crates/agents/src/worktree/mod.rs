@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use contracts::agent::WorktreeState;
 use rpc::{RpcError, code};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Worktree {
     pub path: PathBuf,
     pub branch: String,

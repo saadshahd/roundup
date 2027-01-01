@@ -304,14 +304,29 @@ impl Agents {
             .await
     }
 
-    /// Forget a restored operation's receipt so its key can retain the Agents that did finish.
-    pub async fn forget_restored_deletion(&self, operation: &str) -> Result<(), RpcError> {
-        let operation = operation.to_owned();
-        self.shared
-            .on_state(here!(), move |state| {
-                Ok(state.rail().forget_restored_deletion(&operation)?)
-            })
-            .await
+    pub async fn unfinished_removals(&self) -> Result<Vec<Deferred>, RpcError> {
+        let shared = Arc::clone(&self.shared);
+        let pending = shared
+            .on_state(here!(), |state| Ok::<_, RpcError>(state.rail().pending()?))
+            .await?;
+        let mut out: Vec<Deferred> = Vec::new();
+        for (operation, id, terminal, worktree) in pending {
+            let end = DeferredEnd {
+                id,
+                terminal,
+                worktree,
+                closing: false,
+            };
+            match out.iter_mut().find(|d| d.operation == operation) {
+                Some(found) => found.ends.push(end),
+                None => out.push(Deferred {
+                    shared: Arc::clone(&self.shared),
+                    operation,
+                    ends: vec![end],
+                }),
+            }
+        }
+        Ok(out)
     }
 
     /// Retain one captured selection in the existing graph transaction; this never starts or stops programs.
@@ -345,6 +360,7 @@ impl Agents {
             out,
             Deferred {
                 shared: Arc::clone(&self.shared),
+                operation: operation.to_owned(),
                 ends,
             },
         ))
@@ -476,6 +492,13 @@ impl Agents {
                 }
             }
             drop(runs);
+            let pending: Vec<_> = ends.iter().map(|e| (e.id.clone(), e.terminal.clone(), e.worktree.clone())).collect();
+            let recorded = operation.clone();
+            let apply = move |tx: &rusqlite::Transaction, removal: &mut Removal| -> Result<T, RpcError> {
+                let out = apply(tx, removal)?;
+                crate::rail::Rail::record_pending(tx, &recorded, &pending).map_err(RpcError::internal)?;
+                Ok(out)
+            };
             let out=match rail.remove_workstream(crate::rail::agent_id(&id)?,&mut removal,Some((&actor,&operation)),apply) {
                 Ok(out) => out,
                 Err(err) => {
@@ -555,6 +578,7 @@ pub struct EndFailure {
     pub error: RpcError,
 }
 
+#[derive(Clone)]
 pub(super) struct DeferredEnd {
     id: String,
     terminal: Option<String>,
@@ -565,29 +589,50 @@ pub(super) struct DeferredEnd {
 /// IA8643d, IA8643e: the stops and Worktree deletions a removal left for after its reply.
 pub struct Deferred {
     shared: Arc<Shared>,
+    operation: String,
     ends: Vec<DeferredEnd>,
 }
 
 impl Deferred {
-    /// Stop every program together, then rename each Worktree directory aside and delete it.
-    /// Each Agent ends on its own; the `Err` names every Agent whose end failed, with its error.
-    /// The caller restores the removal's rows.
-    pub async fn finish(self) -> Result<(), Vec<EndFailure>> {
+    pub fn operation(&self) -> &str {
+        &self.operation
+    }
+
+    pub async fn finish(&mut self) -> Result<(), Vec<EndFailure>> {
         let mut ends = tokio::task::JoinSet::new();
         let mut failures = Vec::new();
-        let mut closing = Vec::new();
-        for end in self.ends {
+        let mut unfinished = Vec::new();
+        for end in std::mem::take(&mut self.ends) {
             let shared = Arc::clone(&self.shared);
-            closing.push((end.id.clone(), end.closing));
+            let operation = self.operation.clone();
+            unfinished.push(end.clone());
             ends.spawn(async move {
                 let id = end.id.clone();
-                (id, shared.finish_deferred(end).await)
+                let target = (operation.clone(), id.clone());
+                let waiting = shared
+                    .on_state(here!(), move |state| {
+                        state.rail().pending_kept(&target.0, &target.1)
+                    })
+                    .await;
+                if !waiting.unwrap_or(true) {
+                    return (id, Ok(()));
+                }
+                let done = shared.finish_deferred(end).await;
+                if done.is_ok() {
+                    let target = (operation, id.clone());
+                    let _ = shared
+                        .on_state(here!(), move |state| {
+                            state.rail().finish_pending(&target.0, &target.1)
+                        })
+                        .await;
+                }
+                (id, done)
             });
         }
         while let Some(result) = ends.join_next().await {
             match result {
                 Ok((id, Err((step, error)))) => failures.push(EndFailure { id, step, error }),
-                Ok(_) => {}
+                Ok((id, Ok(()))) => unfinished.retain(|end| end.id != id),
                 Err(err) => failures.push(EndFailure {
                     id: String::new(),
                     step: contracts::RemovalStep::Delete,
@@ -595,21 +640,10 @@ impl Deferred {
                 }),
             }
         }
+        self.ends = unfinished;
         if failures.is_empty() {
             return Ok(());
         }
-        let released: Vec<String> = closing
-            .into_iter()
-            .filter(|(id, closing)| *closing && failures.iter().any(|failed| &failed.id == id))
-            .map(|(id, _)| id)
-            .collect();
-        self.shared
-            .on_state(here!(), move |state| {
-                for id in &released {
-                    state.release_closing(id, false);
-                }
-            })
-            .await;
         Err(failures)
     }
 }
@@ -621,7 +655,7 @@ impl Shared {
     ) -> Result<(), (contracts::RemovalStep, RpcError)> {
         use contracts::RemovalStep;
         if let Some(terminal) = &end.terminal {
-            crate::ending::kill_or_already_gone(&*self.ending.kill, &self.terminals, terminal)
+            crate::ending::stop_until_gone(&*self.ending.kill, &self.terminals, terminal)
                 .await
                 .map_err(|err| (RemovalStep::Stop, err))?;
         }

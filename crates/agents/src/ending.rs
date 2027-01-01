@@ -1,6 +1,8 @@
 use super::*;
 use crate::core::here;
 
+mod children;
+
 pub(super) struct State {
     /// The same Terminals, behind the seam `stop` and `remove` kill through: real in production,
     /// a fake in the one test that proves a failed kill deletes nothing (A16), since `Terminals`
@@ -753,6 +755,37 @@ impl Shared {
     pub(super) async fn stop_and_confirm(&self, terminal: &str) -> Result<(), RpcError> {
         kill_or_already_gone(&*self.ending.kill, &self.terminals, terminal).await?;
         self.confirm_terminal_exit(terminal).await
+    }
+}
+
+pub(super) async fn stop_until_gone(
+    kill: &dyn KillsTerminals,
+    terminals: &Terminals,
+    terminal_id: &str,
+) -> Result<(), RpcError> {
+    let found = match terminals.program_pid(terminal_id) {
+        Some(pid) => children::below(pid).await,
+        None => Vec::new(),
+    };
+    kill_or_already_gone(kill, terminals, terminal_id).await?;
+    children::end_all(found).await?;
+    let deadline = tokio::time::Instant::now() + KILL_WAIT_BOUND;
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
+    loop {
+        let running = terminals
+            .list()
+            .await
+            .iter()
+            .any(|t| t.id == terminal_id && t.running);
+        if !running {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(RpcError::unknown_outcome(format!(
+                "Terminal {terminal_id} exit not confirmed"
+            )));
+        }
+        ticks.tick().await;
     }
 }
 

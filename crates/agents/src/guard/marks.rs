@@ -72,6 +72,7 @@ impl Marks {
     ) -> bool {
         match self.seen.get(&(pid, start)) {
             Some(Seen::Left(agent)) => !live.contains(agent) && !on_rail(agent),
+            Some(Seen::Is(Mark::Agent(agent))) => !live.contains(agent) && !on_rail(agent),
             Some(Seen::Is(_)) | None => false,
         }
     }
@@ -432,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn amg12_only_a_dead_run_of_this_project_missing_from_the_rail_is_an_orphan() {
+    fn rsr1c_only_a_program_of_an_agent_missing_from_the_rail_and_not_live_is_an_orphan() {
         let env = |agent: &str, socket: &str, data: Option<&str>| {
             [
                 Some(format!("{MARK}{agent}")),
@@ -456,6 +457,7 @@ mod tests {
             marks.orphan(pid, 1, &live, |agent| agent == "378")
         };
         assert!(orphan(1, env("1092", gone, Some(DATA))));
+        assert!(orphan(7, env("1063", SOCK, Some(DATA))));
         for (pid, environ, kept) in [
             (2, env("378", gone, Some(DATA)), "an Agent on the Rail"),
             (3, env("7", gone, Some(DATA)), "an Agent live here"),
@@ -466,8 +468,17 @@ mod tests {
                 env("1092", answered, Some(DATA)),
                 "a socket that answers",
             ),
-            (7, env("1063", SOCK, Some(DATA)), "this Daemon's own socket"),
             (8, vec![], "a hidden environment"),
+            (
+                9,
+                env("378", SOCK, Some(DATA)),
+                "an Agent on the Rail under this Daemon",
+            ),
+            (
+                10,
+                env("7", SOCK, Some(DATA)),
+                "an Agent live under this Daemon",
+            ),
         ] {
             assert!(!orphan(pid, environ), "{kept} is no orphan");
         }
