@@ -1,3 +1,4 @@
+use crate::core::{State, here};
 use std::path::{Path, PathBuf};
 
 use contracts::agent::NodeKind;
@@ -50,15 +51,24 @@ pub struct AgentSessions {
 }
 
 impl crate::Agents {
-    pub fn history_sessions(&self, project: &Path) -> Result<AgentSessions, RpcError> {
-        let tree = self.shared.tree()?;
+    pub async fn history_sessions(&self, project: &Path) -> Result<AgentSessions, RpcError> {
         let mut roots = vec![
             project.to_path_buf(),
             project.join(".roundup").join("worktrees"),
         ];
         roots.extend(self.shared.git.worktree_parent(project));
+        self.shared
+            .on_state(here!(), move |state| Self::owned_sessions(state, roots))
+            .await
+    }
+
+    fn owned_sessions(
+        state: &State<'_>,
+        mut roots: Vec<PathBuf>,
+    ) -> Result<AgentSessions, RpcError> {
+        let tree = state.shared().tree()?;
         let mut agents = Vec::new();
-        let rail = self.shared.rail();
+        let rail = state.rail();
         for node in &tree {
             if let Some(worktree) = node.worktree() {
                 roots.push(PathBuf::from(worktree.path));
