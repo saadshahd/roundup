@@ -1,4 +1,3 @@
-use crate::delivery::sleeping;
 use crate::pushes::Payload;
 use crate::wake::Ending;
 
@@ -275,6 +274,13 @@ impl Messages {
         };
         failure::with_waiting(&self.inner, message)
     }
+}
+
+fn sleeping(node: &RailNode) -> bool {
+    node.asleep()
+        || node
+            .status()
+            .is_some_and(|status| status.label == agents::ASLEEP)
 }
 
 async fn wake(inner: &Inner, by: &Actor, agent: &str) {

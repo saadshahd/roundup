@@ -34,7 +34,8 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
             .filter_map(|node| {
                 let seen = seen.get(&node.id);
                 let renamed = seen.is_none_or(|seen| seen.name.as_ref() != Some(&node.name));
-                let settled = seen.is_some_and(|seen| settled(node, seen));
+                let settled = seen.is_some_and(|seen| settled(node, seen))
+                    && (!node.asleep() || store.slept.get(&node.id) == Some(&binding(node).0));
                 (renamed || !settled).then_some((node, renamed, settled))
             })
             .collect();
@@ -93,7 +94,7 @@ pub(super) fn settled(node: &RailNode, seen: &SeenReceiver) -> bool {
     let pending_moves = if reopens {
         seen.pending_bound
     } else {
-        seen.pending && ending.end != End::Live && ending.receiver == Receiver::Agent
+        seen.pending && ending.end.closes() && ending.receiver == Receiver::Agent
     };
     from.attempt == at.0
         && !pending_moves

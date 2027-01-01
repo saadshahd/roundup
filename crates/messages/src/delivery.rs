@@ -179,7 +179,13 @@ async fn apply_status(
             agent,
             at,
             Ending {
-                end: if closed { End::Closed } else { End::Live },
+                end: if closed {
+                    End::Closed
+                } else if label == agents::ASLEEP {
+                    End::Asleep
+                } else {
+                    End::Live
+                },
                 receiver: receiver_of(retained),
                 restart: false,
             },
@@ -306,13 +312,6 @@ fn ready(kind: Kind, label: &str) -> bool {
         && (matches!(kind, Kind::Idle | Kind::Blocked | Kind::Error) || at_prompt(kind, label))
 }
 
-pub(super) fn sleeping(node: &RailNode) -> bool {
-    node.asleep()
-        || node
-            .status()
-            .is_some_and(|status| status.label == agents::ASLEEP)
-}
-
 pub(super) fn takes_now(node: &RailNode) -> bool {
     !ended(node)
         && !node.asleep()
@@ -422,6 +421,8 @@ pub(super) fn ending(node: &RailNode, restart: bool) -> Ending {
             End::Gone
         } else if closes(node) {
             End::Closed
+        } else if node.asleep() {
+            End::Asleep
         } else {
             End::Live
         },
@@ -438,7 +439,7 @@ pub(super) fn reconciled(
     reserved: bool,
 ) -> store::ReceiverState {
     state.revision = state.revision.max(at.1);
-    if end != End::Live {
+    if end.closes() {
         state.closed_revision = state.closed_revision.max(at.1);
     }
     state.closed |= retiring || (end == End::Gone && !reserved);
@@ -480,8 +481,15 @@ pub(super) fn accept_reservation(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum End {
     Live,
+    Asleep,
     Closed,
     Gone,
+}
+
+impl End {
+    pub(super) fn closes(self) -> bool {
+        matches!(self, Self::Closed | Self::Gone)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -536,11 +544,14 @@ pub(super) fn reconcile_into(
         receiver,
         restart,
     } = end;
-    let closed = end != End::Live;
+    let closed = end.closes();
     let retained = receiver == Receiver::Door;
     let previous = store.generation(agent)?;
     let reserved = store.is_reserved(agent)?;
     let retiring = store.retirement(agent)?.is_some();
+    let slept = end == End::Asleep
+        || (!closed
+            && previous.is_some_and(|state| store.slept.get(agent) == Some(&state.attempt)));
     let through = if end == End::Gone {
         Some((at.0, i64::MAX))
     } else if closed {
@@ -552,7 +563,7 @@ pub(super) fn reconcile_into(
     };
     if let Some(through) = through.filter(|_| {
         !retiring
-            && (!closed || matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy))
+            && (slept || matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy))
     }) {
         if through.0 < at.0 {
             store.atomically(|store| {
@@ -573,12 +584,15 @@ pub(super) fn reconcile_into(
             Event::ReceiverExit
         )
     }) {
+        let rebind = (through.0 < at.0).then_some((at.0, 0));
+        let keep = Some(rebind);
         let (dropped, notes) = store.atomically(|store| {
             let dropped = store.drop_all_pending(
                 agent,
                 Reason::ReceiverGone,
                 through,
                 gone_drops,
+                keep,
                 restart,
             )?;
             let notes = return_notes(store, agent, &dropped)?;
@@ -593,6 +607,9 @@ pub(super) fn reconcile_into(
     }
     if previous.is_some_and(|state| state.attempt > at.0) {
         return Ok(());
+    }
+    if end == End::Asleep {
+        store.slept.insert(agent.to_owned(), at.0);
     }
     let state = previous
         .filter(|state| state.attempt == at.0)
