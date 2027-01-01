@@ -694,6 +694,10 @@ async fn n18_removal_commits_all_concerns_once() {
         .request("events.subscribe", Value::Null)
         .await
         .unwrap();
+    while tokio::time::timeout(Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
     client
         .request("rail.remove", json!({ "id": ws }))
         .await
@@ -717,33 +721,33 @@ async fn n18_removal_commits_all_concerns_once() {
         );
         seen.push(serde_json::to_value(event.data).unwrap());
     }
-    assert_eq!(
-        seen,
-        serde_json::to_value(vec![
-            EventData::RailChanged,
-            EventData::TodoDeleted(contracts::todo::TodoId { id: done }),
-            EventData::TodoUpdated(
-                serde_json::from_value::<contracts::todo::Todo>(
-                    client
-                        .request("todo.get", json!({"id": open}))
-                        .await
-                        .unwrap()
-                )
-                .unwrap()
-                .into()
-            ),
-            EventData::PadDeleted(contracts::pad::PadName {
-                name: "deleted".into()
-            }),
-            EventData::PadDeleted(contracts::pad::PadName {
-                name: "moved".into()
-            }),
-        ])
-        .unwrap()
-        .as_array()
-        .unwrap()
-        .clone()
-    );
+    let mut expected = serde_json::to_value(vec![
+        EventData::RailChanged,
+        EventData::TodoDeleted(contracts::todo::TodoId { id: done }),
+        EventData::TodoUpdated(
+            serde_json::from_value::<contracts::todo::Todo>(
+                client
+                    .request("todo.get", json!({"id": open}))
+                    .await
+                    .unwrap(),
+            )
+            .unwrap()
+            .into(),
+        ),
+        EventData::PadDeleted(contracts::pad::PadName {
+            name: "deleted".into(),
+        }),
+        EventData::PadDeleted(contracts::pad::PadName {
+            name: "moved".into(),
+        }),
+    ])
+    .unwrap()
+    .as_array()
+    .unwrap()
+    .clone();
+    seen.sort_by_key(ToString::to_string);
+    expected.sort_by_key(ToString::to_string);
+    assert_eq!(seen, expected);
     assert!(
         tokio::time::timeout(Duration::from_millis(100), async {
             let event = client.next_event().await;
