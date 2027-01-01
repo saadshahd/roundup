@@ -345,8 +345,9 @@ impl Daemon {
         let stalled = self.agents.stalled(crate::facts::STALL_MS);
         let mut nodes = self.rail.tree()?;
         let undelivered = self.agents.undelivered_prompts();
+        let mut waits = self.agents.resume_waits().await;
         for node in &mut nodes {
-            let wait = self.agents.resume_wait(&node.base.id);
+            let wait = waits.remove(&node.base.id);
             let cause = undelivered.get(&node.base.id).cloned();
             if let Some(door) = node.door_mut() {
                 door.resume = wait;
