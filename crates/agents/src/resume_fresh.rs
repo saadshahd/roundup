@@ -20,8 +20,8 @@ impl Agents {
         let target = id.to_owned();
         let saved = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let stopped = match shared.runs().slot(&target) {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let stopped = match state.runs().slot(&target) {
                     None | Some(Slot::Gone) => true,
                     Some(Slot::Running(run)) => run.ended(),
                     Some(_) => false,
@@ -29,7 +29,7 @@ impl Agents {
                 if !stopped {
                     return Ok(None);
                 }
-                let rail = shared.rail();
+                let rail = state.rail();
                 let agent = crate::rail::agent_id(&target)?;
                 let node = rail.node(agent)?;
                 Ok((node.kind() == NodeKind::Agent
@@ -55,8 +55,8 @@ impl Agents {
         let target = id.to_owned();
         let (node, first) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
                 let agent = crate::rail::agent_id(&target)?;
                 let node = rail.node(agent)?;
                 let first = order::opening(

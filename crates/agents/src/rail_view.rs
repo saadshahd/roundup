@@ -535,7 +535,7 @@ impl Shared {
 
     pub(super) async fn node_on_core(self: &Arc<Self>, wire: &str) -> Result<RailNode, RpcError> {
         let wire = wire.to_owned();
-        self.on_core(here!(), move |shared| shared.node(&wire))
+        self.on_state(here!(), move |state| state.shared().node(&wire))
             .await
     }
 
@@ -692,7 +692,7 @@ impl Agents {
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
     pub async fn set_waits(&self, waits: HashMap<String, u32>) {
         self.shared
-            .on_core(here!(), move |shared| shared.set_waits(waits))
+            .on_state(here!(), move |state| state.shared().set_waits(waits))
             .await;
     }
 
@@ -708,7 +708,9 @@ impl Agents {
     pub async fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
         let changed = changed.to_vec();
         self.shared
-            .on_core(here!(), move |shared| shared.set_changed_waits(&changed))
+            .on_state(here!(), move |state| {
+                state.shared().set_changed_waits(&changed)
+            })
             .await;
     }
 
@@ -840,8 +842,10 @@ impl Agents {
         let (actor, target, stored) = (ctx.actor.clone(), id.clone(), order.clone());
         let node = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.store_order(&actor, &target, &stored, captured.as_ref())
+            .on_state(here!(), move |state| {
+                state
+                    .shared()
+                    .store_order(&actor, &target, &stored, captured.as_ref())
             })
             .await?;
         ctx.touch(contracts::Verb::Wrote, &format!("agent:{id}"))?;
@@ -851,7 +855,7 @@ impl Agents {
         let steers = ctx.actor.id != id;
         let (text, delivery) = self
             .shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let text = order::steer(&order, None);
                 let Some(attempt) = attempt else {
                     return Ok((text, None));
@@ -860,14 +864,14 @@ impl Agents {
                     Order::Work { title, .. } => title.clone(),
                     Order::Clarification { .. } => None,
                 };
-                let _ = shared.observe(
+                let _ = state.shared().observe(
                     Actor::daemon(),
                     &target,
                     attempt.as_str(),
                     crate::Observation::Order(title),
                 );
                 if steers {
-                    shared.hint_order(&target, attempt.as_str(), text)
+                    state.shared().hint_order(&target, attempt.as_str(), text)
                 } else {
                     Ok((text, None))
                 }
@@ -884,8 +888,8 @@ impl Agents {
             let sent = self.shared.coordinate(from, &id, None, text).await;
             if let (Ok(_), Some(delivery)) = (&sent, delivery) {
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().instruction_state(
+                    .on_state(here!(), move |state| {
+                        state.rail().instruction_state(
                             &delivery,
                             contracts::agent::InstructionState::Submitted,
                         )
@@ -902,7 +906,7 @@ impl Agents {
             }
         }
         self.shared
-            .on_core(here!(), move |shared| shared.node(&node.id))
+            .on_state(here!(), move |state| state.shared().node(&node.id))
             .await
     }
 }

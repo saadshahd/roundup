@@ -39,8 +39,8 @@ impl Intake {
                 let key = workstream.to_owned();
                 self.agents
                     .shared
-                    .on_core(here!(), move |shared| {
-                        let runs = shared.runs();
+                    .on_state(here!(), move |state| {
+                        let runs = state.runs();
                         let slot = runs.slot(&key);
                         (
                             slot.is_some_and(Slot::closing),
@@ -179,7 +179,7 @@ impl Intake {
             let name = self
                 .agents
                 .shared
-                .on_core(here!(), move |shared| shared.rail().name_or_gone(&key))
+                .on_state(here!(), move |state| state.rail().name_or_gone(&key))
                 .await
                 .map_err(|err| RpcError::internal(err.to_string()))?;
             self.fail(

@@ -58,8 +58,8 @@ impl Agents {
     async fn known_node(&self, id: &str) -> Result<(), RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                shared.rail().node(crate::rail::agent_id(&id)?)?;
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
+                state.rail().node(crate::rail::agent_id(&id)?)?;
                 Ok(())
             })
             .await
@@ -80,8 +80,8 @@ impl Agents {
             ));
         }
         self.shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .set_alert_level(crate::rail::agent_id(&choice.id)?, choice.level)
                     .map_err(RpcError::from)
@@ -140,8 +140,8 @@ impl Agents {
             let (ended, unslotted) = {
                 let id = id.clone();
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        let runs = shared.runs();
+                    .on_state(here!(), move |state| {
+                        let runs = state.runs();
                         let run = match runs.slot(&id) {
                             Some(Slot::Running(run)) => Some(run),
                             _ => None,
@@ -154,7 +154,9 @@ impl Agents {
                 if ctx.actor.kind == ActorKind::Agent {
                     let waiting = id.clone();
                     self.shared
-                        .on_core(here!(), move |shared| shared.guard_not_waiting(&waiting))
+                        .on_state(here!(), move |state| {
+                            state.shared().guard_not_waiting(&waiting)
+                        })
                         .await?;
                 }
                 if asleep || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
@@ -200,8 +202,8 @@ impl Agents {
             let ci = {
                 let id = id.clone();
                 shared
-                    .on_core(here!(), move |shared| {
-                        Ok::<_, RpcError>(shared.rail().ci_link(crate::rail::agent_id(&id)?)?)
+                    .on_state(here!(), move |state| {
+                        Ok::<_, RpcError>(state.rail().ci_link(crate::rail::agent_id(&id)?)?)
                     })
                     .await?
             };
@@ -434,7 +436,7 @@ impl Agents {
             let before = {
                 let id = id.clone();
                 shared
-                    .on_core(here!(), move |shared| match shared.runs().slot(&id) {
+                    .on_state(here!(), move |state| match state.runs().slot(&id) {
                         Some(Slot::Running(run)) => Some(run.attempt().to_owned()),
                         _ => None,
                     })
@@ -446,8 +448,8 @@ impl Agents {
             {
                 let id = id.clone();
                 shared
-                    .on_core(here!(), move |shared| {
-                        if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id)
+                    .on_state(here!(), move |state| {
+                        if let Some(Slot::Running(run)) = state.runs().slot_mut(&id)
                             && before.as_deref() != Some(run.attempt())
                         {
                             run.note_resumed_cold();
@@ -469,8 +471,8 @@ impl Agents {
         let (actor, id, visibility) = (ctx.actor.clone(), p.id.clone(), p.visibility);
         let changed = self
             .shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                let rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(&id)?)?;
                 if node.kind() != NodeKind::Agent
                     || (actor.kind == ActorKind::Agent
@@ -482,8 +484,8 @@ impl Agents {
                         "only a Door may choose visibility for its direct Agent children",
                     ));
                 }
-                let runs = crate::rail_view::published::RunSnapshot::only(&id, &shared.runs());
-                let presented = shared.present(
+                let runs = crate::rail_view::published::RunSnapshot::only(&id, &state.runs());
+                let presented = state.shared().present(
                     node,
                     &runs,
                     &rail,
@@ -613,10 +615,10 @@ impl Agents {
                 shared.guard_reach(&ctx.actor, &id, true)?;
             }
             shared
-                .on_core(here!(), move |shared| {
-                    Ok(shared.rail().instructions(
+                .on_state(here!(), move |state| {
+                    Ok(state.rail().instructions(
                         crate::rail::agent_id(&id)?,
-                        &shared.project_dir.to_string_lossy(),
+                        &state.shared().project_dir.to_string_lossy(),
                     )?)
                 })
                 .await
@@ -642,7 +644,7 @@ impl Agents {
         shared.guard_reach_on_core(&ctx.actor, &p.id, true).await?;
         let read = || {
             let id = p.id.clone();
-            shared.on_core(here!(), move |shared| match shared.runs().slot(&id) {
+            shared.on_state(here!(), move |state| match state.runs().slot(&id) {
                 Some(Slot::Running(run)) => {
                     let view = run.view();
                     Some((
@@ -668,7 +670,7 @@ impl Agents {
         if commands.is_empty() && !asked {
             let id = crate::rail::agent_id(&p.id)?;
             let saved = shared
-                .on_core(here!(), move |shared| shared.rail().conversation(id))
+                .on_state(here!(), move |state| state.rail().conversation(id))
                 .await;
             if let Ok(Some((_, cwd))) = saved {
                 self.ask_commands(&p.id, &attempt, std::path::Path::new(&cwd))
@@ -689,8 +691,8 @@ impl Agents {
             let NodeId { id } = p;
             shared.guard_reach(&ctx.actor, &id, true)?;
             shared
-                .on_core(here!(), move |shared| {
-                    let rail = shared.rail();
+                .on_state(here!(), move |state| {
+                    let rail = state.rail();
                     Ok(contracts::agent::SpawnPrompt {
                         prompt: rail.spawn_prompt(crate::rail::agent_id(&id)?)?,
                         role: rail.role(crate::rail::agent_id(&id)?)?,
@@ -722,8 +724,8 @@ impl Agents {
         let ids = selection.ids.clone();
         let node = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().group(&ids).map_err(RpcError::from)
+            .on_state(here!(), move |state| {
+                state.rail().group(&ids).map_err(RpcError::from)
             })
             .await?;
         Self::touch_rail(ctx, &node.id)?;
@@ -752,8 +754,8 @@ impl Agents {
             }
             let (actor, key) = (ctx.actor.clone(), id.clone());
             let node = shared
-                .on_core(here!(), move |shared| -> Result<RailNode, RpcError> {
-                    let mut rail = shared.rail();
+                .on_state(here!(), move |state| -> Result<RailNode, RpcError> {
+                    let mut rail = state.rail();
                     let user = actor.kind == ActorKind::User;
                     let before = rail.node(crate::rail::agent_id(&key)?)?.base.name;
                     let node = rail.rename(crate::rail::agent_id(&key)?, &name)?;
@@ -762,7 +764,7 @@ impl Agents {
                     }
                     // Publish before releasing Rail: both producers follow its commit order.
                     if node.name != before {
-                        shared.bus.emit(
+                        state.shared().bus.emit(
                             actor,
                             EventData::RailRenamed {
                                 id: node.id.clone(),
@@ -770,7 +772,7 @@ impl Agents {
                             },
                         );
                     }
-                    if let Some(slot) = shared.runs().slot_mut(&key) {
+                    if let Some(slot) = state.runs().slot_mut(&key) {
                         slot.settle_name();
                     }
                     Ok(node)
@@ -809,9 +811,9 @@ impl Agents {
         let shared = &self.shared;
         {
             let (worktrees, models, mcp, machine) = shared
-                .on_core(here!(), |shared| -> Result<_, RpcError> {
+                .on_state(here!(), |state| -> Result<_, RpcError> {
                     let roles: Vec<&str> = Role::ALL.iter().map(|role| role.id()).collect();
-                    let rail = shared.rail();
+                    let rail = state.rail();
                     Ok((
                         rail.get_worktrees()?,
                         rail.get_models(&roles)?,
@@ -879,8 +881,8 @@ impl Agents {
             shared.guard_reach(&ctx.actor, &id, false)?;
             let moved = id.clone();
             shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().move_node(
+                .on_state(here!(), move |state| {
+                    state.rail().move_node(
                         crate::rail::agent_id(&moved)?,
                         parent.as_deref().map(crate::rail::agent_id).transpose()?,
                         index,

@@ -96,8 +96,8 @@ impl Agents {
     async fn take_worktree(&self, from: &str, id: &str) -> Result<(), RpcError> {
         let (wire, to) = (from.to_owned(), crate::rail::agent_id(id)?);
         self.shared
-            .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<(), RpcError> {
+                let mut rail = state.rail();
                 let from = crate::rail::agent_id(&wire)?;
                 if let Some(tree) = rail.node(from)?.worktree() {
                     let location = rail.worktree_location(from)?;
@@ -136,11 +136,12 @@ impl Agents {
         let retaking = takes.is_some();
         let (request, inserted) = self
             .shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
-                let inserted = match Self::repeated_spawn(shared, &rail, &request, retaking) {
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
+                let inserted = match Self::repeated_spawn(state.shared(), &rail, &request, retaking)
+                {
                     Ok(Some(first)) => Ok(Err(first)),
-                    Ok(None) => Self::insert_spawned(shared, &mut rail, &request).map(Ok),
+                    Ok(None) => Self::insert_spawned(state.shared(), &mut rail, &request).map(Ok),
                     Err(err) => Err(err),
                 };
                 (request, inserted)
@@ -237,14 +238,14 @@ impl Agents {
     ) -> Result<Option<bool>, RpcError> {
         let (id, attempt) = (id.to_owned(), attempt.clone());
         self.shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
+                let mut runs = state.runs();
                 if !runs.slot(&id).is_some_and(|slot| slot.attempt() == attempt) {
                     return Ok(None);
                 }
                 runs.forget(&id);
-                shared.events.observed.notify_waiters();
+                state.shared().events.observed.notify_waiters();
                 let bare = rail.node(crate::rail::agent_id(&id)?)?.worktree().is_none();
                 if bare {
                     report_undo(
@@ -265,8 +266,8 @@ impl Agents {
         if called.elapsed() < rpc::CALL_TIMEOUT {
             let id = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| {
-                    if let Some(call) = shared
+                .on_state(here!(), move |state| {
+                    if let Some(call) = state
                         .runs()
                         .agent_mut(&id)
                         .and_then(|agent| agent.facts.spawned.as_mut())
@@ -307,8 +308,8 @@ impl Agents {
         let dir = self.dir.clone();
         let id = self
             .shared
-            .on_core(here!(), move |shared| -> Result<String, RpcError> {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<String, RpcError> {
+                let mut rail = state.rail();
                 let id = Self::insert_node(&mut rail, &request)?.base.id;
                 Self::save_files(&dir, &id, &request)?;
                 if request.given.is_some() {
@@ -441,10 +442,10 @@ impl Agents {
         let (node, saved_cwd) = {
             let target = id.clone();
             self.shared
-                .on_core(here!(), move |shared| {
-                    let rail = shared.rail();
+                .on_state(here!(), move |state| {
+                    let rail = state.rail();
                     let node = rail.node(crate::rail::agent_id(&target)?)?;
-                    let saved_cwd = match shared.runs().slot(&target) {
+                    let saved_cwd = match state.runs().slot(&target) {
                         Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
                         _ => None,
                     };
@@ -498,8 +499,8 @@ impl Agents {
             Some(workstream) => {
                 let target = workstream.clone();
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().node(crate::rail::agent_id(&target)?)?;
+                    .on_state(here!(), move |state| {
+                        state.rail().node(crate::rail::agent_id(&target)?)?;
                         Ok::<_, RpcError>(())
                     })
                     .await?;
@@ -533,8 +534,8 @@ impl Agents {
         let wire = id.to_owned();
         let node = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().node(crate::rail::agent_id(&wire)?)
+            .on_state(here!(), move |state| {
+                state.rail().node(crate::rail::agent_id(&wire)?)
             })
             .await?;
         models::adapter(node.engine().as_deref())
@@ -547,8 +548,8 @@ impl Agents {
     ) -> Result<(RailNode, Option<String>), RpcError> {
         let (id, attempt) = (id.to_owned(), attempt.clone());
         self.shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(&id)?)?;
                 if let Some(kept) =
                     rail.first_instruction_text(crate::rail::agent_id(&id)?, &attempt)?
@@ -574,7 +575,7 @@ impl Agents {
                         text,
                         true,
                     )?;
-                    rail.stamp_instruction(&delivery, (shared.clock)())?;
+                    rail.stamp_instruction(&delivery, (state.shared().clock)())?;
                     prompt = Some(kept);
                 }
                 Ok((node, prompt))
@@ -696,9 +697,9 @@ impl Agents {
         let attempt = {
             let target = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| {
+                .on_state(here!(), move |state| {
                     Ok::<_, RpcError>(
-                        shared
+                        state
                             .rail()
                             .node(crate::rail::agent_id(&target)?)?
                             .attempt()
@@ -721,8 +722,8 @@ impl Agents {
         if attach == Attach::Now {
             let attached = (|| {
                 let (target, terminal) = (id.to_owned(), spawned.id.clone());
-                self.shared.on_core(here!(), move |shared| {
-                    shared
+                self.shared.on_state(here!(), move |state| {
+                    state
                         .rail()
                         .attach_terminal(crate::rail::agent_id(&target)?, &terminal)
                 })

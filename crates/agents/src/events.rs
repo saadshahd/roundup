@@ -72,8 +72,8 @@ impl Shared {
     pub(super) async fn follow_transcript(self: &Arc<Self>, id: &str, payload: &serde_json::Value) {
         let owner = id.to_owned();
         let accepted = self
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .runs()
                     .slot(&owner)
                     .is_some_and(|slot| !matches!(slot, Slot::Gone))
@@ -139,20 +139,19 @@ impl Shared {
         id: &str,
     ) -> Result<(), RpcError> {
         let (actor, id) = (actor.clone(), id.to_owned());
-        self.on_core(here!(), move |shared| {
-            shared.rail().node(crate::rail::agent_id(&id)?)?;
+        self.on_state(here!(), move |state| {
+            state.rail().node(crate::rail::agent_id(&id)?)?;
             if actor.kind != ActorKind::Agent || actor.id != id {
                 return Err(RpcError::forbidden(format!(
                     "only {} may report its Channel",
-                    shared.rail().name_or_gone(&id)?
+                    state.rail().name_or_gone(&id)?
                 )));
             }
-            let attempt = shared
-                .runs()
-                .slot(&id)
-                .map(|slot| slot.attempt().to_owned());
+            let attempt = state.runs().slot(&id).map(|slot| slot.attempt().to_owned());
             if let Some(attempt) = attempt {
-                shared.set_channel(actor, &id, &attempt, Channel::Up);
+                state
+                    .shared()
+                    .set_channel(actor, &id, &attempt, Channel::Up);
             }
             Ok(())
         })

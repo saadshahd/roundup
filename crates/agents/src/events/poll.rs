@@ -27,15 +27,15 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let key = id.to_owned();
         let looked = self
-            .on_core(here!(), move |shared| {
-                let runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let runs = state.runs();
                 let Some(Slot::Running(run)) = runs.slot(&key) else {
                     return Err(tick_at);
                 };
                 if run.ended() || !run.view().needs_snapshot {
                     return Err(tick_at.or(run.view().next_due));
                 }
-                Ok(shared.terminals.program_pid(run.terminal_id()))
+                Ok(state.shared().terminals.program_pid(run.terminal_id()))
             })
             .await;
         let root = match looked {

@@ -30,7 +30,7 @@ impl Agents {
         let engine = params.engine.take();
         let machine = if params.machine.is_none() {
             self.shared
-                .on_core(here!(), |shared| shared.rail().get_machine())
+                .on_state(here!(), |state| state.rail().get_machine())
                 .await?
         } else {
             None
@@ -132,8 +132,8 @@ impl Agents {
             let actor = ctx.actor.id.clone();
             let workstream = self
                 .shared
-                .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                    let node = shared.rail().node(crate::rail::agent_id(&actor)?)?;
+                .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                    let node = state.rail().node(crate::rail::agent_id(&actor)?)?;
                     Ok(node.kind() == NodeKind::Workstream)
                 })
                 .await?;
@@ -159,8 +159,8 @@ impl Agents {
             let actor = ctx.actor.id.clone();
             let agent = self
                 .shared
-                .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                    Ok(shared.rail().node(crate::rail::agent_id(&actor)?).is_ok())
+                .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                    Ok(state.rail().node(crate::rail::agent_id(&actor)?).is_ok())
                 })
                 .await?;
             if !agent {
@@ -174,8 +174,8 @@ impl Agents {
             && {
                 let wire = parent.clone();
                 self.shared
-                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                        let node = shared.rail().node(crate::rail::agent_id(&wire)?)?;
+                    .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                        let node = state.rail().node(crate::rail::agent_id(&wire)?)?;
                         Ok(node.kind() == NodeKind::Agent)
                     })
                     .await?
@@ -211,7 +211,7 @@ impl Agents {
             Some(worktree) => Some(worktree.path),
             None => {
                 self.shared
-                    .on_core(here!(), move |shared| match shared.runs().slot(&actor) {
+                    .on_state(here!(), move |state| match state.runs().slot(&actor) {
                         Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
                         _ => None,
                     })

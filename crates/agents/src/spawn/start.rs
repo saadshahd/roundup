@@ -110,8 +110,8 @@ impl Agents {
     async fn launch_rows(&self, id: &str) -> Result<(RailNode, Option<String>, bool), RpcError> {
         let target = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(&target)?)?;
                 let machine = rail.get_machine()?;
                 let mcp = rail.get_mcp()?.on;
@@ -123,8 +123,8 @@ impl Agents {
     async fn brief_flags(&self) -> Result<(bool, bool), RpcError> {
         let on = self
             .shared
-            .on_core(here!(), |shared| {
-                Ok::<_, RpcError>(shared.rail().get_mcp()?.on)
+            .on_state(here!(), |state| {
+                Ok::<_, RpcError>(state.rail().get_mcp()?.on)
             })
             .await?;
         let mcp = models::mcp_on(self.shared.mcp_env.as_deref(), on);

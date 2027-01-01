@@ -18,14 +18,14 @@ impl Agents {
                 (key.clone(), branch_name.clone(), project_dir.clone());
             let found = self
                 .shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
                     let Some(_turn) = crate::ending::try_adopt_turn() else {
                         return Ok(None);
                     };
-                    shared
+                    state
                         .rail()
                         .closed_recovery_ready(Some(crate::rail::agent_id(&key)?))?;
-                    let existing = shared
+                    let existing = state
                         .rail()
                         .tree()?
                         .into_iter()
@@ -33,13 +33,13 @@ impl Agents {
                         .filter(|(existing, _)| existing.branch == branch_name);
                     let mut kept = None;
                     for (existing, holder) in existing {
-                        let node = shared.rail().node(crate::rail::agent_id(&holder)?)?;
-                        let location = shared
+                        let node = state.rail().node(crate::rail::agent_id(&holder)?)?;
+                        let location = state
                             .rail()
                             .worktree_location(crate::rail::agent_id(&holder)?)?;
-                        let (git, _) = shared.git.at(location.as_ref(), &project_dir);
+                        let (git, _) = state.shared().git.at(location.as_ref(), &project_dir);
                         if !git.is_dir(Path::new(&existing.path)) {
-                            let runs = shared.runs();
+                            let runs = state.runs();
                             let slot = runs.slot(&holder);
                             let ended = matches!(&slot, Some(Slot::Running(run)) if run.ended());
                             if ended
@@ -58,14 +58,14 @@ impl Agents {
                             adopted: true,
                             ..existing
                         };
-                        shared.rail().set_worktree(
+                        state.rail().set_worktree(
                             crate::rail::agent_id(&key)?,
                             &shared_worktree,
                             location.as_ref(),
                         )?;
                         return Ok(Some(Err(PathBuf::from(shared_worktree.path))));
                     }
-                    let owned: Vec<PathBuf> = shared
+                    let owned: Vec<PathBuf> = state
                         .rail()
                         .tree()?
                         .into_iter()
@@ -98,8 +98,8 @@ impl Agents {
             };
             let key = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    shared
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    state
                         .rail()
                         .set_worktree(crate::rail::agent_id(&key)?, &record, None)?;
                     Ok(())
