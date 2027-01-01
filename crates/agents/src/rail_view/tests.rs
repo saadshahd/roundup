@@ -420,7 +420,7 @@ fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
     let before = shown();
     let mut events = shared.bus.subscribe();
     let rail = shared.rail();
-    shared.set_changed_waits(&[(id.clone(), Some(4))]);
+    crate::core::State::of(&shared).set_changed_waits(&[(id.clone(), Some(4))]);
     assert_eq!(shown(), before);
     assert!(events.try_recv().is_err());
     drop(rail);
@@ -448,7 +448,7 @@ fn rwe1_a_rail_changed_leaves_after_the_view_holds_the_waits_it_announces() {
     let wake = crate::waits::wake(1, "beta", 0, 0);
     let senders: [&dyn Fn(); 2] = [
         &|| {
-            shared.set_listed_waits(std::collections::HashMap::from([(
+            crate::core::State::of(&shared).set_listed_waits(std::collections::HashMap::from([(
                 id.clone(),
                 vec![wake.clone()],
             )]))

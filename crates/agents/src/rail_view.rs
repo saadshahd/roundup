@@ -692,7 +692,7 @@ impl Agents {
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
     pub async fn set_waits(&self, waits: HashMap<String, u32>) {
         self.shared
-            .on_state(here!(), move |state| state.shared().set_waits(waits))
+            .on_state(here!(), move |state| state.set_waits(waits))
             .await;
     }
 
@@ -708,9 +708,7 @@ impl Agents {
     pub async fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
         let changed = changed.to_vec();
         self.shared
-            .on_state(here!(), move |state| {
-                state.shared().set_changed_waits(&changed)
-            })
+            .on_state(here!(), move |state| state.set_changed_waits(&changed))
             .await;
     }
 
