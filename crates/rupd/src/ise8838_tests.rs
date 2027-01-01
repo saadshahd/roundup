@@ -145,7 +145,7 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
         if let Some(message) = pending {
             break message["id"].as_u64().unwrap();
         }
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        tokio::task::yield_now().await;
     };
     daemon
         .sender
