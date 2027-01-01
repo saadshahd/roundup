@@ -869,13 +869,13 @@ pub(super) async fn watch(
     let mut quiet_read = crate::screen_ask::interval();
     let mut stretch = crate::screen_ask::Stretch::default();
     loop {
-        let reading = shared.start_screen(&id).is_some();
+        let reading = shared.start_screen_on_core(&id).await.is_some();
         let observation = tokio::select! {
             _ = quiet_read.tick(), if shared.decide.screen_ask_wanted() => {
                 shared.screen_ask_step(&id, &attempt, &mut stretch).await;
                 continue;
             }
-            _ = screen_read.tick(), if reading => match shared.start_screen(&id) {
+            _ = screen_read.tick(), if reading => match shared.start_screen_on_core(&id).await {
                 Some(lines) => Observation::Screen(lines),
                 None => continue,
             },

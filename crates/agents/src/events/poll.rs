@@ -1,7 +1,7 @@
 use super::*;
 
-impl Shared {
-    pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
+impl crate::core::State<'_> {
+    fn start_screen(&self, id: &str) -> Option<Vec<String>> {
         let terminal = match self.runs().slot(id) {
             Some(Slot::Running(run))
                 if !run.ended()
@@ -12,10 +12,19 @@ impl Shared {
             }
             _ => return None,
         };
-        self.terminals
+        self.shared()
+            .terminals
             .read_screen(&terminal, None)
             .ok()
             .map(|screen| screen.lines)
+    }
+}
+
+impl Shared {
+    pub(super) async fn start_screen_on_core(self: &Arc<Self>, id: &str) -> Option<Vec<String>> {
+        let id = id.to_owned();
+        self.on_state(here!(), move |state| state.start_screen(&id))
+            .await
     }
 
     pub(in crate::events) async fn poll_processes(
