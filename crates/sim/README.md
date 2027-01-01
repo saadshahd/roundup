@@ -37,5 +37,7 @@ assert!(world.clock().now() >= std::time::Duration::from_hours(1));
   - `next_day --seed 3 --at 8494 --fault quit`: the first order of a Workstream that goes on from yesterday's is lost
   - `mixed --seed 1 --at 18795 --fault kill-before` and `mixed --seed 5 --at 5495 --fault quit`: a report and a wake are lost
   - `send_restart --seed 1 --at 8603 --fault kill-before`: a note stays pending
+  - `ask_bar --seed 30 --at 5847 --fault quit`: a first order is given twice
+  - `todos --seed 21 --at 7530 --fault quit`: a first order is lost
   - `two_projects --seed 3 --at 17841 --fault quit`: the day does not end
 - **A new harm**: add it to `Harm` in `src/fate.rs`. If the world has to act too, park the Daemon and act there, as `Quit` does.
