@@ -54,7 +54,7 @@ impl Agents {
                 if let Some(facts) = state.runs().facts_mut(&id) {
                     facts.post(source, placed);
                 }
-                state.shared().keep_facts(&id);
+                state.keep_facts(&id);
             })
             .await;
         Ok(())
@@ -98,7 +98,7 @@ impl Agents {
     }
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     pub(crate) fn keep_facts(&self, id: &str) {
         if !self.runs().agent(id).is_some_and(|a| a.facts.unsaved()) {
             return;
