@@ -4,6 +4,7 @@
 
 mod alert;
 mod changes;
+pub(crate) use changes::{RecordFile, record_groups};
 mod closed;
 pub(crate) mod error;
 mod feedback;

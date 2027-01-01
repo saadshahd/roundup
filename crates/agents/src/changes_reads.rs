@@ -23,6 +23,9 @@ impl Agents {
         &self,
         id: &str,
     ) -> Result<contracts::agent::OwnedChanges, RpcError> {
+        if self.is_workstream(id)? {
+            return self.read_record(id).await;
+        }
         if let Some(branch) = self.ci_branch(id)? {
             let git = self.shared.git.clone();
             let (dir, agent) = (self.shared.project_dir.clone(), id.to_owned());
@@ -43,6 +46,66 @@ impl Agents {
             })
             .await??;
         Ok(contracts::agent::OwnedChanges { groups })
+    }
+
+    fn is_workstream(&self, id: &str) -> Result<bool, RpcError> {
+        Ok(matches!(
+            self.shared.node(id)?.role,
+            contracts::agent::Role::Workstream(_)
+        ))
+    }
+
+    async fn read_record(&self, id: &str) -> Result<contracts::agent::OwnedChanges, RpcError> {
+        Ok(contracts::agent::OwnedChanges {
+            groups: crate::rail::record_groups(self.record_of(id).await?),
+        })
+    }
+
+    async fn record_of(&self, id: &str) -> Result<Vec<crate::rail::RecordFile>, RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_state(here!(), move |state| {
+                state
+                    .rail()
+                    .changes_record(&id)
+                    .map_err(|err| RpcError::new(code::INTERNAL, err.to_string()))
+            })
+            .await
+    }
+
+    async fn compare_record(
+        &self,
+        id: &str,
+        path: &str,
+        record: contracts::agent::CompareRecord,
+    ) -> Result<contracts::agent::FileComparison, RpcError> {
+        let held = self.record_of(id).await?.into_iter().any(|file| {
+            file.repo == record.repo
+                && file.path == path
+                && file
+                    .parts
+                    .iter()
+                    .any(|part| part.before == record.before && part.after == record.after)
+        });
+        if !held {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "unsafe_path: the record holds no such part",
+            ));
+        }
+        let git = self.shared.git.clone();
+        let path = path.to_owned();
+        crate::lane::unlaned()
+            .joined(move || {
+                git.compare_record_part(
+                    std::path::Path::new(&record.repo),
+                    &path,
+                    record.before.as_deref(),
+                    record.after.as_deref(),
+                )
+            })
+            .await
+            .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
     fn ci_branch(&self, id: &str) -> Result<Option<String>, RpcError> {
@@ -69,8 +132,11 @@ impl Agents {
         to: CompareTarget,
         group: Option<OwnedGroupKey>,
         from: Option<String>,
+        record: Option<contracts::agent::CompareRecord>,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
-        let read = self.read_compare_file(id, path, to, group, from).await;
+        let read = self
+            .read_compare_file(id, path, to, group, from, record)
+            .await;
         if let Err(err) = &read {
             log::warn!("agents: agent.compareFile {id} {path}: {}", err.message);
         }
@@ -84,7 +150,11 @@ impl Agents {
         to: CompareTarget,
         group: Option<OwnedGroupKey>,
         from: Option<String>,
+        record: Option<contracts::agent::CompareRecord>,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
+        if let Some(record) = record {
+            return self.compare_record(id, path, record).await;
+        }
         let path = path.to_owned();
         if let Some(branch) = self.ci_branch(id)? {
             let git = self.shared.git.clone();

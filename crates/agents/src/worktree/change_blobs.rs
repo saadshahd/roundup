@@ -149,6 +149,36 @@ impl Git {
         (count(), count())
     }
 
+    pub fn compare_record_part(
+        &self,
+        repo: &Path,
+        path: &str,
+        before: Option<&str>,
+        after: Option<&str>,
+    ) -> Result<contracts::agent::FileComparison, RpcError> {
+        use super::comparison::{Side as Held, file_content};
+        use contracts::agent::{ChangedStatus, Unshown};
+        let side = |blob: Option<&str>| match blob {
+            None => Held::Absent,
+            Some(blob) => self
+                .change_blob(repo, blob)
+                .map_or(Held::Unshown(Unshown::Oversize), Held::Bytes),
+        };
+        let status = match (before, after) {
+            (None, _) => ChangedStatus::Added,
+            (_, None) => ChangedStatus::Deleted,
+            _ => ChangedStatus::Modified,
+        };
+        Ok(contracts::agent::FileComparison {
+            base: before.unwrap_or_default().to_owned(),
+            old_path: path.to_owned(),
+            new_path: path.to_owned(),
+            status: Some(status),
+            old: file_content(side(before))?,
+            new: file_content(side(after))?,
+        })
+    }
+
     pub fn change_blob(&self, repo: &Path, blob: &str) -> Option<Vec<u8>> {
         if blob.len() < 40 || !blob.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;

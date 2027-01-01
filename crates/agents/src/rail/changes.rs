@@ -71,7 +71,6 @@ impl Rail {
     }
 }
 
-#[cfg(test)]
 pub(crate) struct Part {
     pub(crate) checkout: String,
     pub(crate) agents: Vec<String>,
@@ -81,12 +80,69 @@ pub(crate) struct Part {
     pub(crate) removed: Option<i64>,
 }
 
-#[cfg(test)]
 pub(crate) struct RecordFile {
     pub(crate) repo: String,
     pub(crate) path: String,
     pub(crate) too_large: bool,
     pub(crate) parts: Vec<Part>,
+}
+
+pub(crate) fn record_groups(files: Vec<RecordFile>) -> Vec<contracts::agent::OwnedGroup> {
+    use contracts::agent::{ChangePart, ChangedFile, ChangedStatus, LineCounts, OwnedGroup};
+    let mut groups: Vec<OwnedGroup> = Vec::new();
+    for file in files {
+        let parts: Vec<ChangePart> = file
+            .parts
+            .iter()
+            .map(|part| ChangePart {
+                checkout: part.checkout.clone(),
+                agents: part.agents.clone(),
+                before: part.before.clone(),
+                after: part.after.clone(),
+                counts: part
+                    .added
+                    .zip(part.removed)
+                    .filter(|_| !file.too_large)
+                    .map(|(added, removed)| LineCounts {
+                        added: u32::try_from(added).unwrap_or(0),
+                        removed: u32::try_from(removed).unwrap_or(0),
+                    }),
+            })
+            .collect();
+        let status = if parts.iter().all(|part| part.before.is_none()) {
+            ChangedStatus::Added
+        } else if parts.iter().all(|part| part.after.is_none()) {
+            ChangedStatus::Deleted
+        } else {
+            ChangedStatus::Modified
+        };
+        let counts = match parts.as_slice() {
+            [only] => only.counts,
+            _ => None,
+        };
+        let changed = ChangedFile {
+            path: file.path,
+            status,
+            line: None,
+            counts,
+            blob: parts.iter().find_map(|part| part.after.clone()),
+            from: None,
+            landed: false,
+            parts,
+        };
+        match groups.last_mut().filter(|group| group.repo == file.repo) {
+            Some(group) => group.files.push(changed),
+            None => groups.push(OwnedGroup {
+                repo: file.repo,
+                checkout: String::new(),
+                branch: String::new(),
+                base: String::new(),
+                base_commit: String::new(),
+                files: vec![changed],
+            }),
+        }
+    }
+    groups
 }
 
 pub(crate) struct Uncounted {
@@ -237,7 +293,6 @@ impl Rail {
         Ok(kept.into_iter().collect())
     }
 
-    #[cfg(test)]
     pub(crate) fn changes_record(&self, workstream: &str) -> rusqlite::Result<Vec<RecordFile>> {
         type Row = (
             String,
