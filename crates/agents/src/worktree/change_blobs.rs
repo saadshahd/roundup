@@ -126,6 +126,29 @@ impl Git {
         Ok(())
     }
 
+    pub fn line_counts(
+        &self,
+        repo: &Path,
+        before: Option<&str>,
+        after: Option<&str>,
+    ) -> (i64, i64) {
+        const EMPTY: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
+        let listing = self
+            .run(
+                repo,
+                &[
+                    "diff",
+                    "--numstat",
+                    before.unwrap_or(EMPTY),
+                    after.unwrap_or(EMPTY),
+                ],
+            )
+            .unwrap_or_default();
+        let mut fields = listing.split_whitespace();
+        let mut count = || fields.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        (count(), count())
+    }
+
     pub fn change_blob(&self, repo: &Path, blob: &str) -> Option<Vec<u8>> {
         if blob.len() < 40 || !blob.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
