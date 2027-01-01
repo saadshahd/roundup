@@ -40,6 +40,8 @@ mod removed_questions;
 mod spawn_kind;
 #[path = "mcp/spawn_timeout.rs"]
 mod spawn_timeout;
+#[path = "mcp/sww13412_spawn_worktree_wait.rs"]
+mod sww13412_spawn_worktree_wait;
 #[path = "mcp/todo_list.rs"]
 mod todo_list;
 #[path = "mcp/tool_lists.rs"]
