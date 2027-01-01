@@ -770,6 +770,7 @@ pub(super) async fn stop_until_gone(
     kill_or_already_gone(kill, terminals, terminal_id).await?;
     children::end_all(found).await?;
     let deadline = tokio::time::Instant::now() + KILL_WAIT_BOUND;
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
     loop {
         let running = terminals
             .list()
@@ -784,7 +785,7 @@ pub(super) async fn stop_until_gone(
                 "Terminal {terminal_id} exit not confirmed"
             )));
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        ticks.tick().await;
     }
 }
 

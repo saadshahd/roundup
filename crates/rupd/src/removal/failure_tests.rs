@@ -164,6 +164,7 @@ async fn rsr1a_a_stop_that_fails_once_is_retried_without_a_failure_line() {
     .await
     .unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
+        let mut ticks = tokio::time::interval(Duration::from_millis(20));
         while db
             .query_row("SELECT count(*) FROM rail_removal_pending", [], |r| {
                 r.get::<_, i64>(0)
@@ -171,7 +172,7 @@ async fn rsr1a_a_stop_that_fails_once_is_retried_without_a_failure_line() {
             .unwrap()
             > 0
         {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            ticks.tick().await;
         }
     })
     .await

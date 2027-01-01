@@ -64,7 +64,7 @@ impl Daemon {
             let Some(delay) = delays.next() else {
                 break failures;
             };
-            tokio::time::sleep(*delay).await;
+            backoff(*delay).await;
         };
         failures.retain(|f| !f.id.is_empty());
         self.bus.emit(
@@ -96,4 +96,8 @@ fn left_text(failures: &[agents::EndFailure]) -> String {
         "some of its leftovers are not cleared yet"
     };
     format!("It is removed, but {left}. Roundup will finish when it can.")
+}
+
+async fn backoff(delay: Duration) {
+    tokio::time::sleep(delay).await;
 }

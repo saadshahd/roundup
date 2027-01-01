@@ -14,6 +14,13 @@ struct Position {
     order: u32,
 }
 
+type PendingRow = (
+    String,
+    String,
+    Option<String>,
+    Option<crate::worktree::Worktree>,
+);
+
 impl From<RailNode> for Position {
     fn from(node: RailNode) -> Self {
         let contracts::agent::NodeBase {
@@ -223,17 +230,7 @@ impl Rail {
         )? > 0)
     }
 
-    pub(crate) fn pending(
-        &self,
-    ) -> Result<
-        Vec<(
-            String,
-            String,
-            Option<String>,
-            Option<crate::worktree::Worktree>,
-        )>,
-        StoreError,
-    > {
+    pub(crate) fn pending(&self) -> Result<Vec<PendingRow>, StoreError> {
         let mut read = self.db.prepare(
             "SELECT operation,id,terminal,worktree FROM rail_removal_pending ORDER BY operation,id",
         )?;

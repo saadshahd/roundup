@@ -443,10 +443,23 @@ async fn rrr9952a_a_removed_finished_child_stays_removed() {
         "resume",
         "sibling move",
     ] {
+        late_event_leaves_no_row(path).await;
+    }
+}
+
+#[tokio::test]
+async fn rsr1c_a_late_event_of_a_removed_agent_inserts_no_row() {
+    for path in ["hook", "message", "wake", "resume", "sibling move"] {
+        late_event_leaves_no_row(path).await;
+    }
+}
+
+async fn late_event_leaves_no_row(path: &str) {
+    {
         let (folder, mut f, ws, child, sibling, attempt) = removed_finished_child().await;
         while f.events.try_recv().is_ok() {}
         match path {
-            "status write" => {
+            "status write" | "hook" => {
                 let ended = f
                     .call(
                         "agent.signal",
@@ -458,6 +471,14 @@ async fn rrr9952a_a_removed_finished_child_stays_removed() {
             "settlement note" => {
                 f.call("agent.stop", json!({"id": ws})).await.unwrap();
                 f.until(|t| status_of(t, &ws).kind == Kind::Done).await;
+            }
+            "message" => {
+                let _ = f
+                    .call(
+                        "message.send",
+                        json!({"to": child, "kind": "note", "body": "late"}),
+                    )
+                    .await;
             }
             "digest" => {
                 let _ = f.call("agent.digest", json!({"id": ws})).await;

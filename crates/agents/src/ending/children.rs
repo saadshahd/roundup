@@ -71,12 +71,13 @@ fn signal(found: &Found, signal: rustix::process::Signal) {
 
 async fn gone_within(found: &Found, within: Duration) -> Found {
     let deadline = tokio::time::Instant::now() + within;
+    let mut ticks = tokio::time::interval(POLL);
     loop {
         let left = alive(found).await;
         if left.is_empty() || tokio::time::Instant::now() >= deadline {
             return left;
         }
-        tokio::time::sleep(POLL).await;
+        ticks.tick().await;
     }
 }
 
@@ -112,12 +113,13 @@ mod tests {
             .args(["-c", "sleep 30 & wait"])
             .spawn()
             .unwrap();
+        let mut ticks = tokio::time::interval(POLL);
         let found = loop {
             let found = below(parent.id()).await;
             if !found.is_empty() {
                 break found;
             }
-            tokio::time::sleep(POLL).await;
+            ticks.tick().await;
         };
         parent.kill().unwrap();
         parent.wait().unwrap();
