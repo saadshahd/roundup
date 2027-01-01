@@ -323,12 +323,9 @@ async fn x12_removing_the_workstream_closes_its_terminals() {
     assert!(f.listed(&id).await.is_none());
     assert_eq!(terminal_changes(&mut events), 1);
     let tree = f.tree().await;
+    assert!(tree.iter().all(|n| n.id != child.id));
     assert!(
-        tree.iter()
-            .any(|n| n.id == child.id && n.parent.as_deref() == Some(outer.as_str()))
-    );
-    assert!(
-        f.listed(&child.terminal_id().unwrap())
+        !f.listed(&child.terminal_id().unwrap())
             .await
             .is_some_and(|t| t.running)
     );

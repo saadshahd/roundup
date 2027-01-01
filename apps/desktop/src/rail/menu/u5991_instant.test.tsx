@@ -119,11 +119,11 @@ it("u4461_a_running_child_asks_before_the_optimistic_removal", async () => {
   app.handlers["todo.list"] = never;
   app.handlers["pad.list"] = never;
   await removeWorkstream(app, "chosen");
-  await waitFor(() => expect(app.answerRemoval).toBeTypeOf("function"));
+  await waitFor(() => expect(app.answerQuestion).toBeTypeOf("function"));
   expect(rowOf("chosen")).toBeTruthy();
   expect(rowOf("running")).toBeTruthy();
-  expect(app.removalQuestions[0]?.message).toContain("running");
-  app.answerRemoval!("cancel");
+  expect(app.questions[0]?.message).toContain("running");
+  app.answerQuestion!(false);
   await waitFor(() => expect(document.activeElement).toBe(rowOf("chosen")));
   expect(railCallsTo(app, "rail.remove")).toEqual([]);
 });

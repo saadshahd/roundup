@@ -106,10 +106,7 @@ async fn u3787a_rail_redo_preserves_arrivals_and_restores_exact_participants() {
             let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
             assert!(!tree.as_array().unwrap().iter().any(|n| n["id"] == id));
             assert!(tree.as_array().unwrap().iter().any(|n| n["id"] == arrival));
-            assert_eq!(
-                tree.as_array().unwrap().iter().any(|n| n["id"] == child),
-                kind == "agent"
-            );
+            assert!(!tree.as_array().unwrap().iter().any(|n| n["id"] == child));
             assert_eq!(
                 call(&daemon, "todo.get", json!({"id":later["id"]}))
                     .await
@@ -147,11 +144,12 @@ async fn u3787a_rail_redo_preserves_arrivals_and_restores_exact_participants() {
                         .code,
                     rpc::code::NOT_FOUND
                 );
-                assert!(
+                assert_eq!(
                     call(&daemon, "todo.get", json!({"id":open["id"]}))
                         .await
-                        .unwrap()["owner"]
-                        .is_null()
+                        .unwrap_err()
+                        .code,
+                    rpc::code::NOT_FOUND
                 );
             }
             let touches: i64 = db

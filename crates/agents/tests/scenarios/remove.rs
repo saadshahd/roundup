@@ -1,12 +1,11 @@
 use std::time::{Duration, Instant};
 
 use agents::KILL_WAIT_BOUND;
-use contracts::Kind;
 use contracts::agent::{NodeKind, RailNode};
 use rpc::code;
 use serde_json::{Value, json};
 
-use crate::common::{Fixture, status_of};
+use crate::common::Fixture;
 
 impl Fixture {
     async fn remove(&self, id: &str) -> Result<Value, rpc::RpcError> {
@@ -88,7 +87,7 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn a16_a_plain_workstreams_children_move_to_its_parent_at_its_place() {
+async fn a16_a_plain_workstreams_children_go_with_it() {
     let f = Fixture::running("sleep 30");
     let outer = f.group().await;
     f.workstream("before", Some(&outer)).await;
@@ -100,17 +99,14 @@ async fn a16_a_plain_workstreams_children_move_to_its_parent_at_its_place() {
     f.remove(&g).await.unwrap();
 
     let tree = f.tree().await;
-    assert_eq!(
-        names(&tree, Some(&outer)),
-        ["before:0", "agent:1", "agent:2", "after:3"]
-    );
+    assert_eq!(names(&tree, Some(&outer)), ["before:0", "after:1"]);
     assert!(tree.iter().all(|n| n.id != g));
-    assert!(tree.iter().any(|n| n.id == child_a));
-    assert!(tree.iter().any(|n| n.id == child_b));
+    assert!(tree.iter().all(|n| n.id != child_a));
+    assert!(tree.iter().all(|n| n.id != child_b));
 }
 
 #[tokio::test]
-async fn a16_removing_a_door_stops_it_lifts_its_children_then_deletes_it() {
+async fn a16_removing_a_door_stops_it_and_deletes_it_with_its_children() {
     let f = Fixture::running("sleep 30");
     let outer = f.group().await;
     f.workstream("before", Some(&outer)).await;
@@ -125,15 +121,10 @@ async fn a16_removing_a_door_stops_it_lifts_its_children_then_deletes_it() {
     f.remove(&team).await.unwrap();
 
     let tree = f.tree().await;
-    assert_eq!(
-        names(&tree, Some(&outer)),
-        ["before:0", "agent:1", "agent:2", "after:3"]
-    );
+    assert_eq!(names(&tree, Some(&outer)), ["before:0", "after:1"]);
     assert!(tree.iter().all(|n| n.id != team));
     for id in &agents {
-        let child = tree.iter().find(|n| &n.id == id).unwrap();
-        assert_eq!(child.parent.as_deref(), Some(outer.as_str()));
-        assert_eq!(status_of(&tree, id).kind, Kind::Working);
+        assert!(tree.iter().all(|n| &n.id != id));
     }
 }
 
