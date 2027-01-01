@@ -4,6 +4,7 @@ static ALLOCATOR: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::I
 
 mod brief;
 mod brought;
+mod changes_fill;
 mod error;
 #[doc(hidden)]
 pub mod schema;

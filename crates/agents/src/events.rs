@@ -625,6 +625,11 @@ impl Shared {
             }
             Effect::Exit => {
                 run.exit();
+                let ended = id.to_owned();
+                later.push(Box::new(move |shared| {
+                    shared.hand_off_changes(&[ended]);
+                    Ok(())
+                }));
                 if let Some(rail) = rail {
                     let agent = crate::rail::agent_id(id)?;
                     rail.detach_terminal(agent)?;
@@ -657,6 +662,18 @@ impl Shared {
             Effect::Publish(status) => {
                 let (owned, attempt, kept) =
                     (id.to_owned(), run.attempt().to_owned(), status.clone());
+                if matches!(
+                    status.kind,
+                    contracts::common::Kind::Idle
+                        | contracts::common::Kind::Done
+                        | contracts::common::Kind::Error
+                ) {
+                    let ended = owned.clone();
+                    later.push(Box::new(move |shared| {
+                        shared.hand_off_changes(&[ended]);
+                        Ok(())
+                    }));
+                }
                 later.push(Box::new(move |shared| {
                     if let Err(err) = shared.save_status(&owned, &attempt, &kept) {
                         log::warn!("agents: could not keep {owned}'s Status: {err}");

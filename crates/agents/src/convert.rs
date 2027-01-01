@@ -25,6 +25,13 @@ impl Agents {
                         "{id} is not a root Agent with a saved conversation"
                     )));
                 }
+                let (git, project) = (&state.shared().git, &state.shared().project_dir);
+                if let Err(error) =
+                    crate::changes_fill::fill_agent(&rail, git, project, crate::rail::agent_id(id)?)
+                {
+                    log::warn!("agents: could not fill {id}'s earlier changes: {error}");
+                }
+                crate::changes_fill::count_changes(&rail, git);
                 Ok(matches!(state.runs().slot(id), Some(Slot::Running(run)) if !run.ended()))
             })
             .await?;

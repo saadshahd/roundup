@@ -113,6 +113,18 @@ impl ToolGitPlan {
 }
 
 impl Shared {
+    pub(super) fn hand_off_changes(&self, agents: &[String]) {
+        match self.rail().hand_off(agents) {
+            Ok(0) => {}
+            Ok(_) => self.settle_changes(),
+            Err(err) => log::warn!("agents: could not hand off changes: {err}"),
+        }
+    }
+
+    pub(super) fn settle_changes(&self) {
+        crate::changes_fill::count_changes(&self.rail(), &self.git);
+    }
+
     pub(super) fn read_tool_git(&self, id: &str, payload: &serde_json::Value) -> ToolGit {
         let writes = crate::hooks::writes(payload);
         if writes.shell.is_some() {
@@ -255,6 +267,7 @@ impl crate::core::State<'_> {
             let (before, after) = (blob(&change.before), blob(&change.after));
             let written = crate::rail::Written {
                 repo: &change.repo.display().to_string(),
+                checkout: &change.top.display().to_string(),
                 path: &change.path,
                 before: before.as_deref(),
                 after: after.as_deref(),
@@ -266,6 +279,10 @@ impl crate::core::State<'_> {
                     change.path
                 );
             }
+        }
+        if keeper.workstream == keeper.agent {
+            drop(rail);
+            self.shared().hand_off_changes(std::slice::from_ref(&keeper.agent));
         }
     }
 }
