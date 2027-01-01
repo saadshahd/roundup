@@ -22,6 +22,9 @@ export function register(on) {
     if (frame.state === "vendor") throw new Error("Add key: decided d1 : use a model");
     if (frame.state === "mistyped") return [{ kind: "score", id: "asks", score: 1, confidence: 1 }];
     if (frame.state === "weight") return [{ ...yes, weight: 9 }];
+    if (frame.point === "placement") return frame.questions.map((q) => q.kind === "choice"
+      ? { kind: "choice", id: q.id, probabilities: { [q.options[0]]: 0.9 }, confidence: 0.9 }
+      : { kind: "yesNo", id: q.id, yes: 0.95, confidence: 0.95 });
     return [yes];
   });
 }
@@ -316,9 +319,54 @@ async fn ed10_no_other_point_asks_a_provider() {
     let fx = with(dec).await;
     running(&fx).await;
     live(&fx).await;
-    for point in [Point::Placement, Point::StartScreen] {
-        assert!(ask(&fx, point, "x").await.is_err());
-    }
+    assert!(ask(&fx, Point::StartScreen, "x").await.is_err());
+    assert!(frames(&fx).is_empty());
+}
+
+#[tokio::test]
+async fn a10181a_a_placement_frame_holds_a_choice_and_a_yes_no_per_span() {
+    let fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    let options = json!([
+        {"n": 1, "id": "w1", "name": "one", "title": null, "status": null},
+        {"n": 2, "id": "w2", "name": "two", "title": null, "status": null},
+    ]);
+    let input = json!({"questions": [
+        {"id": "span0", "text": "fix it", "choice": options, "yesno": "Fits?"},
+        {"id": "span1", "text": "add it", "choice": options, "yesno": "Fits?"},
+    ]});
+    let answer = ask(&fx, Point::Placement, &input.to_string())
+        .await
+        .unwrap();
+    let frames = frames(&fx);
+    assert_eq!(frames.len(), 1);
+    let kinds: Vec<_> = frames[0]["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["kind"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(kinds, ["choice", "yesNo", "choice", "yesNo"]);
+    assert_eq!(frames[0]["questions"][0]["options"], json!(["w1", "w2"]));
+    let first = &answer["answers"][0];
+    assert_eq!(first["id"], "span0");
+    assert_eq!(first["confidence"], 0.95);
+    assert_eq!(first["probabilities"], json!([0.9, 0.0]));
+    assert_eq!(answer["answers"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a10181c_a_placement_switch_off_sends_no_frame() {
+    let fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    switch(&fx, "placement", false);
+    assert!(
+        ask(&fx, Point::Placement, r#"{"questions":[]}"#)
+            .await
+            .is_err()
+    );
     assert!(frames(&fx).is_empty());
 }
 
