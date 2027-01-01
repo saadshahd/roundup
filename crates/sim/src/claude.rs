@@ -117,9 +117,12 @@ pub async fn live(town: Rc<Town>, link: Link, said: mpsc::UnboundedReceiver<Pack
         unwritten_since: Cell::default(),
         wake_writer: RefCell::default(),
     };
-    let unknown = resume.filter(|id| !folder.join(format!("{id}.jsonl")).exists());
+    let resumed = resume.filter(|id| {
+        let known = folder.join(format!("{id}.jsonl")).exists();
+        !known || claude.model.chance(claude.town().habits.refuses_resume)
+    });
     let lives = async {
-        if let Some(id) = unknown {
+        if let Some(id) = resumed {
             claude.stage().pause(300..900).await;
             claude
                 .terminal
@@ -176,7 +179,10 @@ impl Claude {
     }
 
     async fn run(&self, args: &[&str], config: &str) {
-        self.stage().pause(400..1500).await;
+        let slow = self.stage().chance(self.town().habits.slow_start);
+        self.stage()
+            .pause(if slow { 12_000..40_000 } else { 400..1500 })
+            .await;
         let resumed = flag(args, "--resume").is_some();
         let inbox = match flag(args, "--messaging-socket-path") {
             Some(path) => Some(self.listen(&path, config).await),
@@ -419,6 +425,13 @@ impl Claude {
             }
             Input::Note { from, id, content } => {
                 self.title(true);
+                if self.town().habits.notes_run_prompt_hook {
+                    self.hook(
+                        "UserPromptSubmit",
+                        json!({"prompt": content, "prompt_id": prompt}),
+                    )
+                    .await;
+                }
                 let text = format!(
                     "Another Claude session sent a message:\n{content}\n\nThis came from another Claude session."
                 );
@@ -447,6 +460,7 @@ impl Claude {
 
     async fn work(&self, prompt: &str, mut acts: VecDeque<Act>) {
         let stage = self.stage();
+        let habits = self.town().habits;
         let mut turn = Turn::new();
         let hands = Prompted {
             claude: self,
@@ -456,6 +470,15 @@ impl Claude {
         loop {
             stage.pause(800..6000).await;
             let Some(act) = acts.pop_front() else {
+                if !refused && stage.chance(habits.failed_turn) {
+                    self.title(false);
+                    self.hook(
+                        "StopFailure",
+                        json!({"prompt_id": prompt, "error": "api_error"}),
+                    )
+                    .await;
+                    return;
+                }
                 self.record(json!({
                     "type": "assistant",
                     "message": {"role": "assistant", "content": [{"type": "text", "text": turn.words}], "stop_reason": "end_turn"},
@@ -480,6 +503,15 @@ impl Claude {
                 }
                 continue;
             };
+            self.model.may_die().await;
+            if stage.chance(habits.compacts) {
+                self.hook("PreCompact", json!({"trigger": "auto"})).await;
+                stage.pause(5000..20_000).await;
+                let context = self
+                    .hook("SessionStart", json!({"source": "compact"}))
+                    .await;
+                self.take_context(&context);
+            }
             acts.extend(self.model.act(&hands, &mut turn, act).await);
             self.take_queued(&mut acts);
         }

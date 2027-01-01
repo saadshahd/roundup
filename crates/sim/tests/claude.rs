@@ -9,7 +9,7 @@ use sim::app::App;
 use sim::core::Terminal;
 use sim::ledger::Kind;
 use sim::stage::Stage;
-use sim::town::{self, Act, Town, YOU};
+use sim::town::{self, Act, Habits, Town, YOU};
 use sim::{Config, World, isolate};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -226,7 +226,7 @@ fn play<Story: Future<Output = ()> + 'static>(
     let stage = Stage::new(world, &pool, 1);
     let trace = Rc::default();
     let app = App::new(&stage, &trace, PathBuf::from("/shop"));
-    let town = Rc::new(Town::new(&stage, trace, app));
+    let town = Rc::new(Town::new(&stage, trace, app, Habits::default()));
     town::open(&[Rc::clone(&town)]);
     let ended = stage.run(&mut pool, Duration::from_hours(1), story(town));
     assert!(ended.is_ok(), "the story did not end");
