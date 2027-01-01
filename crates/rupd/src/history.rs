@@ -46,7 +46,7 @@ impl Daemon {
         })
         .await
         .map_err(RpcError::internal)?;
-        let owned = self.agents.history_sessions(&self.project)?;
+        let owned = self.agents.history_sessions(&self.project).await?;
         let mut agents = owned.agents;
         let todo_of = |id: u32| {
             todos
