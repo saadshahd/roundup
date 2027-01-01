@@ -59,7 +59,7 @@ pub struct Waker {
     pub bus: Bus,
     pub gate: Arc<tokio::sync::Mutex<Gate>>,
     pub notify: Arc<tokio::sync::Notify>,
-    pub waits_dirty: Arc<tokio::sync::Notify>,
+    pub(crate) relist: Arc<crate::ask_holds::Relist>,
     pub clock_file: Option<PathBuf>,
     pub todos: Arc<todos::Todos>,
     pub ctx: Arc<rpc::Ctx>,
@@ -162,7 +162,6 @@ impl Waker {
             within,
         )?;
         let id = wake.id;
-        self.waits_dirty.notify_one();
         let replay = self.replay(&wake);
         self.decide(&mut gate, wake, &replay, &nodes, false).await;
         let fired = self.messages.wake(id)?.is_none();
@@ -170,6 +169,7 @@ impl Waker {
         if !fired {
             self.notify.notify_one();
         }
+        self.relist.listed().await;
         let why = (!fired).then(|| {
             if ids
                 .iter()

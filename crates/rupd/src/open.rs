@@ -141,7 +141,7 @@ impl Daemon {
             terminals: Arc::clone(&terminals),
             wake_gate: Default::default(),
             wake_notify: Default::default(),
-            waits_dirty: Default::default(),
+            relist: Default::default(),
             restarting: Default::default(),
             me: Default::default(),
             attest_secret: Default::default(),
@@ -246,7 +246,7 @@ impl Daemon {
             bus: self.bus.clone(),
             gate: Arc::clone(&self.wake_gate),
             notify: Arc::clone(&self.wake_notify),
-            waits_dirty: Arc::clone(&self.waits_dirty),
+            relist: Arc::clone(&self.relist),
             clock_file: self.observers.messages_clock.clone(),
             todos: Arc::clone(&self.todos),
             ctx: Arc::new(self.ctx(Actor::daemon())),
@@ -373,7 +373,7 @@ impl Watchers {
             Arc::clone(&daemon.agents),
             daemon.reader(),
             Arc::clone(&daemon.sender),
-            Arc::clone(&daemon.waits_dirty),
+            daemon.relist.requests(),
             first_turn,
         ));
         set.spawn(
