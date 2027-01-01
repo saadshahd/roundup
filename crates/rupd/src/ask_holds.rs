@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use agents::ask_holder::{Addressee, Ask, Hold, Reach, holders};
 use contracts::agent::{NodeKind, RailNode};
 use contracts::message::{Message, MessageKind};
 use contracts::{Actor, ActorKind, EventData, Kind, Weight};
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 #[derive(Default)]
 pub(crate) struct Fold {
@@ -144,12 +144,30 @@ fn decide(nodes: &[RailNode], open: &[Message]) -> BTreeMap<String, Hold> {
     holds
 }
 
+#[derive(Default)]
+pub(crate) struct Relist(OnceLock<mpsc::UnboundedSender<oneshot::Sender<Infallible>>>);
+
+impl Relist {
+    pub(crate) fn requests(&self) -> mpsc::UnboundedReceiver<oneshot::Sender<Infallible>> {
+        let (sender, requests) = mpsc::unbounded_channel();
+        let _first_listener_stays = self.0.set(sender);
+        requests
+    }
+
+    pub(crate) async fn listed(&self) {
+        let (done, listed) = oneshot::channel();
+        if self.0.get().is_some_and(|keeper| keeper.send(done).is_ok()) {
+            let _dropped_when_listed = listed.await;
+        }
+    }
+}
+
 pub(crate) async fn keep(
     mut events: rpc::Live,
     agents: Arc<agents::Agents>,
     reader: crate::digest::Reader,
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
-    dirty: Arc<tokio::sync::Notify>,
+    mut requests: mpsc::UnboundedReceiver<oneshot::Sender<Infallible>>,
     first_turn: mpsc::Sender<Infallible>,
 ) {
     let mut fold = Fold::default();
@@ -157,12 +175,16 @@ pub(crate) async fn keep(
     let mut listed: BTreeSet<String> = BTreeSet::new();
     let mut first_turn = Some(first_turn);
     loop {
+        let mut answered = Vec::new();
         let until_turn_ends = first_turn.take();
         let received = match until_turn_ends {
             Some(_) => None,
             None => tokio::select! {
                 received = events.recv() => Some(received),
-                () = dirty.notified() => None,
+                Some(done) = requests.recv() => {
+                    answered.push(done);
+                    None
+                }
             },
         };
         let messages = sender.get();
@@ -185,6 +207,9 @@ pub(crate) async fn keep(
         };
         if !due {
             continue;
+        }
+        while let Ok(done) = requests.try_recv() {
+            answered.push(done);
         }
         let Ok(nodes) = reader.rail().await else {
             continue;
