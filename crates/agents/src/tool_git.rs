@@ -113,8 +113,28 @@ impl ToolGitPlan {
 }
 
 impl Shared {
+    pub(super) fn hand_off_on_end(
+        later: &mut Vec<crate::events::Job>,
+        id: &str,
+        kind: contracts::common::Kind,
+    ) {
+        use contracts::common::Kind;
+        if matches!(kind, Kind::Idle | Kind::Done | Kind::Error) {
+            Self::hand_off_later(later, id);
+        }
+    }
+
+    pub(super) fn hand_off_later(later: &mut Vec<crate::events::Job>, id: &str) {
+        let ended = id.to_owned();
+        later.push(Box::new(move |shared| {
+            shared.hand_off_changes(&[ended]);
+            Ok(())
+        }));
+    }
+
     pub(super) fn hand_off_changes(&self, agents: &[String]) {
-        match self.rail().hand_off(agents) {
+        let handed = self.rail().hand_off(agents);
+        match handed {
             Ok(0) => {}
             Ok(_) => self.settle_changes(),
             Err(err) => log::warn!("agents: could not hand off changes: {err}"),
@@ -282,7 +302,8 @@ impl crate::core::State<'_> {
         }
         if keeper.workstream == keeper.agent {
             drop(rail);
-            self.shared().hand_off_changes(std::slice::from_ref(&keeper.agent));
+            self.shared()
+                .hand_off_changes(std::slice::from_ref(&keeper.agent));
         }
     }
 }

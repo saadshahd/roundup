@@ -12,7 +12,14 @@ fn blob(c: char) -> String {
     c.to_string().repeat(40)
 }
 
-fn write(rail: &Rail, id: &str, checkout: &str, path: &str, before: Option<char>, after: Option<char>) {
+fn write(
+    rail: &Rail,
+    id: &str,
+    checkout: &str,
+    path: &str,
+    before: Option<char>,
+    after: Option<char>,
+) {
     let keeper = rail.changes_keeper(AgentId::parse(id).unwrap()).unwrap();
     let (before, after) = (before.map(blob), after.map(blob));
     rail.note_change(
@@ -29,7 +36,10 @@ fn write(rail: &Rail, id: &str, checkout: &str, path: &str, before: Option<char>
     .unwrap();
 }
 
-type Listed = Vec<(String, Vec<(String, Vec<String>, Option<char>, Option<char>)>)>;
+type Listed = Vec<(
+    String,
+    Vec<(String, Vec<String>, Option<char>, Option<char>)>,
+)>;
 
 fn listed(rail: &Rail, workstream: &str) -> Listed {
     let first = |side: Option<String>| side.and_then(|blob| blob.chars().next());
@@ -41,14 +51,26 @@ fn listed(rail: &Rail, workstream: &str) -> Listed {
                 format!("{}:{}", file.repo, file.path),
                 file.parts
                     .into_iter()
-                    .map(|part| (part.checkout, part.agents, first(part.before), first(part.after)))
+                    .map(|part| {
+                        (
+                            part.checkout,
+                            part.agents,
+                            first(part.before),
+                            first(part.after),
+                        )
+                    })
                     .collect(),
             )
         })
         .collect()
 }
 
-fn part(checkout: &str, agents: &[&str], before: Option<char>, after: Option<char>) -> (String, Vec<String>, Option<char>, Option<char>) {
+fn part(
+    checkout: &str,
+    agents: &[&str],
+    before: Option<char>,
+    after: Option<char>,
+) -> (String, Vec<String>, Option<char>, Option<char>) {
     (
         checkout.into(),
         agents.iter().map(|a| (*a).to_owned()).collect(),
@@ -98,8 +120,22 @@ async fn whc2a_every_turn_end_hands_what_was_written_to_the_record() {
             .unwrap();
     };
     signal(&working, "UserPromptSubmit");
-    write(&shared.rail(), &working, "/co", "a.rs", Some('1'), Some('2'));
-    write(&shared.rail(), &leaving, "/co", "b.rs", Some('1'), Some('2'));
+    write(
+        &shared.rail(),
+        &working,
+        "/co",
+        "a.rs",
+        Some('1'),
+        Some('2'),
+    );
+    write(
+        &shared.rail(),
+        &leaving,
+        "/co",
+        "b.rs",
+        Some('1'),
+        Some('2'),
+    );
     write(&shared.rail(), &moving, "/co", "c.rs", Some('1'), Some('2'));
     assert!(listed(&shared.rail(), &ws).is_empty());
 
@@ -113,22 +149,33 @@ async fn whc2a_every_turn_end_hands_what_was_written_to_the_record() {
         .rail()
         .move_node(AgentId::parse(&moving).unwrap(), None, 0)
         .unwrap();
-    let names: Vec<String> = listed(&shared.rail(), &ws).into_iter().map(|f| f.0).collect();
+    let names: Vec<String> = listed(&shared.rail(), &ws)
+        .into_iter()
+        .map(|f| f.0)
+        .collect();
     assert_eq!(names.len(), 3, "{names:?}");
 
     let keeper = shared
         .rail()
         .changes_keeper(AgentId::parse(&ws).unwrap())
         .unwrap();
-    let mut door = crate::tool_git::ToolGit::default();
-    door.keeper = Some(keeper);
-    door.changes = vec![crate::worktree::ChangeWrite {
-        repo: PathBuf::from("/repo"),
-        top: PathBuf::from("/co"),
-        path: "d.rs".into(),
-        before: Some(crate::worktree::Side { blob: blob('3'), stored: true }),
-        after: Some(crate::worktree::Side { blob: blob('4'), stored: true }),
-    }];
+    let mut door = crate::tool_git::ToolGit {
+        keeper: Some(keeper),
+        changes: vec![crate::worktree::ChangeWrite {
+            repo: PathBuf::from("/repo"),
+            top: PathBuf::from("/co"),
+            path: "d.rs".into(),
+            before: Some(crate::worktree::Side {
+                blob: blob('3'),
+                stored: true,
+            }),
+            after: Some(crate::worktree::Side {
+                blob: blob('4'),
+                stored: true,
+            }),
+        }],
+        ..Default::default()
+    };
     crate::core::State::of(&shared).keep_writes(&ws, &mut door);
     assert_eq!(listed(&shared.rail(), &ws).len(), 4);
 }
@@ -142,13 +189,17 @@ fn whc2b_one_row_per_file_with_one_part_per_checkout() {
     rail.hand_off(&["2".into()]).unwrap();
     assert_eq!(
         listed(&rail, "1"),
-        vec![("/repo:f.rs".to_owned(), vec![part("/co", &["first"], Some('1'), Some('3'))])]
+        vec![(
+            "/repo:f.rs".to_owned(),
+            vec![part("/co", &["first"], Some('1'), Some('3'))]
+        )]
     );
     let record = rail.changes_record("1").unwrap();
     assert!(!record[0].too_large);
     assert_eq!(record[0].parts[0].added, None);
     assert_eq!(record[0].parts[0].removed, None);
-    rail.set_counts(&rail.uncounted().unwrap()[0], 4, 1).unwrap();
+    rail.set_counts(&rail.uncounted().unwrap()[0], 4, 1)
+        .unwrap();
     let record = rail.changes_record("1").unwrap();
     assert_eq!(
         (record[0].parts[0].added, record[0].parts[0].removed),
@@ -187,16 +238,24 @@ fn whc2c_entries_go_to_the_nearest_workstream_and_groups_and_modes_collect_nothi
     rail.hand_off(&["4".into()]).unwrap();
     assert_eq!(listed(&rail, "1").len(), 1);
     for id in ["6", "8", "5", "7"] {
-        assert!(rail.changes_keeper(AgentId::parse(id).unwrap()).is_none(), "{id}");
+        assert!(
+            rail.changes_keeper(AgentId::parse(id).unwrap()).is_none(),
+            "{id}"
+        );
     }
 
     write(&rail, "3", "/co", "out.rs", Some('1'), Some('2'));
-    rail.move_node(AgentId::parse("3").unwrap(), None, 0).unwrap();
+    rail.move_node(AgentId::parse("3").unwrap(), None, 0)
+        .unwrap();
     assert!(listed(&rail, "1").iter().any(|f| f.0.ends_with("out.rs")));
     assert!(rail.changes_keeper(AgentId::parse("3").unwrap()).is_none());
 
-    rail.move_node(AgentId::parse("3").unwrap(), Some(AgentId::parse("1").unwrap()), 0)
-        .unwrap();
+    rail.move_node(
+        AgentId::parse("3").unwrap(),
+        Some(AgentId::parse("1").unwrap()),
+        0,
+    )
+    .unwrap();
     write(&rail, "3", "/co", "later.rs", Some('1'), Some('2'));
     rail.hand_off(&["3".into()]).unwrap();
     let names: Vec<String> = listed(&rail, "1").into_iter().map(|f| f.0).collect();
@@ -229,7 +288,9 @@ fn whc2d_the_record_survives_restore_successor_and_restart() {
     let mut rail = rail;
     let actor = Actor::user();
     rail.db
-        .execute_batch(include_str!("../../../storage/migrations/project/0027-rail-deletions.sql"))
+        .execute_batch(include_str!(
+            "../../../storage/migrations/project/0027-rail-deletions.sql"
+        ))
         .unwrap();
     rail.db
         .execute_batch(
@@ -253,7 +314,10 @@ fn whc2d_the_record_survives_restore_successor_and_restart() {
     Rail::restore_removal_in(
         &tx,
         &actor,
-        &contracts::agent::DeletionParams { project, operation: "op".into() },
+        &contracts::agent::DeletionParams {
+            project,
+            operation: "op".into(),
+        },
     )
     .unwrap();
     tx.commit().unwrap();
@@ -263,11 +327,22 @@ fn whc2d_the_record_survives_restore_successor_and_restart() {
 fn git(dir: &Path, args: &[&str]) {
     let done = std::process::Command::new("git")
         .current_dir(dir)
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .output()
         .unwrap();
-    assert!(done.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
+    assert!(
+        done.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
 }
 
 #[test]
@@ -293,13 +368,39 @@ fn whc2e_earlier_rows_fill_once_from_what_is_left() {
     let branch_only = base.join("branch-only");
     let neither = base.join("neither");
     for (dir, branch) in [(&present, "p"), (&branch_only, "b"), (&neither, "n")] {
-        git(&project, &["worktree", "add", "-q", "-b", branch, &dir.display().to_string()]);
+        git(
+            &project,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                branch,
+                &dir.display().to_string(),
+            ],
+        );
         std::fs::write(dir.join("f.txt"), format!("two {branch}\n")).unwrap();
     }
     git(&branch_only, &["commit", "-qam", "edit"]);
     git(&neither, &["commit", "-qam", "edit"]);
-    git(&project, &["worktree", "remove", "--force", &branch_only.display().to_string()]);
-    git(&project, &["worktree", "remove", "--force", &neither.display().to_string()]);
+    git(
+        &project,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            &branch_only.display().to_string(),
+        ],
+    );
+    git(
+        &project,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            &neither.display().to_string(),
+        ],
+    );
     git(&project, &["branch", "-D", "n"]);
 
     let dir = tempfile::tempdir().unwrap();
@@ -307,7 +408,11 @@ fn whc2e_earlier_rows_fill_once_from_what_is_left() {
     rail.db
         .execute_batch("INSERT INTO nodes (id,kind,name,ord) VALUES (1,'workstream','ws',0)")
         .unwrap();
-    for (id, top, branch) in [(2, &present, "p"), (3, &branch_only, "b"), (4, &neither, "n")] {
+    for (id, top, branch) in [
+        (2, &present, "p"),
+        (3, &branch_only, "b"),
+        (4, &neither, "n"),
+    ] {
         rail.db
             .execute(
                 "INSERT INTO nodes (id,kind,name,ord,parent,facts) VALUES (?1,'agent',?2,?1,1,?3)",
@@ -341,7 +446,10 @@ fn whc2e_earlier_rows_fill_once_from_what_is_left() {
         .into_iter()
         .map(|(file, parts)| (file, parts.into_iter().flat_map(|p| p.1).collect()))
         .collect();
-    let mut agents: Vec<&str> = names.iter().flat_map(|(_, a)| a.iter().map(String::as_str)).collect();
+    let mut agents: Vec<&str> = names
+        .iter()
+        .flat_map(|(_, a)| a.iter().map(String::as_str))
+        .collect();
     agents.sort();
     assert_eq!(agents, ["agent-2", "agent-3"], "{names:?}");
 

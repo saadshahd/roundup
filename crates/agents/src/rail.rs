@@ -85,14 +85,12 @@ impl Rail {
         }
         // Terminal ids restart at 1 with the Daemon, so a stored id could name an unrelated Terminal.
         db.execute("UPDATE nodes SET terminal_id = NULL", [])?;
-        let rail = Self {
+        Ok(Self {
             db,
             tree_capacity: Default::default(),
             pr_needs: Default::default(),
             former_names: Default::default(),
-        };
-        rail.hand_off_pending()?;
-        Ok(rail)
+        })
     }
 
     #[cfg(test)]

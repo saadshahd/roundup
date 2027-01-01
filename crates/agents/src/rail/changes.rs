@@ -140,19 +140,18 @@ impl Rail {
     }
 
     pub(crate) fn claim_fill(&self) -> rusqlite::Result<bool> {
-        Ok(self
-            .db
-            .execute(
-                "INSERT OR IGNORE INTO workstream_changes_filled(done) VALUES (1)",
-                [],
-            )?
-            == 1)
+        Ok(self.db.execute(
+            "INSERT OR IGNORE INTO workstream_changes_filled(done) VALUES (1)",
+            [],
+        )? == 1)
     }
 
     pub(crate) fn kept_fact(&self, id: AgentId) -> rusqlite::Result<Option<String>> {
         Ok(self
             .db
-            .query_row("SELECT facts FROM nodes WHERE id=?", [id.get()], |r| r.get(0))
+            .query_row("SELECT facts FROM nodes WHERE id=?", [id.get()], |r| {
+                r.get(0)
+            })
             .optional()?
             .flatten())
     }
@@ -203,7 +202,12 @@ impl Rail {
             .collect()
     }
 
-    pub(crate) fn set_counts(&self, of: &Uncounted, added: i64, removed: i64) -> rusqlite::Result<()> {
+    pub(crate) fn set_counts(
+        &self,
+        of: &Uncounted,
+        added: i64,
+        removed: i64,
+    ) -> rusqlite::Result<()> {
         self.db.execute(
             "UPDATE workstream_changes SET added=?5,removed=?6
              WHERE workstream_id=?1 AND agent_id=?2 AND repo=?3 AND path=?4 AND checkout=?7 AND handed=1",
@@ -212,7 +216,10 @@ impl Rail {
         Ok(())
     }
 
-    pub(crate) fn kept_blobs(&self, workstream: &str) -> rusqlite::Result<Vec<(String, Vec<String>)>> {
+    pub(crate) fn kept_blobs(
+        &self,
+        workstream: &str,
+    ) -> rusqlite::Result<Vec<(String, Vec<String>)>> {
         let mut query = self.db.prepare(
             "SELECT repo,before_blob,after_blob,pending_blob FROM workstream_changes WHERE workstream_id=?1",
         )?;
@@ -223,14 +230,28 @@ impl Rail {
             .collect::<Result<_, _>>()?;
         let mut kept: std::collections::BTreeMap<String, Vec<String>> = Default::default();
         for (repo, blobs) in rows {
-            kept.entry(repo).or_default().extend(blobs.into_iter().flatten());
+            kept.entry(repo)
+                .or_default()
+                .extend(blobs.into_iter().flatten());
         }
         Ok(kept.into_iter().collect())
     }
 
     #[cfg(test)]
     pub(crate) fn changes_record(&self, workstream: &str) -> rusqlite::Result<Vec<RecordFile>> {
-        type Row = (String, String, String, String, Option<String>, Option<String>, bool, Option<i64>, Option<i64>, i64, i64);
+        type Row = (
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            bool,
+            Option<i64>,
+            Option<i64>,
+            i64,
+            i64,
+        );
         let mut query = self.db.prepare(
             "SELECT repo,path,checkout,agent_name,before_blob,after_blob,too_large,added,removed,first_seq,last_seq
              FROM workstream_changes WHERE workstream_id=?1 AND handed=1 ORDER BY repo,path,checkout,first_seq",
@@ -238,8 +259,17 @@ impl Rail {
         let rows: Vec<Row> = query
             .query_map([workstream], |r| {
                 Ok((
-                    r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?,
-                    r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?,
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                    r.get(10)?,
                 ))
             })?
             .collect::<Result<_, _>>()?;

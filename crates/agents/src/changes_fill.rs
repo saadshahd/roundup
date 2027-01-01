@@ -81,8 +81,11 @@ pub(crate) fn count_changes(rail: &Rail, git: &Git) {
         .unwrap_or_default()
         .into_iter()
         .map(|of| {
-            let (added, removed) =
-                git.line_counts(Path::new(&of.repo), of.before.as_deref(), of.after.as_deref());
+            let (added, removed) = git.line_counts(
+                Path::new(&of.repo),
+                of.before.as_deref(),
+                of.after.as_deref(),
+            );
             (of, added, removed)
         })
         .collect();
