@@ -622,8 +622,17 @@ impl Agents {
         }
     }
 
-    pub fn saved_conversation(&self, id: &str) -> Result<Option<(String, Vec<u8>)>, RpcError> {
-        let saved = self.shared.rail().conversation(rail::agent_id(id)?)?;
+    pub async fn saved_conversation(
+        &self,
+        id: &str,
+    ) -> Result<Option<(String, Vec<u8>)>, RpcError> {
+        let wire = id.to_owned();
+        let saved = self
+            .shared
+            .on_state(core::here!(), move |state| -> Result<_, RpcError> {
+                Ok(state.rail().conversation(rail::agent_id(&wire)?)?)
+            })
+            .await?;
         saved
             .map(|(session, cwd)| {
                 let records = self
