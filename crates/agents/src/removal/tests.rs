@@ -150,11 +150,9 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
     let removal = shared.remove_workstream(Actor::user(), &ws).await.unwrap();
 
     assert!(removal.removed.iter().any(|item| item.id == finished));
-    assert!(removal.kept.iter().any(|item| item.id == living));
-    assert_eq!(
-        shared.node(&living).unwrap().parent.as_deref(),
-        Some(outer.as_str())
-    );
+    assert!(removal.removed.iter().any(|item| item.id == living));
+    assert!(removal.kept.is_empty());
+    assert!(shared.node(&living).is_err());
     assert_eq!(
         shared.node(&survivor).unwrap().parent.as_deref(),
         Some(sibling.as_str())
@@ -162,10 +160,9 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
     let calls = tool_calls(&shared);
     assert!(!calls.contains_key(&ws));
     assert!(!calls.contains_key(&finished));
-    assert_eq!(calls.len(), 2);
-    for id in [&living, &survivor] {
-        assert_eq!(calls.get(id), before.get(id));
-    }
+    assert!(!calls.contains_key(&living));
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls.get(&survivor), before.get(&survivor));
 }
 
 #[tokio::test]

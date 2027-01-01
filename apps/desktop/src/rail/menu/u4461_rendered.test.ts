@@ -92,11 +92,11 @@ it("u4461_removal_failure_keeps_the_captured_workstream_in_the_rendered_app", as
   await lane.capture("U4461", "question-request");
   await lane.evaluate(`(() => {
     window.__fake.app.handlers['rail.remove'] = () => { throw window.__fake.refusal(-32003, 'Stop failed. Retry Remove.'); };
-    window.__question.answer('all');
+    window.__question.answer(true);
     return true;
   })()`);
   await lane.until("document.body.textContent.includes('Stop failed. Retry Remove.')");
-  expect(await lane.calls("rail.remove")).toEqual([{ method: "rail.remove", params: { id: target, scope: "all" } }]);
+  expect(await lane.calls("rail.remove")).toEqual([{ method: "rail.remove", params: { id: target } }]);
   await lane.capture("U4461", "failure");
   await lane.capture("U4601", "removal-failure");
   await lane.browser("set", "viewport", "1512", "800");
