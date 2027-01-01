@@ -62,6 +62,7 @@ const webkitGuards = [
 const heavy = ["src/**/*_browser.test.{ts,tsx}", "src/**/*_rendered.test.{ts,tsx}", "src/**/*real*.test.{ts,tsx}", "src/todos/u3718_owner_drag.test.ts",
   "src/changes/u7610b_responsive_webkit.test.ts",
   "src/phone/ph_iphone_webkit.test.ts",
+  "src/terminal/s14_styles_before_code_webkit.test.ts",
   "src/testing/u144_harness_route.test.tsx"];
 
 const browser = browserTests(fileURLToPath(new URL(".", import.meta.url)));
