@@ -179,6 +179,20 @@ async fn scl8683_an_unknown_restore_key_is_not_found() {
 }
 
 impl Run {
+    async fn owned_todo(&self, done: bool) -> u32 {
+        let owner = json!({"kind": "user", "id": "you", "parent": null});
+        let todo = self
+            .call("todo.create", json!({"title": "open", "owner": owner}))
+            .await;
+        let id = todo["id"].as_u64().unwrap() as u32;
+        self.call("todo.move", json!({"id": id, "home": self.door}))
+            .await;
+        if done {
+            self.call("todo.complete", json!({"id": id})).await;
+        }
+        id
+    }
+
     async fn pad_as_door(&self, name: &str) {
         self.door_client
             .request("pad.create", json!({"name": name, "text": "notes"}))
@@ -344,6 +358,58 @@ async fn pa10_the_note_names_the_cleared_pads_and_the_next_note_has_no_line_when
     .await
     .expect("no second [settled] note");
     assert!(!run.settled_body(1).await.contains("Cleared"));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa41_an_open_todo_of_the_workstream_keeps_every_pad_at_settle() {
+    let run = Run::start().await;
+    run.pad_as_door("made").await;
+    run.pad("plain").await;
+    run.agent("one").await;
+    run.owned_todo(false).await;
+    run.settle().await;
+    run.settled_notes().await;
+    let mut names = run.pad_names().await;
+    names.sort();
+    assert_eq!(names, ["made", "plain"]);
+    assert!(!run.settled_body(0).await.contains("Cleared"));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa41_an_open_todo_of_another_workstream_keeps_nothing() {
+    let run = Run::start().await;
+    run.pad("plain").await;
+    run.call("todo.create", json!({"title": "elsewhere"})).await;
+    run.agent("one").await;
+    run.settle().await;
+    assert!(run.pad_names().await.is_empty());
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa41_the_next_settle_after_the_last_todo_is_done_clears_as_pa10_says() {
+    let run = Run::start().await;
+    run.pad("plain").await;
+    run.agent("one").await;
+    let open = run.owned_todo(false).await;
+    run.settle().await;
+    run.settled_notes().await;
+    assert_eq!(run.pad_names().await, ["plain"]);
+    run.call("todo.complete", json!({"id": open})).await;
+    run.agent("two").await;
+    run.call("todo.create", json!({"title": "pass again"}))
+        .await;
+    tokio::time::timeout(BOUND, async {
+        while run.notes("[settled]").await < 2 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("no second [settled] note");
+    assert!(run.settled_body(1).await.contains("Cleared 1 Pads"));
+    assert!(run.pad_names().await.is_empty());
     run.finish().await;
 }
 
