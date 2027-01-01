@@ -217,16 +217,14 @@ async fn asl5_settle_clear_and_sweep_leave_an_asleep_agent() {
     let daemon = open(project.path());
     let door = door(&daemon).await;
     quiet(&daemon, &door).await;
-    let job = child(&daemon, project.path(), &door, "job").await;
-    let consult = child(&daemon, project.path(), &door, "consult").await;
-    as_door(&daemon, &door, "agent.wake", json!({"ids":[job]})).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    let consult = ordered(&daemon, project.path(), &door, "consult").await;
+    let busy = ordered(&daemon, project.path(), &door, "job").await;
+    begin(&daemon, &busy, "work").await;
+    as_door(&daemon, &door, "agent.wake", json!({"ids":[busy]})).await;
     let _listening = listening(&daemon).await;
     for id in [&job, &consult] {
         daemon.agents.sleep_for_test(id).await.unwrap();
-    }
-    for _ in 0..2 {
-        node(&daemon, &job).await;
-        node(&daemon, &consult).await;
     }
     let before = [node(&daemon, &job).await, node(&daemon, &consult).await];
     let waits = node(&daemon, &door).await["waits"].clone();
