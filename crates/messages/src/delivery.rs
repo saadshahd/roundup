@@ -287,7 +287,7 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
                 .filter(|id| !waiting.contains_key(id))
                 .collect()
         };
-        failure::hold(inner, &fresh, Some(failure::RECEIVER_BUSY));
+        failure::hold(inner, &fresh, Some(failure::busy_reason(node.status())));
     }
     Ok(())
 }

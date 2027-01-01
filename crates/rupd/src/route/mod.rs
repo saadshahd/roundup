@@ -548,7 +548,7 @@ impl Daemon {
         } else {
             None
         };
-        if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
+        if let Some(first) = self.resent_after_restart(conn, row.after, &params).await? {
             return first;
         }
         self.extensions.refuse_group_edit(method, &params)?;

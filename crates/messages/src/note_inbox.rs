@@ -441,6 +441,15 @@ pub(crate) async fn deliver_typed(
         let ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
         return unsent(&ids, failure::NO_CHANNEL);
     }
+    let holder = match load_rail_nodes(inner).await {
+        Ok(nodes) => failure::busy_reason(
+            nodes
+                .iter()
+                .find(|node| node.id == agent)
+                .and_then(|node| node.status()),
+        ),
+        Err(_) => failure::RECEIVER_BUSY,
+    };
     let mut handed = 0;
     for (id, text) in &pieces {
         match inbox.hand_over(agent, *id, text).await {
@@ -452,7 +461,7 @@ pub(crate) async fn deliver_typed(
             Handover::Unacked(_) => {
                 failure::typed_unreceipted(inner, agent, at, &[*id]);
                 let rest: Vec<u32> = pieces.iter().skip(handed + 1).map(|(id, _)| *id).collect();
-                unsent(&rest, failure::RECEIVER_BUSY)?;
+                unsent(&rest, holder)?;
                 return Ok(());
             }
         }
@@ -464,7 +473,7 @@ pub(crate) async fn deliver_typed(
     }
     let next_idle: Vec<u32> = pieces.split_off(1).iter().map(|(id, _)| *id).collect();
     if !next_idle.is_empty() {
-        unsent(&next_idle, failure::RECEIVER_BUSY)?;
+        unsent(&next_idle, holder)?;
     }
     let typed_ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
     let text = joined(&pieces);
@@ -475,7 +484,7 @@ pub(crate) async fn deliver_typed(
             failure::clear(inner, agent, failure::WRITE_FAILED);
             failure::forget_settled(inner)?;
         }
-        Err(PromptError::Busy { .. }) => unsent(&typed_ids, failure::RECEIVER_BUSY)?,
+        Err(PromptError::Busy { .. }) => unsent(&typed_ids, holder)?,
         Err(PromptError::Wait { wait, .. }) => {
             unsent(&typed_ids, failure::DRAFT_OPEN)?;
             if wait == agents::Wait::Draft {
@@ -571,7 +580,7 @@ mod ay9_tests {
             .await
             .unwrap();
         assert_eq!(sent.status, MessageStatus::Pending);
-        assert_eq!(sent.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
+        assert_eq!(sent.waiting.as_deref(), Some(failure::BUSY_WORKING));
         assert_ne!(sent.waiting.as_deref(), Some(failure::INBOX_NOT_READY));
         assert_eq!(inbox.checks.load(Ordering::SeqCst), 0);
         assert!(lock(&inbox.typed).is_empty());
