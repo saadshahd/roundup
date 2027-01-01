@@ -676,10 +676,8 @@ impl Shared {
         };
         if first.is_none() && record.is_none() && !verbatim && {
             let target = id.to_owned();
-            self.on_state(here!(), move |state| {
-                state.shared().session_pending(&target)
-            })
-            .await
+            self.on_state(here!(), move |state| state.session_pending(&target))
+                .await
         } {
             return self.queue_before_session(id, text).await;
         }

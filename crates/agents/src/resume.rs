@@ -187,7 +187,11 @@ impl Agents {
             Ended::Failed(err) => {
                 if !reserved.wakes {
                     let cause = self.shared.start_end_cause(id, &err);
-                    let cause = self.shared.stop_a_repeat(id, cause);
+                    let target = id.to_owned();
+                    let cause = self
+                        .shared
+                        .on_state(here!(), move |state| state.stop_a_repeat(&target, cause))
+                        .await;
                     self.shared.publish_start_end(id, &reserved.attempt, cause);
                 }
                 let (target, attempt) = (id.to_owned(), reserved.attempt.clone());
