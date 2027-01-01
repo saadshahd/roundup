@@ -160,10 +160,11 @@ impl Reader {
 
     pub(crate) async fn load_state(&self) -> Result<DigestState, RpcError> {
         let daemon = Actor::daemon;
-        let completed = self
-            .agents
-            .as_ref()
-            .map_or_else(HashMap::new, |agents| agents.completed_text());
+        let completed = self.agents.as_ref().map(|agents| agents.completed_text());
+        let completed = match completed {
+            Some(read) => read.await,
+            None => HashMap::new(),
+        };
         let nodes = self.rail().await?;
         let todos: Vec<contracts::todo::TodoRow> = self
             .call("todo", "todo.list", Value::Null, daemon())
@@ -189,10 +190,10 @@ impl Reader {
             .agents
             .as_ref()
             .map_or_else(HashSet::new, |agents| agents.stalled(STALL_MS));
-        let compactions = self
-            .agents
-            .as_ref()
-            .map_or_else(HashMap::new, |agents| agents.compactions());
+        let compactions = match self.agents.as_ref() {
+            Some(agents) => agents.compactions().await,
+            None => HashMap::new(),
+        };
         Ok(DigestState::build(InitialInputs {
             nodes: &nodes,
             todos: &todos,
@@ -425,7 +426,7 @@ impl Fold {
             let comp_rev = agents.compactions_revision();
             if comp_rev != self.compactions_rev {
                 self.compactions_rev = comp_rev;
-                let changed = self.state.replace_compactions(agents.compactions());
+                let changed = self.state.replace_compactions(agents.compactions().await);
                 self.facts.prune_compactions(self.state.compactions());
                 for id in changed {
                     push_unique(&mut fact_children, &id);
