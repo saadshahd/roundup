@@ -200,10 +200,10 @@ const runKey = (id: number): string => `run:${id}`;
 
 export type Mirror = { readonly asked: (id: number, text: string, choices: readonly string[]) => Promise<void>; readonly closes: (id: number) => Promise<string | undefined> };
 
-export const auditReads = ($: Dollar): Reads => {
-	const { history, models } = $;
+export const auditReads = ($: Dollar, history: Dollar["history"]): Reads => {
+	const { models } = $;
 
-	if (history === undefined || models === undefined) throw new Error("history and models are not granted");
+	if (history === undefined || models === undefined) throw new Error("history is not allowed");
 
 	return {
 		asks: (params) => history.read(params),
@@ -358,7 +358,7 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 	},
 	base: async () => baseBranch(await project()),
 	requiresPr: async (base) => (await $.github.branchRules({ branch: base })).requiresPr,
-	choose: $.models === undefined ? undefined : (params) => $.models?.choose(params) ?? Promise.reject(new Error("models are not granted")),
+	choose: (params) => $.models?.choose(params) ?? Promise.reject(new Error("models are not declared")),
 	needsApproval: async (base) => {
 		const rules = z.array(z.object({ type: z.string(), parameters: z.object({ required_approving_review_count: z.number().optional() }).optional() })).parse(JSON.parse(await ghIn(await project())(["api", "repos/{owner}/{repo}/rules/branches/" + base])));
 
@@ -450,7 +450,9 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) 
 	};
 };
 
-export function register(on: On, _hello: Hello | null, $: Dollar): void {
+export function register(on: On, hello: Hello | null, $: Dollar): void {
+	const history = hello === null || hello.granted.includes("history") ? $.history : undefined;
+
 	let intake: ReturnType<typeof createIntake> | undefined;
 
 	const mirror = {
@@ -470,13 +472,13 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		},
 		save: async (looked) => void (await $.store.set({ key: LOOKED, value: { looked } })),
 		types: async () => Promise.all((await types.all()).map(async (type) => ({ type, version: (await types.newest(type.name))?.version ?? 0 }))),
-		marks: async (todo) => (await $.history?.read({ limit: 1, todo }))?.asks[0],
+		marks: async (todo) => (await history?.read({ limit: 1, todo }))?.asks[0],
 		outside: async (since) => {
 			const asks: HistoryAsk[] = [];
 			let before: number | undefined;
 
 			for (;;) {
-				const page = await $.history?.read({ limit: 200, since, before });
+				const page = await history?.read({ limit: 200, since, before });
 
 				if (page === undefined || page.asks.length === 0) return asks;
 
@@ -512,9 +514,9 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	});
 
 	const page = createPage({
-		allowed: $.history !== undefined && $.models !== undefined,
-		sorter: async () => ((await $.history?.read({ limit: 1 }))?.engines.some((one) => one.engine === "agy" && one.sessions > 0) === true ? "agy" : undefined),
-		read: (watch) => audit({ ...auditReads($), ...watch }),
+		allowed: history !== undefined,
+		sorter: async () => ((await history?.read({ limit: 1 }))?.engines.some((one) => one.engine === "agy" && one.sessions > 0) === true ? "agy" : undefined),
+		read: (watch) => audit({ ...auditReads($, history), ...watch }),
 		keep: async (found) => void (await $.store.set({ key: FOUND, value: { found } }), await learn.stamp()),
 		learn,
 		kept: async () => {
