@@ -366,8 +366,8 @@ async fn pa41_an_open_todo_of_the_workstream_keeps_every_pad_at_settle() {
     let run = Run::start().await;
     run.pad_as_door("made").await;
     run.pad("plain").await;
-    run.agent("one").await;
     run.owned_todo(false).await;
+    run.agent("one").await;
     run.settle().await;
     run.settled_notes().await;
     let mut names = run.pad_names().await;
@@ -392,8 +392,8 @@ async fn pa41_an_open_todo_of_another_workstream_keeps_nothing() {
 async fn pa41_the_next_settle_after_the_last_todo_is_done_clears_as_pa10_says() {
     let run = Run::start().await;
     run.pad("plain").await;
-    run.agent("one").await;
     let open = run.owned_todo(false).await;
+    run.agent("one").await;
     run.settle().await;
     run.settled_notes().await;
     assert_eq!(run.pad_names().await, ["plain"]);
