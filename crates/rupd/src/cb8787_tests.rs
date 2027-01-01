@@ -317,12 +317,7 @@ mod reads {
             )
             .await;
         }
-        let agent = crate::auto_tests::call(
-            &daemon,
-            "rail.createWorkstream",
-            serde_json::json!({"name": "w"}),
-        )
-        .await;
+        let agent = crate::auto_tests::door(&daemon).await;
         let node = call(&daemon, "rail.tree", Value::Null)
             .await
             .as_array()

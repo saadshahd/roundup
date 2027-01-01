@@ -249,7 +249,8 @@ async fn n16_all_stores_share_one_project_database() {
     agents::schema::open(&mut retention, Path::new("agents")).unwrap();
     retention
         .execute_batch(
-            "ALTER TABLE instruction_deliveries DROP COLUMN cause;
+            "DROP INDEX instruction_deliveries_undelivered;
+             ALTER TABLE instruction_deliveries DROP COLUMN cause;
              ALTER TABLE instruction_deliveries DROP COLUMN started;
              ALTER TABLE instruction_deliveries DROP COLUMN tries;
              ALTER TABLE instruction_deliveries DROP COLUMN stored",
