@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use contracts::{Actor, agent::RemoveScope};
+use contracts::Actor;
 use rpc::RpcError;
 use rusqlite::params;
 use serde_json::Value;
@@ -89,13 +89,7 @@ impl Daemon {
                 for home in &homes {
                     db.execute("INSERT INTO rail_removal_items(operation,kind,id,home) SELECT ?1,'deliverable-home',id,home FROM deliverables WHERE home=?2 AND removed=0", params![retention,home]).map_err(RpcError::internal)?;
                     pads.retain_workstream(db, &caller, &retention, home, removal)?;
-                    events.extend(todos.remove_workstream(
-                        db,
-                        home,
-                        &caller,
-                        removal,
-                        RemoveScope::This,
-                    )?);
+                    events.extend(todos.remove_workstream(db, home, &caller, removal)?);
                     events.extend(pads.remove_workstream(db, home, removal)?);
                     if crate::deliverables::clear_home_in(db, home).map_err(RpcError::internal)? > 0
                     {
@@ -151,10 +145,9 @@ impl Daemon {
                 .find(|n| n.id == *id)
                 .ok_or_else(|| RpcError::not_found("Rail selection"))?;
             if node.kind() == NodeKind::Workstream {
-                let removal: Removal = serde_json::from_value(
-                    self.remove_workstream(actor, id, RemoveScope::This).await?,
-                )
-                .map_err(RpcError::internal)?;
+                let removal: Removal =
+                    serde_json::from_value(self.remove_workstream(actor, id).await?)
+                        .map_err(RpcError::internal)?;
                 result.removed.extend(removal.removed);
                 result.kept.extend(removal.kept);
             } else {
@@ -191,17 +184,14 @@ impl Daemon {
         &self,
         actor: &Actor,
         id: &str,
-        scope: RemoveScope,
     ) -> Result<Value, RpcError> {
-        self.remove_workstream_observed(actor, id, scope, |_| {})
-            .await
+        self.remove_workstream_observed(actor, id, |_| {}).await
     }
 
     async fn remove_workstream_observed(
         &self,
         actor: &Actor,
         id: &str,
-        scope: RemoveScope,
         observe: impl Fn(&str) + Send + Sync + 'static,
     ) -> Result<Value, RpcError> {
         let observe = Arc::new(observe);
@@ -219,7 +209,7 @@ impl Daemon {
                 )
                 .map_err(RpcError::internal)?;
             let events = if workstream {
-                let mut events = todos.remove_workstream(db, &home, &caller, removal, scope)?;
+                let mut events = todos.remove_workstream(db, &home, &caller, removal)?;
                 events.extend(pads.remove_workstream(db, &home, removal)?);
                 if crate::deliverables::clear_home_in(db, &home).map_err(RpcError::internal)? > 0 {
                     events.push(contracts::EventData::DeliverableChanged);
@@ -234,7 +224,7 @@ impl Daemon {
         };
         let (removal, events) = self
             .agents
-            .remove_workstream_with(actor.clone(), id, scope, apply)
+            .remove_workstream_with(actor.clone(), id, apply)
             .await?;
         observe("after_commit");
         self.publish_removal(events, Vec::new())?;
@@ -248,12 +238,6 @@ impl Daemon {
         actor: &Actor,
         p: contracts::agent::RemoveParams,
     ) -> Result<Value, RpcError> {
-        if p.scope == Some(RemoveScope::All) {
-            return Err(RpcError::new(
-                rpc::code::INVALID_PARAMS,
-                "scope all cannot retain a removal operation",
-            ));
-        }
         self.remove_selection(
             actor,
             contracts::agent::RemoveSelectionParams {
@@ -812,7 +796,7 @@ mod tests {
             let stage = std::env::var("ROUNDUP_REMOVAL_STAGE").unwrap();
             let id = std::env::var("ROUNDUP_REMOVAL_ID").unwrap();
             daemon
-                .remove_workstream_observed(&Actor::user(), &id, RemoveScope::This, move |phase| {
+                .remove_workstream_observed(&Actor::user(), &id, move |phase| {
                     if phase == stage {
                         println!("REMOVAL_GATE");
                         std::io::stdout().flush().unwrap();
