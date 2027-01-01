@@ -127,7 +127,7 @@ impl Daemon {
             Some(node) => format!("use the Agent `{}`, or `me`", node.name),
             None => "use an Agent name or `me`".into(),
         };
-        let gone = self.once_held_an_agent(text).await;
+        let gone = self.had_an_agent_id(text).await;
         let said = match gone {
             Some(_) => format!(
                 "Agent `{text}` is no longer on the Rail, and `{text}` is also a Message; {hint}"
@@ -137,7 +137,7 @@ impl Daemon {
         RpcError::new(rpc::code::INVALID_PARAMS, said)
     }
 
-    async fn once_held_an_agent(&self, text: &str) -> Option<()> {
+    async fn had_an_agent_id(&self, text: &str) -> Option<()> {
         let owned = text.to_owned();
         self.read_index(move |db| {
             db.query_row(
@@ -153,7 +153,7 @@ impl Daemon {
     }
 
     async fn left_the_rail(&self, text: &str, mut error: RpcError) -> RpcError {
-        if self.once_held_an_agent(text).await.is_none() {
+        if self.had_an_agent_id(text).await.is_none() {
             return error;
         }
         let names = error
