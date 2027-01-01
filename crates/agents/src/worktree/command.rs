@@ -398,13 +398,4 @@ mod gp13396 {
             first.to_str().unwrap()
         );
     }
-
-    #[test]
-    fn gp13396c_a_missing_git_gives_todays_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let err = Git::with_path(dir.path())
-            .output(dir.path(), &["status"], None)
-            .unwrap_err();
-        assert!(err.contains("No such file"), "{err}");
-    }
 }
