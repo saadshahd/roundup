@@ -84,7 +84,7 @@ impl crate::KillsTerminals for Ignored {
 }
 
 #[tokio::test]
-async fn rsr1b_a_stop_that_times_out_is_not_an_exit() {
+async fn rsr1b_a_stop_that_times_out_leaves_the_removal_unfinished_until_the_program_ends() {
     let dir = tempfile::tempdir().unwrap();
     let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
     let spawned = spawn_raw(&terminals, dir.path(), "exec sleep 30").await;
@@ -100,7 +100,7 @@ async fn rsr1b_a_stop_that_times_out_is_not_an_exit() {
 }
 
 #[tokio::test]
-async fn rsr1c_a_not_found_kill_for_a_live_program_is_not_an_exit() {
+async fn rsr1b_a_kill_answering_not_found_for_a_live_program_is_not_an_exit() {
     let dir = tempfile::tempdir().unwrap();
     let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
     let spawned = spawn_raw(&terminals, dir.path(), "exec sleep 30").await;
