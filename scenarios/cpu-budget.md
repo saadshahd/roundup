@@ -1,6 +1,6 @@
 # roundup's CPU is measured, guarded and bounded (CB8787)
 
-Module: `crates/rpc` (`src/busy.rs`), `crates/rupd` (`src/hot.rs`, `src/connection.rs`, `tests/`), `crates/rup` (`src/main.rs`), `crates/contracts`, `tools/release/` (`symbolize.py`), the `justfile` and `apps/desktop/src` (the App's periodic reads, tests only). Ids: CB8787a–CB8787k. Work order: [#8787](https://github.com/saadshahd/roundup/issues/8787) (extends HD8493, SP8684, OC8711). Terms: Daemon, Project, Agent (`GLOSSARY.md`). Principles: P10 (one idle batch). Rule 7 holds.
+Module: `crates/rpc` (`src/busy.rs`), `crates/rupd` (`src/hot.rs`, `src/connection.rs`, `tests/`), `crates/rup` (`src/main.rs`), `crates/contracts`, `tools/release/` (`symbolize.py`), the `justfile` and `apps/desktop/src` (the App's periodic reads, tests only). Ids: CB8787a–CB8787l. Work order: [#8787](https://github.com/saadshahd/roundup/issues/8787) (extends HD8493, SP8684, OC8711). Terms: Daemon, Project, Agent (`GLOSSARY.md`). Principles: P10 (one idle batch). Rule 7 holds.
 
 The owner: "think how to solve our root causes of the problems". The 2026-12-05 slow Mac reached the owner before any check saw it: `rup busy` counted wall time (`agent.worktreeState` showed 95 s in 45 s), the hot sampler wrote no sample in 2 h 20 min while a Daemon averaged 34% CPU in short bursts, `ps` %CPU is a decaying average, and `atos` prints mangled names. The Bar: over 30 min with 10 idle Agents in 3 Projects, all roundup processes together use under 1% CPU; while one Agent runs `cargo build`, roundup's processes add under 5% CPU. The PRs are: 1 the counters (CB8787a–b, `crates/rpc`, `crates/rupd`, `crates/rup`, `crates/contracts`), 2 the sampler and symbolizer (CB8787c–d), 3 the soak recipe (CB8787e, CB8787h), 4 the scaling guards (CB8787f–g). Tests use no process and no real clock unless a row says so: the clock, the CPU reading and the stack capture are injected.
 
@@ -26,11 +26,13 @@ The owner: "think how to solve our root causes of the problems". The 2026-12-05 
 
 **CB8787k one pass of `acts::tell` costs the same at 100x the store.** Given a burst of Rail, status, Pad and Message events, when `acts::tell` runs one pass, then its reads and CPU stay the same, within 10%, with 100x the Messages, deliveries and Pads. The burst still ends with the right "call it a day" and "pick up" marks on each row, as at 1x. Test: `cb8787k_a_tell_pass_costs_the_same_at_100x_the_store` (`crates/rupd/tests`, one added row of the CB8787f suite, red on `main`; the marks are asserted equal at 1x and 100x).
 
+**CB8787l a lagged Pad answer rescan reads only the replies.** Given the Pad answer subscriber (`start_pad_answer_clear`, `Pads::start_answer_clear`) that lags behind the event bus over a store of Messages, when it rescans, then it reads only the Messages that are replies (`reply_to` set) and without their bodies beyond what `clear_answered` uses, never `messages.history()`, and its reads and CPU stay the same, within 10%, as the reply count, with 100x the Messages that are not replies. Every reply that answers an open Pad need still clears it, as at 1x. Delete no stored Message. Test: `cb8787l_a_lagged_answer_rescan_costs_the_same_at_100x_the_messages` (`crates/rupd/tests`, one added row of the CB8787f suite, red on `main` where the rescan reads all of `history()`; the cleared needs are asserted equal at 1x and 100x).
+
 ## Verification
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `cargo nextest run -p rpc -p rupd -p rup -E 'test(cb8787)'` | exit 0, CB8787a–d, f, g and i–k selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p rpc -p rupd -p rup -E 'test(cb8787)'` | exit 0, CB8787a–d, f, g and i–l selected | command, exit code, failed test or missing selection |
 | `python3 tools/release/promote.test.py` | exit 0, CB8787e selected | command, exit code, failed test |
 | `pnpm --filter desktop exec vitest run -t cb8787g` | exit 0 | command, exit code, failed test |
 | `loop/rules.sh scenario-ids` | exit 0 | command, exit code, duplicate heading |

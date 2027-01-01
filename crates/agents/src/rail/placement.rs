@@ -8,6 +8,7 @@ impl Rail {
         index: u32,
     ) -> Result<(), StoreError> {
         let name = self.name(id)?;
+        self.hand_off_below(id)?;
         let (moved, parent_id) = (id.to_string(), parent);
         let parent_name = parent.map(|id| self.name(id)).transpose()?;
         let parent = parent.map(|parent| parent.to_string());

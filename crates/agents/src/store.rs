@@ -70,6 +70,9 @@ impl Agents {
             "agents.db"
         });
         let mut rail = rail::Rail::open(&db)?;
+        rail.hand_off_pending()?;
+        crate::changes_fill::fill_earlier(&rail, &git, project)
+            .map_err(|error| OpenError::from(format!("fill earlier changes: {error}")))?;
         crate::limits::global().keep_in(&db, crate::limits::unix_now());
         git.keep_facts(&db);
         let enrolled = rail.get_prepared()?.enrolled;
