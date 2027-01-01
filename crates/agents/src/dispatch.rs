@@ -127,7 +127,7 @@ impl Agents {
     ) -> Result<contracts::agent::PromptReply, RpcError> {
         {
             let PromptParams { id, text } = p;
-            self.may_steer(&ctx.actor, &id, "Steer")?;
+            self.may_steer(&ctx.actor, &id, "Steer").await?;
             let steer = if ctx.actor.kind == ActorKind::User && text.starts_with('/') {
                 Steer::User(&text)
             } else {
@@ -184,7 +184,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            self.may_steer(&ctx.actor, &id, "Interrupt")?;
+            self.may_steer(&ctx.actor, &id, "Interrupt").await?;
             shared
                 .interrupt(&id, ctx.actor.kind != ActorKind::User)
                 .await?;
@@ -216,7 +216,7 @@ impl Agents {
                 self.stop_ci(ctx, &id, &link).await?;
                 return Ok(contracts::agent::StopReply::default());
             }
-            shared.guard_reach(&ctx.actor, &id, false)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, false).await?;
             shared.stop(ctx.actor.clone(), &id).await?;
             Self::touch_rail(ctx, &id)?;
             Ok(contracts::agent::StopReply::default())
@@ -242,7 +242,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let contracts::agent::WorktreeStateParams { id, fresh } = p;
-            shared.guard_reach(&ctx.actor, &id, true)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, true).await?;
             let state = self.worktree_state(&id, fresh).await?;
             self.raise_failed_builder(ctx, &id, &state).await;
             Ok(state)
@@ -352,7 +352,7 @@ impl Agents {
                 group,
                 from,
             } = p;
-            shared.guard_reach(&ctx.actor, &id, true)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, true).await?;
             self.compare_file(&id, &path, to, group, from).await
         }
     }
@@ -383,7 +383,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            shared.guard_reach(&ctx.actor, &id, false)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, false).await?;
             let landed = self.land(&id).await?;
             Self::touch_rail(ctx, &id)?;
             Ok(landed)
@@ -418,7 +418,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            shared.guard_reach(&ctx.actor, &id, false)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, false).await?;
             shared.discard(ctx.actor.clone(), &id).await?;
             Self::touch_rail(ctx, &id)?;
             Ok(())
@@ -437,7 +437,7 @@ impl Agents {
                 mode,
                 permission_mode,
             } = p;
-            shared.guard_reach(&ctx.actor, &id, false)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, false).await?;
             let before = {
                 let id = id.clone();
                 shared
@@ -617,7 +617,7 @@ impl Agents {
         {
             let NodeId { id } = p;
             if ctx.actor.kind != ActorKind::User {
-                shared.guard_reach(&ctx.actor, &id, true)?;
+                shared.guard_reach_on_core(&ctx.actor, &id, true).await?;
             }
             shared
                 .on_state(here!(), move |state| {
@@ -694,7 +694,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            shared.guard_reach(&ctx.actor, &id, true)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, true).await?;
             shared
                 .on_state(here!(), move |state| {
                     let rail = state.rail();
@@ -753,7 +753,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let RenameParams { id, name } = p;
-            shared.guard_reach(&ctx.actor, &id, true)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, true).await?;
             if let Some(too_long) = name::too_long(&name) {
                 return Err(RpcError::new(code::INVALID_PARAMS, too_long));
             }
@@ -883,7 +883,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let MoveParams { id, parent, index } = p;
-            shared.guard_reach(&ctx.actor, &id, false)?;
+            shared.guard_reach_on_core(&ctx.actor, &id, false).await?;
             let moved = id.clone();
             shared
                 .on_state(here!(), move |state| {
