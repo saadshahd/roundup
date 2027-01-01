@@ -395,6 +395,6 @@ mod gp13396 {
         let err = Git::with_path(dir.path())
             .output(dir.path(), &["status"], None)
             .unwrap_err();
-        assert!(err.contains("No such file"), "{err}");
+        assert!(err.contains("git not found"), "{err}");
     }
 }
