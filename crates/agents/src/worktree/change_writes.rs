@@ -21,6 +21,7 @@ const OPERATIONS: [&str; 7] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeWrite {
     pub repo: PathBuf,
+    pub top: PathBuf,
     pub path: String,
     pub before: Option<Side>,
     pub after: Option<Side>,
@@ -103,6 +104,7 @@ impl Git {
                 }
                 writes.push(ChangeWrite {
                     repo: repo.clone(),
+                    top: top.clone(),
                     path,
                     before: old,
                     after: new,
@@ -143,6 +145,47 @@ impl Git {
         let after = self.side_of_file(&top, Path::new(file)).ok().flatten();
         (blob_of(&before) != blob_of(&after)).then_some(ChangeWrite {
             repo,
+            top,
+            path: rel,
+            before,
+            after,
+        })
+    }
+
+    pub fn earlier_write(
+        &self,
+        project: &Path,
+        file: &str,
+        starts: &Starts,
+        agent: &str,
+        branch: Option<&str>,
+    ) -> Option<ChangeWrite> {
+        let path = Path::new(file);
+        let (top, repo, rel, present) = match self.place(project, path) {
+            Some((top, repo, rel)) => (top, repo, rel, true),
+            None => {
+                let (top, _) = starts.iter().find(|(top, _)| path.starts_with(top))?;
+                let rel = path.strip_prefix(top).ok()?.to_str()?.to_owned();
+                let repo = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+                (top.clone(), repo, rel, false)
+            }
+        };
+        let (_, start) = starts.iter().find(|(each, _)| *each == top)?;
+        let before = self.side_at_commit(&repo, start, &rel).ok()?;
+        let after = if present {
+            self.side_of_file(&top, path).ok()?
+        } else {
+            let saved = super::saved_ref(agent);
+            let branch = branch.map(|name| format!("refs/heads/{name}"));
+            let tip = [Some(saved), branch]
+                .into_iter()
+                .flatten()
+                .find(|name| self.commit_at(&repo, name).is_some())?;
+            self.side_at_commit(&repo, &tip, &rel).ok()?
+        };
+        (blob_of(&before) != blob_of(&after)).then_some(ChangeWrite {
+            repo,
+            top,
             path: rel,
             before,
             after,
