@@ -773,3 +773,30 @@ async fn ep29_a_mono_part_is_shown() {
     let read = read_flow().await;
     assert_eq!(read["panel"]["elements"]["line"]["parts"][0]["mono"], true);
 }
+
+#[tokio::test]
+async fn ep9_a_click_whose_handler_fails_sets_the_health_note() {
+    let module = MODULE.replace(
+        r#"async (_$, click) => log("clicks.log", click)"#,
+        r#"async () => { throw new Error("boom"); }"#,
+    );
+    let manifest =
+        json!({"name": "hum", "module": "index.mjs", "permissions": [], "uses": ["panel"]});
+    let fx = Fx::start_with(&manifest, &module, &panel()).await;
+    let render = fx.render(&panel()).await;
+    fx.click(&fx.app().await, render).await.unwrap();
+    let mut tick = tokio::time::interval(Duration::from_millis(25));
+    for _ in 0..400 {
+        let read = fx
+            .plain()
+            .await
+            .request("panel.read", json!({"dir": "hum"}))
+            .await
+            .unwrap();
+        if read["health"] == "That did not work: boom" {
+            return;
+        }
+        tick.tick().await;
+    }
+    panic!("the failed click left no health note");
+}
