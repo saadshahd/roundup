@@ -317,7 +317,7 @@ pub struct CreateModeParams {
     pub prompt: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type, JsonSchema)]
 #[schemars(
     description = "LC7: names by kind. As a call's parameter, the extras to add; as the result of `agent.extras`,\nthe names that exist."
 )]
@@ -328,6 +328,57 @@ pub struct Extras {
     pub plugins: Vec<String>,
     #[serde(default)]
     pub mcp: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ExtrasShape {
+    #[serde(default)]
+    skills: Vec<String>,
+    #[serde(default)]
+    plugins: Vec<String>,
+    #[serde(default)]
+    mcp: Vec<String>,
+}
+
+impl<'de> Deserialize<'de> for Extras {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, Visitor, value::MapAccessDeserializer};
+
+        struct ExtrasVisitor;
+
+        fn shape<E: Error>(found: &str) -> E {
+            E::custom(format!(
+                "extras takes an object such as {{\"mcp\":[\"atlassian\"]}}, with skills, plugins and mcp each a list of names, not {found}"
+            ))
+        }
+
+        impl<'de> Visitor<'de> for ExtrasVisitor {
+            type Value = Extras;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an object of skills, plugins and mcp name lists")
+            }
+
+            fn visit_str<E: Error>(self, _: &str) -> Result<Extras, E> {
+                Err(shape("a string"))
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, _: A) -> Result<Extras, A::Error> {
+                Err(shape("a list"))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Extras, A::Error> {
+                let raw = ExtrasShape::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(Extras {
+                    skills: raw.skills,
+                    plugins: raw.plugins,
+                    mcp: raw.mcp,
+                })
+            }
+        }
+
+        deserializer.deserialize_any(ExtrasVisitor)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
