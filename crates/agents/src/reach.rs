@@ -54,15 +54,19 @@ impl Shared {
     }
 
     pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
+        State::of(self).reach(m)
+    }
+}
+
+impl State<'_> {
+    pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
         let (nodes, created) = {
             let rail = self.rail();
             (rail.tree()?, rail.created_by(m)?)
         };
         Ok(reach_of(&nodes, created, m))
     }
-}
 
-impl State<'_> {
     pub(crate) fn guard_reach(
         &self,
         actor: &Actor,

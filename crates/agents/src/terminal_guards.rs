@@ -58,10 +58,7 @@ fn not_a_terminal(state: &State<'_>, actor: &Actor, id: &str) -> RpcError {
             .into_iter()
             .find(|node| node.id == id && node.kind() == NodeKind::Agent)?;
         let in_reach = actor.kind != contracts::ActorKind::Agent
-            || state
-                .shared()
-                .reach(&actor.id)
-                .is_ok_and(|reach| reach.contains(id));
+            || state.reach(&actor.id).is_ok_and(|reach| reach.contains(id));
         in_reach.then_some(node)
     });
     if named.is_none() {
