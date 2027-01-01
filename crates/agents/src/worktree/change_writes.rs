@@ -247,7 +247,7 @@ impl Git {
     ) -> BTreeMap<String, (Option<Side>, Option<Side>)> {
         let now = self.mark_of(top);
         let fresh = now.log.len().saturating_sub(mark.log.len());
-        let entries = &now.log[..fresh];
+        let entries = now.log.get(..fresh).unwrap_or(&[]);
         let mut found = BTreeMap::new();
         let disk = |path: &str| self.side_of_file(top, &top.join(path)).ok().flatten();
         let before_call = |path: &str| match mark.dirty.get(path) {

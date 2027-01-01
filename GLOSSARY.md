@@ -151,6 +151,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Disk floor (20 GB free on the volume holding the Project's Agent folders, below which ended Agents' Worktrees are saved and deleted, least recently active first) | none | — |
 | Changed file (`ChangedFile`, `ChangedFile.counts`, `ChangedFile.blob`, `LineCounts`) | same | — |
 | Owned changes (`agent.ownedChanges`, `OwnedGroup.checkout`) | same | — |
+| Workstream changes (`ChangeWrite`, `Rail::note_change`, `Rail::changes_keeper`, `workstream_changes`: the files an Agent under a Workstream wrote, each with its before and pending blobs, filled by each Engine's before event and git rewrites) | none | — |
 | Owned group key (`OwnedGroupKey`, the `group` of `agent.compareFile`) | same | — |
 | Item note (`ItemNote`, `Item`, `ItemTarget`; the Message entry's `Group:` key names the item) | Note on module, flow or file | — |
 | Spot (`Spot`, `SpotSource`, `SpotPlace`, `Spots`, `ScanSpots`, `SpotInput`, `agent.spots`, `agent.postSpots`, `agent.repeatScan`: lines of a file a source points at, a repeat or a tool's mark; never "Mark", which is a report mark) | Repeats, or the tool's name, on a line | — |

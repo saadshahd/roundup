@@ -278,11 +278,11 @@ fn whc1c_each_engine_keeps_before_and_after() {
         let (pre, post) = file_payloads(engine, &file);
         let ahead = writes(&pre);
         assert!(ahead.paths.is_empty(), "{engine}");
-        assert_eq!(ahead.before, [file.clone()], "{engine}");
+        assert_eq!(ahead.before, std::slice::from_ref(&file), "{engine}");
         let side = reads.file_pre(project, &ahead.before[0]).unwrap();
         put(&work, "a.txt", "after the tool\n");
         let done = writes(&post);
-        assert_eq!(done.paths, [file.clone()], "{engine}");
+        assert_eq!(done.paths, std::slice::from_ref(&file), "{engine}");
         let starts = Vec::new();
         let found = reads
             .file_write(project, &done.paths[0], Some(side), &starts)
