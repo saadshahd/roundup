@@ -2,7 +2,7 @@ use crate::app::App;
 use crate::claude;
 use crate::core::Core;
 use crate::deck::Deck;
-use crate::ledger::{Answer, Kind, Ledger, Order, OrderId};
+use crate::ledger::{Answer, Kind, Ledger, Order, OrderId, Wait};
 use crate::link::joins;
 use crate::stage::Stage;
 use crate::trace;
@@ -28,9 +28,34 @@ pub enum Act {
         text: String,
         then: Vec<Act>,
     },
+    Answer {
+        to: String,
+        text: String,
+    },
+    HandOver {
+        name: String,
+        text: String,
+        then: Vec<Act>,
+    },
+    WriteNote(String),
+    Wake {
+        wait: Wait,
+        then: Vec<Act>,
+    },
     Report(String),
     ReadReports,
     ReadWhole,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Habits {
+    pub slow_start: u64,
+    pub late_hook: u64,
+    pub dies_in_turn: u64,
+    pub failed_turn: u64,
+    pub compacts: u64,
+    pub refuses_resume: u64,
+    pub notes_run_prompt_hook: bool,
 }
 
 #[derive(Clone)]
@@ -46,6 +71,7 @@ pub struct Town {
     pub active: Rc<RefCell<BTreeMap<String, u64>>>,
     pub woke: Rc<Cell<u64>>,
     pub deck: Rc<Deck>,
+    pub habits: Habits,
 }
 
 pub const YOU: &str = "You";
@@ -76,7 +102,7 @@ pub fn open(towns: &[Rc<Town>]) {
 }
 
 impl Town {
-    pub fn new(stage: &Rc<Stage>, trace: Rc<RefCell<Trace>>, app: Rc<App>) -> Self {
+    pub fn new(stage: &Rc<Stage>, trace: Rc<RefCell<Trace>>, app: Rc<App>, habits: Habits) -> Self {
         Self {
             app,
             project: 0,
@@ -89,6 +115,7 @@ impl Town {
             active: Rc::default(),
             woke: Rc::default(),
             deck: Rc::new(Deck::new(stage)),
+            habits,
         }
     }
 
@@ -185,6 +212,20 @@ impl Town {
     pub fn answer(&self, id: OrderId, answer: Answer) {
         let (now, wall) = (self.stage.now(), self.wall());
         self.ledger.borrow_mut().answer(id, answer, now, wall);
+    }
+
+    pub fn take_back_wakes(&self, name: &str, confirmed: bool) {
+        let now = self.stage.now();
+        let mut ledger = self.ledger.borrow_mut();
+        let open = ledger.orders.iter_mut().filter(|order| {
+            order.kind == Kind::Wake && order.to == name && order.reached.is_empty()
+        });
+        for order in open {
+            order.maybe_taken_back |= !confirmed;
+            if confirmed {
+                order.taken_back = order.taken_back.or(Some(now));
+            }
+        }
     }
 
     fn flaw(&self, order: &Order, agent: &str, text: &str) -> Option<String> {

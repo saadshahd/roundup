@@ -62,6 +62,16 @@ impl Launcher {
             command.env("RUPD_SOCKET", socket);
         }
         command.env(crate::guard::marks::PROJECT_DATA, request.folders.data);
+        if self.remote.is_none() {
+            match super::lower::script(request.folders.data) {
+                Ok(script) => {
+                    command.env(super::lower::SHELL_PREFIX, script);
+                }
+                Err(err) => log::warn!(
+                    "agent {id}: its commands keep their priority, the lowering script was not written: {err}"
+                ),
+            }
+        }
         if request.role != Role::Door
             && lean_of(request.role, request.facts).is_some()
             && !self.user_defaults.contains(SUBAGENT_CACHE_TTL)
