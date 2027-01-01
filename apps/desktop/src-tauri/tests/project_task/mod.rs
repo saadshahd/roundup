@@ -333,3 +333,224 @@ fn s6505b_a_restored_project_whose_first_start_fails_stays_listed_running_and_co
     assert_eq!(fx.file("starts-my-project").lines().count(), 1);
     assert!(refusals.lock().unwrap()[0].contains("unable to open database file"));
 }
+
+const DOWN_THEN: &str = "echo x >> '{dir}/starts'\n\
+     n=$(wc -l < '{dir}/starts')\n\
+     if [ \"$n\" -gt 1 ] && [ \"$n\" -lt FIRST_UP ]; then echo 'boom' >&2; exit 3; fi\n\
+     {link}\n\
+     if [ \"$n\" -eq 1 ] || [ \"$n\" -eq FIRST_UP ]; then read go < '{dir}/go'; exit 0; fi\n\
+     if [ \"$n\" -gt FIRST_UP ]; then LATER; fi\n\
+     exit 0";
+
+fn down_then(first_up: u8, later: &str) -> String {
+    DOWN_THEN
+        .replace("FIRST_UP", &first_up.to_string())
+        .replace("LATER", later)
+}
+
+fn start_times(fx: &Fixture, from: Instant, count: usize) -> Vec<Duration> {
+    let times = std::cell::RefCell::new(Vec::new());
+    eventually("the starts", || {
+        if fx.file("starts").lines().count() > times.borrow().len() {
+            times.borrow_mut().push(from.elapsed());
+        }
+        times.borrow().len() >= count
+    });
+    times.into_inner()
+}
+
+fn waits_between(times: &[Duration]) -> Vec<Duration> {
+    times.windows(2).map(|pair| pair[1] - pair[0]).collect()
+}
+
+fn at_least(wait: Duration, gap: Duration) -> bool {
+    gap + Duration::from_millis(15) >= wait
+}
+
+#[test]
+fn rd13383a_a_daemon_that_stays_down_is_started_again_every_60_seconds() {
+    let mut fx = Fixture::new(&down_then(200, "exec cat"));
+    let waits = [
+        Duration::from_millis(50),
+        Duration::from_millis(150),
+        Duration::from_millis(450),
+    ];
+    let steady = Duration::from_millis(700);
+    fx.config.reopen_waits = waits;
+    fx.config.reopen_steady = steady;
+    fx.serve_real_daemon();
+    let (app, webview) = app(fx.config.clone(), None);
+    let exited = daemon_exited(&app);
+    open(&webview, &fx.project);
+    let released = Instant::now();
+    fx.release();
+
+    let times = start_times(&fx, released, 6);
+    let gaps = waits_between(&times);
+    let expected = [waits[1], waits[2], steady, steady];
+    assert!(at_least(waits[0], times[1]));
+    for (gap, wait) in gaps[1..].iter().zip(expected) {
+        assert!(at_least(wait, *gap), "{gap:?} is shorter than {wait:?}");
+        assert!(
+            *gap < wait + Duration::from_millis(400),
+            "{gap:?} is not one wait of {wait:?}"
+        );
+    }
+    let events: Vec<Value> = exited.try_iter().collect();
+    let waiting = events.iter().filter(|e| e["recovery"] == "waiting").count();
+    let disconnected = events.iter().filter(|e| e["recovery"].is_null()).count();
+    assert_eq!((waiting, disconnected), (3, 1));
+
+    invoke(
+        &webview,
+        "close_project",
+        json!({ "path": fx.project.display().to_string() }),
+    )
+    .unwrap();
+    let starts = fx.file("starts").lines().count();
+    std::thread::sleep(steady * 2);
+    assert_eq!(fx.file("starts").lines().count(), starts);
+}
+
+#[test]
+fn rd13383b_a_late_reopen_restores_the_project_and_resets_the_waits() {
+    let mut fx = Fixture::new(&down_then(6, "exec cat"));
+    let first = Duration::from_millis(60);
+    let steady = Duration::from_millis(1200);
+    fx.config.reopen_waits = [
+        first,
+        Duration::from_millis(300),
+        Duration::from_millis(300),
+    ];
+    fx.config.reopen_steady = steady;
+    fx.serve_real_daemon();
+    let (app, webview) = app(fx.config.clone(), None);
+    let exited = daemon_exited(&app);
+    open(&webview, &fx.project);
+    fx.release();
+    eventually("the late start", || fx.file("starts").lines().count() == 6);
+
+    let before: Vec<Value> = exited.try_iter().collect();
+    assert_eq!(before.iter().filter(|e| e["recovery"].is_null()).count(), 1);
+    let (channel, _refetched) = event_channel();
+    eventually("the Project reconnects", || {
+        tauri::async_runtime::block_on(app.state::<AppState>().subscribe(
+            &fx.project.display().to_string(),
+            channel.clone(),
+            None,
+        ))
+        .is_ok()
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    let after: Vec<Value> = exited.try_iter().collect();
+    assert!(
+        after.iter().all(|e| e["recovery"] == "connecting"),
+        "{after:?}"
+    );
+    assert_eq!(fx.file("starts").lines().count(), 6);
+
+    let exit = Instant::now();
+    fx.release();
+    let event = std::iter::from_fn(|| exited.recv_timeout(WAIT).ok())
+        .find(|e| e["recovery"] != "connecting")
+        .unwrap();
+    assert_eq!(event["recovery"], "waiting");
+    eventually("the seventh start", || {
+        fx.file("starts").lines().count() == 7
+    });
+    let gap = exit.elapsed();
+    assert!(at_least(first, gap), "{gap:?} is shorter than {first:?}");
+    assert!(
+        gap < Duration::from_millis(280),
+        "{gap:?} is not the first wait"
+    );
+    assert_eq!(fx.file("starts").lines().count(), 7);
+}
+
+#[test]
+fn rd13383c_close_cancels_the_pending_try_and_reopen_starts_at_once() {
+    let mut fx = Fixture::new(&down_then(5, "echo boom >&2; exit 3"));
+    let steady = Duration::from_millis(1500);
+    fx.config.reopen_waits = [Duration::from_millis(20); 3];
+    fx.config.reopen_steady = steady;
+    fx.serve_real_daemon();
+    let (app, webview) = app(fx.config.clone(), None);
+    let exited = daemon_exited(&app);
+    open(&webview, &fx.project);
+    fx.release();
+    eventually("the Project is down", || {
+        fx.file("starts").lines().count() == 4
+    });
+    eventually("Disconnected shows", || {
+        exited.try_iter().any(|e| e["recovery"].is_null())
+    });
+
+    let reopened = Instant::now();
+    open(&webview, &fx.project);
+    assert!(reopened.elapsed() < steady / 2);
+    eventually("the start at once", || {
+        fx.file("starts").lines().count() == 5
+    });
+
+    fx.release();
+    assert_eq!(exited.recv_timeout(WAIT).unwrap()["recovery"], "waiting");
+    let exit = Instant::now();
+    eventually("the count starts over", || {
+        fx.file("starts").lines().count() == 6
+    });
+    assert!(exit.elapsed() < steady / 2);
+    eventually("the Project is down again", || {
+        fx.file("starts").lines().count() == 8
+    });
+
+    invoke(
+        &webview,
+        "close_project",
+        json!({ "path": fx.project.display().to_string() }),
+    )
+    .unwrap();
+    std::thread::sleep(steady * 3 / 2);
+    assert_eq!(fx.file("starts").lines().count(), 8);
+
+    let mut lingering = Fixture::new("echo $$ >> '{dir}/pids'\n{link}\nexec sleep 60");
+    lingering.config.close_bound = Duration::from_secs(2);
+    lingering.config.reopen_waits = [Duration::from_secs(60); 3];
+    let hangup = std::os::unix::net::UnixListener::bind(lingering.real_daemon_socket()).unwrap();
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        let (stream, _) = hangup.accept().unwrap();
+        let mut writer = stream.try_clone().unwrap();
+        for line in BufReader::new(stream).lines().take(2) {
+            let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
+            writeln!(writer, "{}", json!({"id": request["id"], "result": null})).unwrap();
+        }
+    });
+    let state = Arc::new(AppState::new(lingering.config.clone()));
+    let bare = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let told = daemon_exited(&bare);
+    tauri::async_runtime::block_on(state.open_project(bare.handle(), &lingering.project)).unwrap();
+    let path = lingering.project.display().to_string();
+    eventually("the hangup is seen", || {
+        tauri::async_runtime::block_on(state.rpc(&path, "daemon.ping", Value::Null)).is_err()
+    });
+    assert_eq!(told.recv_timeout(WAIT).unwrap()["recovery"], "waiting");
+    let last: u32 = lingering
+        .file("pids")
+        .lines()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        super::update_exit::kill_zero(last),
+        "no Daemon left alive while the try is pending"
+    );
+
+    state.close();
+
+    assert!(
+        !super::update_exit::kill_zero(last),
+        "the Daemon outlived close()"
+    );
+    assert_eq!(lingering.file("pids").lines().count(), 1);
+}

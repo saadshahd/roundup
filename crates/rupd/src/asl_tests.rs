@@ -224,6 +224,10 @@ async fn asl5_settle_clear_and_sweep_leave_an_asleep_agent() {
     for id in [&job, &consult] {
         daemon.agents.sleep_for_test(id).await.unwrap();
     }
+    for _ in 0..2 {
+        node(&daemon, &job).await;
+        node(&daemon, &consult).await;
+    }
     let before = [node(&daemon, &job).await, node(&daemon, &consult).await];
     let waits = node(&daemon, &door).await["waits"].clone();
     assert_eq!(waits.as_array().unwrap().len(), 1);

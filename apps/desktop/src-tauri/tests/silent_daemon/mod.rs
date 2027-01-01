@@ -88,3 +88,34 @@ fn rl11661e_a_silent_lock_holder_is_offered_and_the_project_opens_only_once_it_i
     assert!(!holder.running());
     open_bare(&app, &state, &fx.project).unwrap();
 }
+
+#[test]
+fn rd13383d_a_daemon_ended_for_silence_is_started_again_every_60_seconds() {
+    let mut fx = Fixture::new(
+        "echo $$ >> '{dir}/pids'\n\
+         if [ \"$(wc -l < '{dir}/pids')\" -gt 1 ]; then exit 3; fi\n\
+         {link}\nexec cat",
+    );
+    fx.config.ping_bound = Duration::from_millis(100);
+    fx.config.reopen_waits = [Duration::from_millis(50); 3];
+    fx.config.reopen_steady = Duration::from_millis(150);
+    serve_one_answer(fx.real_daemon_socket());
+    let (app, state) = bare(&fx);
+    let exited = daemon_exited(&app);
+
+    open_bare(&app, &state, &fx.project).unwrap();
+
+    assert_eq!(
+        exited.recv_timeout(WAIT).unwrap()["reason"],
+        "not-responding"
+    );
+    eventually("the Daemon is started every steady wait", || {
+        pids(&fx).len() >= 7
+    });
+    let lines: Vec<_> = exited.try_iter().collect();
+    let given_up = lines
+        .iter()
+        .filter(|told| told["recovery"].is_null())
+        .count();
+    assert!(given_up <= 1, "a try added a line: {lines:?}");
+}

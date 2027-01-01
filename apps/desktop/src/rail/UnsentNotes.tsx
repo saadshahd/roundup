@@ -51,7 +51,7 @@ const MessageList = (props: {
   const connected = useConnectedProject();
 
   return (
-    <ul class="rail-unsent-messages">
+    <ul class="rail-unsent-messages" data-popover-scroll>
       <For each={props.messages}>
         {(message) => (
           <UnsentMessage
@@ -306,6 +306,7 @@ export const UnsentNotes = (props: {
       <Popover.Content
         aria-label={label()}
         class="rail-unsent"
+        stack
         onClick={(event) => event.stopPropagation()}
       >
         <Card
