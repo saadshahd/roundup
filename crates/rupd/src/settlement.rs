@@ -7,7 +7,7 @@ use contracts::message::Message;
 use contracts::{Actor, Kind};
 use messages::digest::{DigestNode, DigestState};
 use rusqlite::{Connection, OptionalExtension};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::digest::Reader;
@@ -368,7 +368,28 @@ pub(crate) async fn settle_doors(
                         continue;
                     }
                     let at = provenance::now_ms();
-                    let mut settled = reader.settle_pads(&door, at, &orders);
+                    let holds_work = match reader
+                        .call::<Vec<contracts::todo::TodoRow>>(
+                            "todo",
+                            "todo.list",
+                            Value::Null,
+                            Actor::daemon(),
+                        )
+                        .await
+                    {
+                        Ok(todos) => todos
+                            .iter()
+                            .any(|t| !t.done && t.home.as_deref() == Some(door.as_str())),
+                        Err(err) => {
+                            log::warn!("Todos of {door} not read: {err}");
+                            true
+                        }
+                    };
+                    let mut settled = if holds_work {
+                        None
+                    } else {
+                        reader.settle_pads(&door, at, &orders)
+                    };
                     if retry && settled.as_ref().is_none_or(|s| s.cleared.is_empty()) {
                         let since = store.pass_at(&door).unwrap_or(i64::MAX);
                         settled = reader.last_settle_pads(&door, since).or(settled);
