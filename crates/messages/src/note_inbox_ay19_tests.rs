@@ -192,7 +192,7 @@ async fn ay19_a_failed_terminal_write_leaves_the_message_pending() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn hm1_a_held_message_keeps_one_delivery_row_however_often_it_is_retried() {
+async fn hm1_a_waiting_message_keeps_one_delivery_row_however_often_it_is_retried() {
     let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
     lock(&messages.inner.store)
         .db
