@@ -672,8 +672,8 @@ impl Agents {
     pub async fn rest_for_test(&self, id: &str) -> Option<Rest> {
         let id = id.to_owned();
         self.shared
-            .on_core(core::here!(), move |shared| match shared.runs().slot(&id) {
-                Some(Slot::Running(run)) => shared.rest(run),
+            .on_state(core::here!(), move |state| match state.runs().slot(&id) {
+                Some(Slot::Running(run)) => state.shared().rest(run),
                 _ => None,
             })
             .await

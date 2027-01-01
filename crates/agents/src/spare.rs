@@ -123,10 +123,10 @@ fn marker(path: &Path) -> PathBuf {
 impl Shared {
     async fn on_owner<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&Shared) -> T + Send + 'static,
+        work: impl FnOnce(&crate::core::State<'_>) -> T + Send + 'static,
     ) -> Option<T> {
         let owner = self.me.upgrade()?;
-        Some(owner.on_core(crate::core::here!(), work).await)
+        Some(owner.on_state(crate::core::here!(), work).await)
     }
 
     async fn spare_settings(&self) -> Settings {
@@ -141,8 +141,8 @@ impl Shared {
     }
 
     async fn worktrees_on(&self) -> bool {
-        self.on_owner(|shared| {
-            shared
+        self.on_owner(|state| {
+            state
                 .rail()
                 .get_worktrees()
                 .is_ok_and(|worktrees| worktrees.on)
@@ -171,8 +171,8 @@ impl Shared {
 
     async fn owned_spares(&self) -> HashSet<PathBuf> {
         let folders = self.spare_folders();
-        self.on_owner(move |shared| {
-            let rail = shared.rail();
+        self.on_owner(move |state| {
+            let rail = state.rail();
             folders
                 .into_iter()
                 .filter(|path| {

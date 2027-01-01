@@ -1,7 +1,7 @@
 use tokio::time::Instant;
 
 use crate::agent::{Agent, Run, Runs, Slot};
-use crate::core::here;
+use crate::core::{State, here};
 use crate::ending::{Ending, RailPublication};
 use crate::*;
 
@@ -78,8 +78,8 @@ impl Shared {
         Ok(run.terminal_id().to_owned())
     }
 
-    fn falling_asleep(&self, id: &str) -> bool {
-        matches!(self.runs().slot(id), Some(Slot::Running(run)) if run.closing() && run.asleep().is_some())
+    fn falling_asleep(state: &State<'_>, id: &str) -> bool {
+        matches!(state.runs().slot(id), Some(Slot::Running(run)) if run.closing() && run.asleep().is_some())
     }
 
     pub(crate) async fn until_slept(self: &Arc<Self>, id: &str) {
@@ -89,7 +89,7 @@ impl Shared {
             changed.as_mut().enable();
             let target = id.to_owned();
             if !self
-                .on_core(here!(), move |shared| shared.falling_asleep(&target))
+                .on_state(here!(), move |state| Self::falling_asleep(state, &target))
                 .await
             {
                 return;
@@ -100,17 +100,17 @@ impl Shared {
 
     pub(crate) async fn sleeps_or_wakes(self: &Arc<Self>, id: &str) -> bool {
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| {
-            if shared.falling_asleep(&id) {
+        self.on_state(here!(), move |state| {
+            if Self::falling_asleep(state, &id) {
                 return true;
             }
             let slept = rail::agent_id(&id)
-                .and_then(|agent| shared.rail().run_end(agent))
+                .and_then(|agent| state.rail().run_end(agent))
                 .ok()
                 .flatten()
                 .is_some_and(|end| end.ended_by == contracts::agent::EndedBy::Asleep);
             slept
-                && match shared.runs().slot(&id) {
+                && match state.runs().slot(&id) {
                     None | Some(Slot::Gone | Slot::Resuming { .. }) => true,
                     Some(Slot::Running(run)) => run.ended(),
                     Some(_) => false,
