@@ -79,4 +79,5 @@ mod sw11629c_unreported_job;
 mod ts19_prompt_queued;
 mod ts20_prompt_after_resume;
 mod ts21_prompt_after_resume_saw_turn_start;
+mod ts24_prompt_status;
 mod u7951a_restart_bounds_first_prompt;
