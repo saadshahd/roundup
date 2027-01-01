@@ -68,7 +68,7 @@ describe("u2694 the Rail's menu actions", () => {
     agent("chosen", "working", "busy"),
     agent("chosen", "idle", "idle"),
     agent("chosen", "done", "finished"),
-  ])("af8717a_an_agents_removal_asks_nothing_%j", async node => {
+  ])("rte1c_an_agent_removal_asks_nothing_%j", async node => {
     const { app } = await mountRail([node]);
     app.handlers["rail.remove"] = () => null;
     open("chosen");

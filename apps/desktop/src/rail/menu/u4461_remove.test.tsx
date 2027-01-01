@@ -20,7 +20,7 @@ const reread = async (app: ReturnType<typeof createFakeApp>) => {
   await settled();
 };
 
-it("rte1c_the_question_names_what_goes_and_offers_only_remove_and_keep", async () => {
+it("rte1c_the_question_names_running_agents_and_open_todos_and_remove_takes_everything", async () => {
   const { app } = await mountRail([workstream("chosen"), agent("running", "working", "busy", { parent: "chosen" })], [info("live-shell", { owner: "chosen" })]);
   app.handlers["todo.list"] = () => [todo(1, { home: "chosen" })];
   await reread(app);
