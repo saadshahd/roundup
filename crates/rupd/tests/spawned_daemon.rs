@@ -18,6 +18,7 @@ mod a8473f_run_survives_daemon;
 mod af15_removed_terminal;
 mod af30_numeric_pad_name;
 mod af35_pad_exists;
+mod af38_agent_id_terminal_read;
 mod amg10_ended_agent_processes;
 mod amg12_earlier_run_processes;
 mod amg3_memory_guard_note;

@@ -306,13 +306,13 @@ async fn hand_over_notes(
     }
 }
 
-fn save_conversations(
+async fn save_conversations(
     daemon: &Daemon,
     outbox: &mut Outbox,
     agents: &std::collections::BTreeSet<String>,
 ) {
     for agent in agents {
-        match daemon.agents.saved_conversation(agent) {
+        match daemon.agents.saved_conversation(agent).await {
             Ok(Some((session, records))) => {
                 if outbox.save_conversation(agent, &session, &records).is_err() {
                     log("a conversation could not be pushed");
@@ -504,7 +504,7 @@ async fn wait_for_end(
                 match status.status.kind {
                     Kind::NeedsYou => {
                         let text = status.status.label;
-                        save_conversations(daemon, outbox, &agents);
+                        save_conversations(daemon, outbox, &agents).await;
                         outbox.report(
                             None,
                             CiKind::Question {
@@ -522,7 +522,7 @@ async fn wait_for_end(
                         worked.insert(status.id);
                     }
                     Kind::Done => {
-                        save_conversations(daemon, outbox, &agents);
+                        save_conversations(daemon, outbox, &agents).await;
                         outbox.report(None, CiKind::StepDone);
                         return Ok(Ended::Done);
                     }
@@ -532,7 +532,7 @@ async fn wait_for_end(
                         {
                             worked.remove(&status.id);
                         } else {
-                            save_conversations(daemon, outbox, &agents);
+                            save_conversations(daemon, outbox, &agents).await;
                             outbox.report(None, CiKind::StepDone);
                             return Ok(Ended::Done);
                         }

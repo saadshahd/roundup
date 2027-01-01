@@ -130,45 +130,53 @@ impl Agents {
             .collect()
     }
 
-    pub fn compactions(&self) -> HashMap<String, u64> {
+    pub async fn compactions(&self) -> HashMap<String, u64> {
         self.shared
-            .runs()
-            .iter()
-            .filter_map(|(id, agent)| match &agent.slot {
-                Slot::Running(run) if !run.ended() && run.view().compactions > 0 => {
-                    Some((id.to_string(), run.view().compactions))
-                }
-                _ => None,
+            .on_state(here!(), |state| {
+                state
+                    .runs()
+                    .iter()
+                    .filter_map(|(id, agent)| match &agent.slot {
+                        Slot::Running(run) if !run.ended() && run.view().compactions > 0 => {
+                            Some((id.to_string(), run.view().compactions))
+                        }
+                        _ => None,
+                    })
+                    .collect()
             })
-            .collect()
+            .await
     }
 
     pub fn undelivered_prompts(&self) -> HashMap<String, String> {
         self.shared.undelivered_prompts()
     }
 
-    pub fn completed_text(&self) -> HashMap<String, (String, i64, i64, String)> {
+    pub async fn completed_text(&self) -> HashMap<String, (String, i64, i64, String)> {
         self.shared
-            .runs()
-            .iter()
-            .filter_map(|(id, agent)| {
-                let Slot::Running(run) = &agent.slot else {
-                    return None;
-                };
-                if run.ended() {
-                    return None;
-                }
-                let (turn, started, ended, text) = run.view().completed.as_deref()?;
-                Some((
-                    id.to_string(),
-                    (
-                        format!("{}:{turn}", run.attempt()),
-                        *started,
-                        *ended,
-                        text.clone(),
-                    ),
-                ))
+            .on_state(here!(), |state| {
+                state
+                    .runs()
+                    .iter()
+                    .filter_map(|(id, agent)| {
+                        let Slot::Running(run) = &agent.slot else {
+                            return None;
+                        };
+                        if run.ended() {
+                            return None;
+                        }
+                        let (turn, started, ended, text) = run.view().completed.as_deref()?;
+                        Some((
+                            id.to_string(),
+                            (
+                                format!("{}:{turn}", run.attempt()),
+                                *started,
+                                *ended,
+                                text.clone(),
+                            ),
+                        ))
+                    })
+                    .collect()
             })
-            .collect()
+            .await
     }
 }

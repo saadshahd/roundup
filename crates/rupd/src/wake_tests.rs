@@ -29,6 +29,9 @@ async fn settle() {
     for _ in 0..16 {
         tokio::task::yield_now().await;
     }
+    tokio::task::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(50)))
+        .await
+        .unwrap();
 }
 
 fn working_node(id: &str, name: &str, since: i64) -> RailNode {
