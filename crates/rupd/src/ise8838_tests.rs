@@ -135,6 +135,23 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
             {"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"}}),
     )
     .await;
+    let order = loop {
+        let list = call(&daemon, "message.list", json!({"to":job})).await;
+        let pending = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["status"] == "pending");
+        if let Some(message) = pending {
+            break message["id"].as_u64().unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    daemon
+        .sender
+        .get()
+        .unwrap()
+        .confirm_inbox(&job, &[order.try_into().unwrap()]);
     for event in ["UserPromptSubmit", "Stop"] {
         call(
             &daemon,
