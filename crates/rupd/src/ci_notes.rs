@@ -102,14 +102,14 @@ where
 }
 
 impl crate::Daemon {
-    pub(crate) fn ci_note_run(
+    pub(crate) async fn ci_note_run(
         &self,
         params: &serde_json::Value,
     ) -> Result<Option<String>, RpcError> {
         let Some(to) = params.get("to").and_then(serde_json::Value::as_str) else {
             return Ok(None);
         };
-        let Some(link) = self.agents.ci_link_of(to)? else {
+        let Some(link) = self.agents.ci_link_of(to).await? else {
             return Ok(None);
         };
         if !self.extensions.takes_notes(self) {
