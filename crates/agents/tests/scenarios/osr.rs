@@ -16,7 +16,11 @@ fn line(by: EndedBy) -> &'static str {
         EndedBy::Guard => {
             "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order."
         }
-        EndedBy::Asleep | EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => "",
+        EndedBy::Asleep
+        | EndedBy::UserStop
+        | EndedBy::AgentExit
+        | EndedBy::HostDied
+        | EndedBy::Unknown => "",
     }
 }
 
@@ -62,7 +66,7 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
         }
         EndedBy::AgentExit => signal("-USR1", &pid),
         EndedBy::HostDied => signal("-9", &pid),
-        EndedBy::Asleep => unreachable!(),
+        EndedBy::Asleep | EndedBy::Unknown => unreachable!(),
     }
     end_of(f, &id).await;
     id

@@ -795,6 +795,9 @@ pub enum EndedBy {
     )]
     #[serde(alias = "idle")]
     Asleep,
+    #[schemars(description = "M13382: a cause this build does not list.")]
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

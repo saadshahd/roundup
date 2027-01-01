@@ -115,6 +115,12 @@ it("ise8838c_the_row_shows_an_idle_end", async () => {
   expect(rowOf("job").getAttribute("aria-label")).toBe("job, Asleep");
 });
 
+it("m13382_an_unknown_end_cause_renders_an_ended_row", async () => {
+  await mountRail([agent("a", "idle", "ready", { name: "job", terminal_id: null, ended_by: "unknown" })]);
+
+  expect(rowOf("job").getAttribute("aria-label")).not.toContain(copy.asleep);
+});
+
 const pending = (id: number, from: Message["from"]): Message => ({ id, from, to: "a", kind: "note", body: `m${id}`, replyTo: null, status: "pending", reason: null, at: 0 });
 
 const unsentActions = async (row: string) => {
