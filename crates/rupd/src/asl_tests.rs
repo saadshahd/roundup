@@ -57,18 +57,32 @@ fn launches(project: &Path) -> usize {
 }
 
 async fn listening(daemon: &Daemon) -> tokio::task::JoinSet<()> {
+    let (set, first) = listening_after(daemon, std::time::Duration::ZERO);
+    first.await;
+    set
+}
+
+fn listening_after(
+    daemon: &Daemon,
+    delay: std::time::Duration,
+) -> (tokio::task::JoinSet<()>, impl Future<Output = ()>) {
     let (first_turn, mut first) = tokio::sync::mpsc::channel(1);
     let mut set = tokio::task::JoinSet::new();
-    set.spawn(crate::ask_holds::keep(
+    let keep = crate::ask_holds::keep(
         daemon.bus.subscribe(),
         std::sync::Arc::clone(&daemon.agents),
         daemon.reader(),
         std::sync::Arc::clone(&daemon.sender),
-        std::sync::Arc::default(),
+        daemon.relist.requests(),
         first_turn,
-    ));
-    first.recv().await;
-    set
+    );
+    set.spawn(async move {
+        tokio::time::sleep(delay).await;
+        keep.await;
+    });
+    (set, async move {
+        first.recv().await;
+    })
 }
 
 async fn node(daemon: &Daemon, id: &str) -> Value {
@@ -373,6 +387,22 @@ async fn asl9_a_finished_agent_wakes_an_asleep_waiter() {
         assert_eq!(launches(project.path()), started + 1);
         waker.abort();
     }
+}
+
+#[tokio::test]
+async fn rpw1_rail_tree_lists_the_wait_when_agent_wake_returns() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = open(project.path());
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    begin(&daemon, &job, "work").await;
+    let _late = listening_after(&daemon, std::time::Duration::from_millis(500));
+
+    as_door(&daemon, &door, "agent.wake", json!({"ids":[job]})).await;
+
+    let waits = node(&daemon, &door).await["waits"].clone();
+    assert_eq!(waits.as_array().map(Vec::len), Some(1), "{waits}");
 }
 
 #[tokio::test]

@@ -24,3 +24,32 @@ pub fn judge_create_conflict(
     }
     (error, exists)
 }
+
+const PROJECT_ONLY: &str = "; this Project only";
+
+impl crate::Daemon {
+    pub(crate) async fn name_agent_in_pad_error(
+        &self,
+        actor: &contracts::Actor,
+        name: Option<&str>,
+        outcome: Result<rpc::Reply, rpc::RpcError>,
+    ) -> Result<rpc::Reply, rpc::RpcError> {
+        let (Err(err), Some(name)) = (&outcome, name) else {
+            return outcome;
+        };
+        let mut err = err.clone();
+        if err.code == rpc::code::NOT_FOUND
+            && err.message.contains(PROJECT_ONLY)
+            && let Some(id) = self.agents.agent_named(actor, name).await
+        {
+            err.message = err.message.replacen(
+                PROJECT_ONLY,
+                &format!(
+                    "; {name} is the name of Agent {id}, not a Pad; an Agent is read with rail.tree and its Terminal with terminal_screen, and pad.create makes a Pad{PROJECT_ONLY}"
+                ),
+                1,
+            );
+        }
+        Err(err)
+    }
+}

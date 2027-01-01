@@ -712,3 +712,31 @@ async fn b13318_message_send_over_the_mcp_transport_says_to_pass_body_and_to() {
     let listed = fx.user.request("message.list", json!({})).await.unwrap();
     assert!(listed.as_array().unwrap().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa42_the_mcp_tool_pad_read_error_names_the_agent() {
+    let fx = b53_fixture().await;
+    let name = "Fly Research: Orchestrators";
+    let named = fx
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name": name, "cwd": fx.served.dir.path(), "prompt": null, "parent": fx.door}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
+    let read = shim.call("pad_read", json!({ "name": name })).await;
+    assert_eq!(read.is_error, Some(true));
+    let raw = read.content[0].as_text().unwrap().text.as_str();
+    assert!(
+        raw.contains(&format!(
+            "; {name} is the name of Agent {named}, not a Pad; an Agent is read with rail.tree and its Terminal with terminal_screen, and pad.create makes a Pad; this Project only"
+        )),
+        "{raw}"
+    );
+    let _ = shim.client.cancel().await;
+}
