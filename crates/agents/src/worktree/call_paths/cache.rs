@@ -56,13 +56,13 @@ impl Git {
     }
 
     pub(super) fn archive(&self, repo: &Path, commit: &str, dest: &Path) -> Result<(), String> {
-        let mut archive = rpc::busy::command("git")
+        let mut archive = rpc::busy::command(self.program("git"))
             .env("PATH", &self.path)
             .current_dir(repo)
             .args(["archive", "--format=tar", commit])
             .stdout(Stdio::piped())
             .spawn()
-            .map_err(|err| err.to_string())?;
+            .map_err(super::super::git_spawn_error)?;
         let status = rpc::busy::command("tar")
             .arg("-x")
             .arg("-C")
@@ -139,4 +139,20 @@ pub(super) fn link_dependencies(tree: &Path, export: &Path) -> bool {
         }
     }
     linked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gp13423a_a_missing_git_names_git_on_every_path_command_archive() {
+        let empty = tempfile::tempdir().unwrap();
+        let mut git = Git::from_env();
+        git.path = empty.path().into();
+        let dest = tempfile::tempdir().unwrap();
+        let err = git.archive(dest.path(), "HEAD", dest.path()).unwrap_err();
+        assert!(err.contains("git") && err.contains("not found"), "{err}");
+        assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
+    }
 }

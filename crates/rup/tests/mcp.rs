@@ -949,3 +949,48 @@ async fn m5159c_no_checkpoint_surface_remains() {
         assert!(!methods.contains(&gone), "{gone}");
     }
 }
+
+#[tokio::test]
+async fn m13382_an_unknown_end_cause_does_not_fail_agent_context_and_rail_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let reply = json!({"ask": {"to": "a2"}, "peers": []});
+    let listener = UnixListener::bind(&socket).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let reply = reply.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = stream.into_split();
+                let mut lines = BufReader::new(read).lines();
+                while let Some(line) = lines.next_line().await.unwrap() {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let result = if request["method"] == "rail.tree" {
+                        json!([
+                            {"id":"a1", "kind":"agent", "name":"Napper", "parent":null, "order":0, "can_resume":true, "stray":[], "ended_by":"napping"},
+                            {"id":"a2", "kind":"agent", "name":"Sleeper", "parent":null, "order":1, "can_resume":true, "stray":[], "ended_by":"asleep"}
+                        ])
+                    } else {
+                        reply.clone()
+                    };
+                    write_line(
+                        &mut write,
+                        &json!({"jsonrpc":"2.0", "id":request["id"], "result":result}),
+                    )
+                    .await;
+                }
+            });
+        }
+    });
+    let shim = spawn_shim(&socket, "a1").await;
+
+    let context = shim.call("agent_context", json!({})).await;
+    assert_ne!(context.is_error, Some(true), "{context:?}");
+    assert_eq!(text(&context)["peers"], json!([]));
+
+    let tree = shim.call("rail_tree", json!({})).await;
+    assert_ne!(tree.is_error, Some(true), "{tree:?}");
+    let nodes = text(&tree);
+    assert_eq!(nodes[0]["ended_by"], "unknown", "{nodes}");
+    assert_eq!(nodes[1]["ended_by"], "asleep", "{nodes}");
+}
