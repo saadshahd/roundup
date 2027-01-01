@@ -68,7 +68,6 @@ pub(crate) struct State<'a> {
 }
 
 impl<'a> State<'a> {
-    #[cfg(test)]
     pub(crate) fn of(shared: &'a Shared) -> Self {
         Self { shared }
     }

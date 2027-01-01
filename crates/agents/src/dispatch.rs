@@ -154,9 +154,7 @@ impl Agents {
                 if ctx.actor.kind == ActorKind::Agent {
                     let waiting = id.clone();
                     self.shared
-                        .on_state(here!(), move |state| {
-                            state.shared().guard_not_waiting(&waiting)
-                        })
+                        .on_state(here!(), move |state| state.guard_not_waiting(&waiting))
                         .await?;
                 }
                 if asleep || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
