@@ -383,11 +383,11 @@ mod five_hour_limit_tests {
         limits::global().settle("agy", crate::agy::limit::parse_usage(RAW, NOW), NOW);
     }
 
-    #[test]
-    fn egp14_a_spent_five_hour_window_shows_out_until_its_own_reset() {
+    #[tokio::test]
+    async fn egp14_a_spent_five_hour_window_shows_out_until_its_own_reset() {
         let (_dir, agents) = agents();
         read_agy();
-        let status = agents.engines_view().unwrap();
+        let status = agents.engines_view().await.unwrap();
         let row = status.engines.iter().find(|r| r.engine == "agy").unwrap();
         let gemini = row
             .limits
@@ -481,8 +481,8 @@ mod five_hour_limit_tests {
         assert!(got.is_err(), "{got:?}");
     }
 
-    #[test]
-    fn egp14_every_engine_shows_a_spent_five_hour_window() {
+    #[tokio::test]
+    async fn egp14_every_engine_shows_a_spent_five_hour_window() {
         let (_dir, agents) = agents();
         limits::global().set_now(NOW);
         let window = |used_pct, resets_at, window_secs| crate::auto_route::Window {
@@ -501,7 +501,7 @@ mod five_hour_limit_tests {
             );
             limits::global().settle(engine, Ok(vec![(String::new(), read)]), NOW);
         }
-        let status = agents.engines_view().unwrap();
+        let status = agents.engines_view().await.unwrap();
         let shown: Vec<_> = status
             .engines
             .iter()

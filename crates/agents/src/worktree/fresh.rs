@@ -30,7 +30,15 @@ impl Git {
             return self
                 .read(project, from)
                 .map(|commit| Some((commit, from.to_owned())))
-                .ok_or_else(|| invalid("unknown_base", from));
+                .ok_or_else(|| {
+                    invalid(
+                        "unknown_base",
+                        format!(
+                            "{from} (git has no such branch or ref in {}; leave base out to cut from the default branch)",
+                            project.display()
+                        ),
+                    )
+                });
         }
         Ok(self.default_branch(project).and_then(|(name, reference)| {
             self.read(project, &reference).map(|commit| (commit, name))

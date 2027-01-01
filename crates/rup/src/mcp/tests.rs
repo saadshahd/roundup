@@ -795,7 +795,7 @@ fn bd4_the_shim_marks_board_read_home_optional() {
 }
 
 #[test]
-fn bd5_the_shim_describes_the_id_ops() {
+fn bd6_the_shim_describes_both_id_shapes() {
     let offered = tools(false)
         .into_iter()
         .find(|o| o.tool.name == "board_edit")
@@ -805,6 +805,12 @@ fn bd5_the_shim_describes_the_id_ops() {
         assert!(
             schema.contains(&format!(
                 "{{\\\"op\\\":\\\"{op}\\\",\\\"id\\\":\\\"w1\\\"}}"
+            )),
+            "{op}: {schema}"
+        );
+        assert!(
+            schema.contains(&format!(
+                "{{\\\"op\\\":\\\"{op}\\\",\\\"item\\\":{{\\\"id\\\":\\\"w1\\\"}}}}"
             )),
             "{op}: {schema}"
         );

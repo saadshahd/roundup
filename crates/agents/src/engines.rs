@@ -230,12 +230,9 @@ impl Agents {
     fn pick_of(
         &self,
         startable: &dyn Fn(&str) -> bool,
+        history: &models::History,
     ) -> Result<(Option<EnginePick>, Option<EngineWait>), RpcError> {
-        let history = self
-            .shared
-            .rail()
-            .route_history(auto_route::WorkClass::Fix.name(), self.now())?;
-        let candidates = models::auto_candidates(startable, &history, limits::global());
+        let candidates = models::auto_candidates(startable, history, limits::global());
         let order = self.engine_order()?;
         let now = limits::global().now();
         match auto_route::auto_route(auto_route::WorkClass::Fix, &order, &candidates, now) {
@@ -279,7 +276,16 @@ impl Agents {
         }
     }
 
-    pub(super) fn engines_view(&self) -> Result<EnginesStatus, RpcError> {
+    pub(super) async fn engines_view(&self) -> Result<EnginesStatus, RpcError> {
+        let now = self.now();
+        let history = self
+            .shared
+            .on_state(crate::core::here!(), move |state| {
+                state
+                    .rail()
+                    .route_history(auto_route::WorkClass::Fix.name(), now)
+            })
+            .await?;
         let off = self.engines_off()?;
         let global = limits::global();
         let now = global.now();
@@ -379,7 +385,7 @@ impl Agents {
             });
         }
         let startable = self.startable()?;
-        let (pick, wait) = self.pick_of(&startable)?;
+        let (pick, wait) = self.pick_of(&startable, &history)?;
         let starts = self.shared.wiring.starts_since(self.now() - WEEK_MS).ok();
         let sessions = rows
             .iter()
@@ -508,7 +514,7 @@ impl Agents {
                 waiting.wait_idle(limits::SLOW_BOUND + std::time::Duration::from_secs(1));
             })
             .await;
-        self.engines_view()
+        self.engines_view().await
     }
 }
 

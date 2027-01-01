@@ -250,36 +250,110 @@ async fn bd4d_edit_still_requires_a_home() {
     }
 }
 
+async fn edit(daemon: &Daemon, home: &str, ops: Value) -> Result<Value, RpcError> {
+    let board = call(daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    call(
+        daemon,
+        Actor::user(),
+        "board.edit",
+        json!({"home": home, "expectedRevision": board["revision"], "ops": ops}),
+    )
+    .await
+}
+
+fn rect(id: &str) -> Value {
+    json!({"id": id, "element": {"id": id, "type": "rectangle", "x": 0, "y": 0}})
+}
+
 #[tokio::test]
-async fn bd5a_a_delete_in_the_add_shape_names_its_position_and_field() {
+async fn bd6a_a_delete_in_the_add_shape_deletes_and_the_add_after_it_applies() {
     let (daemon, _dir, home) = daemon_with_workstream().await;
-    let item = json!({"id": "s1", "element": {"id": "s1", "type": "rectangle", "x": 0, "y": 0}});
+    edit(&daemon, &home, json!([{"op": "add", "item": rect("s1")}]))
+        .await
+        .unwrap();
+    edit(
+        &daemon,
+        &home,
+        json!([
+            {"op": "delete", "item": {"id": "s1", "element": {}}},
+            {"op": "add", "item": rect("s2")},
+        ]),
+    )
+    .await
+    .unwrap();
+    let board = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    let ids: Vec<&str> = board["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["s2"]);
+}
+
+#[tokio::test]
+async fn bd6a_lock_and_unlock_accept_the_item_shape() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    edit(&daemon, &home, json!([{"op": "add", "item": rect("s1")}]))
+        .await
+        .unwrap();
+    edit(
+        &daemon,
+        &home,
+        json!([{"op": "lock", "item": {"id": "s1"}}]),
+    )
+    .await
+    .unwrap();
+    let locked = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    assert!(locked["items"][0].get("locked_by").is_some(), "{locked}");
+    edit(
+        &daemon,
+        &home,
+        json!([{"op": "unlock", "item": {"id": "s1"}}]),
+    )
+    .await
+    .unwrap();
+    let open = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    assert!(open["items"][0].get("locked_by").is_none(), "{open}");
+}
+
+#[tokio::test]
+async fn bd6b_a_delete_with_two_different_ids_or_none_names_its_position() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    edit(&daemon, &home, json!([{"op": "add", "item": rect("s1")}]))
+        .await
+        .unwrap();
     let before = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
         .await
         .unwrap();
-    let err = call(
-        &daemon,
-        Actor::user(),
-        "board.edit",
-        json!({"home": home, "expectedRevision": before["revision"], "ops": [
-            {"op": "add", "item": item},
-            {"op": "delete", "item": {"id": "s1"}},
-        ]}),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(err.code, code::INVALID_PARAMS);
-    for want in [
-        "ops[1]",
-        "(delete)",
-        "missing field id",
-        "unknown field item",
-        r#"{"op":"delete","id":"w1"}"#,
+    for bad in [
+        json!({"op": "delete", "id": "s1", "item": {"id": "s2"}}),
+        json!({"op": "delete"}),
     ] {
-        assert!(err.message.contains(want), "{want}: {}", err.message);
-    }
-    let after = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        let err = edit(
+            &daemon,
+            &home,
+            json!([{"op": "add", "item": rect("s3")}, bad]),
+        )
         .await
-        .unwrap();
-    assert_eq!(after, before);
+        .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(
+            err.message.contains("ops[1]") && err.message.contains("(delete)"),
+            "{}",
+            err.message
+        );
+        let after = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+            .await
+            .unwrap();
+        assert_eq!(after, before);
+    }
 }

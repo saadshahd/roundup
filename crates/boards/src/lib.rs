@@ -8,7 +8,7 @@ use store::Store;
 
 use async_trait::async_trait;
 use contracts::board::{
-    Board, BoardItem, BoardOp, BoardReadParams, EditParams, EditResult, LibraryItems,
+    Board, BoardItem, BoardOp, BoardReadParams, EditParams, EditResult, ItemRef, LibraryItems,
     LibraryParams, Presence, PresenceParams, PresentActor, ReadParams,
 };
 use contracts::{Actor, ActorKind, EventData, Verb};
@@ -236,7 +236,8 @@ fn apply(
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
-        BoardOp::Delete { id } => {
+        BoardOp::Delete { id, item } => {
+            let id = target(id.as_deref(), item.as_ref())?;
             let item = stored_item(store, home, id)?;
             refuse_foreign_lock(actor, &item)?;
             store
@@ -244,7 +245,8 @@ fn apply(
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
-        BoardOp::Lock { id } => {
+        BoardOp::Lock { id, item } => {
+            let id = target(id.as_deref(), item.as_ref())?;
             let item = stored_item(store, home, id)?;
             refuse_foreign_lock(actor, &item)?;
             store
@@ -252,7 +254,8 @@ fn apply(
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
-        BoardOp::Unlock { id } => {
+        BoardOp::Unlock { id, item } => {
+            let id = target(id.as_deref(), item.as_ref())?;
             let item = stored_item(store, home, id)?;
             refuse_foreign_lock(actor, &item)?;
             if item.locked_by.is_none() {
@@ -263,6 +266,18 @@ fn apply(
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
+    }
+}
+
+fn target<'a>(id: Option<&'a str>, item: Option<&'a ItemRef>) -> Result<&'a str, RpcError> {
+    match (id, item) {
+        (Some(id), None) => Ok(id),
+        (None, Some(item)) => Ok(&item.id),
+        (Some(id), Some(item)) if id == item.id => Ok(id),
+        _ => Err(RpcError::new(
+            rpc::code::INVALID_PARAMS,
+            "invalid params: the op names no single item by `id` or `item.id`",
+        )),
     }
 }
 
@@ -320,11 +335,13 @@ impl Module for Boards {
 const OP_FIELDS: &[(&str, &[&str])] = &[
     ("add", &["item"]),
     ("update", &["id", "element"]),
-    ("delete", &["id"]),
-    ("lock", &["id"]),
-    ("unlock", &["id"]),
+    ("delete", &[]),
+    ("lock", &[]),
+    ("unlock", &[]),
     ("place", &["item", "x", "y"]),
 ];
+
+const ID_OPS: &[&str] = &["delete", "lock", "unlock"];
 
 fn check_ops(value: &Value) -> Result<(), RpcError> {
     let Some(ops) = value.get("ops").and_then(Value::as_array) else {
@@ -345,6 +362,23 @@ fn check_ops(value: &Value) -> Result<(), RpcError> {
                 ),
             ));
         };
+        if ID_OPS.contains(&kind) {
+            let top = fields.get("id").and_then(Value::as_str);
+            let inner = fields
+                .get("item")
+                .and_then(|item| item.get("id"))
+                .and_then(Value::as_str);
+            if top.is_none() && inner.is_none() || top.is_some() && inner.is_some() && top != inner
+            {
+                return Err(RpcError::new(
+                    rpc::code::INVALID_PARAMS,
+                    format!(
+                        "invalid params: ops[{at}] ({kind}) needs one item id: `id` at its top level, as {{\"op\":\"{kind}\",\"id\":\"w1\"}}, or `item.id` holding the same id"
+                    ),
+                ));
+            }
+            continue;
+        }
         let missing: Vec<&str> = wants
             .iter()
             .copied()
@@ -364,11 +398,6 @@ fn check_ops(value: &Value) -> Result<(), RpcError> {
         );
         if !unknown.is_empty() {
             message.push_str(&format!(" and has unknown field {}", unknown.join(", ")));
-        }
-        if wants.contains(&"id") {
-            message.push_str(&format!(
-                "; `{kind}` takes `id` at its top level, as {{\"op\":\"{kind}\",\"id\":\"w1\"}}"
-            ));
         }
         return Err(RpcError::new(rpc::code::INVALID_PARAMS, message));
     }

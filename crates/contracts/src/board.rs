@@ -37,6 +37,12 @@ pub struct BoardItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "An item named by its `id`; other fields are ignored.")]
+pub struct ItemRef {
+    pub id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum BoardOp {
     #[schemars(
@@ -52,17 +58,38 @@ pub enum BoardOp {
         element: Value,
     },
     #[schemars(
-        description = "Takes `id` at its top level, as {\"op\":\"delete\",\"id\":\"w1\"}, not inside `item`."
+        description = "Takes `id` at its top level, as {\"op\":\"delete\",\"id\":\"w1\"}, or an `item` holding it, as {\"op\":\"delete\",\"item\":{\"id\":\"w1\"}}."
     )]
-    Delete { id: String },
+    Delete {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = ItemRef)]
+        item: Option<ItemRef>,
+    },
     #[schemars(
-        description = "Takes `id` at its top level, as {\"op\":\"lock\",\"id\":\"w1\"}, not inside `item`."
+        description = "Takes `id` at its top level, as {\"op\":\"lock\",\"id\":\"w1\"}, or an `item` holding it, as {\"op\":\"lock\",\"item\":{\"id\":\"w1\"}}."
     )]
-    Lock { id: String },
+    Lock {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = ItemRef)]
+        item: Option<ItemRef>,
+    },
     #[schemars(
-        description = "Takes `id` at its top level, as {\"op\":\"unlock\",\"id\":\"w1\"}, not inside `item`."
+        description = "Takes `id` at its top level, as {\"op\":\"unlock\",\"id\":\"w1\"}, or an `item` holding it, as {\"op\":\"unlock\",\"item\":{\"id\":\"w1\"}}."
     )]
-    Unlock { id: String },
+    Unlock {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = ItemRef)]
+        item: Option<ItemRef>,
+    },
     #[schemars(
         description = "Place a Board library item: its elements become ordinary items you own, with fresh ids and the item's top-left corner at `x`, `y`. `item` is the Library item's id or name; one that names no item, or two, fails with no change."
     )]
