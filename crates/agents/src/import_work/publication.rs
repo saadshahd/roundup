@@ -207,7 +207,6 @@ impl Agents {
                     conversation: Some((source, &effective.to_string_lossy())),
                     fork: false,
                     prompt: None,
-                    tells_own_stop: true,
                     publication: RailPublication::Immediate,
                     mode: None,
                     permission_mode: None,

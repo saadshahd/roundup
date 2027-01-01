@@ -433,6 +433,9 @@ impl Agents {
             .on_state(here!(), move |state| {
                 let id = key.as_str();
                 let (shared, mut runs) = (state.shared(), state.runs());
+                if runs.slot(id).is_some_and(Slot::closing) {
+                    return Err(contracts::agent::Inbox::Missing);
+                }
                 let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
                 let written =
                     crate::steer::inbox_write_lined(&launcher, &mut runs, id, &notes, yolo)

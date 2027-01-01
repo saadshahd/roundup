@@ -1,6 +1,7 @@
 use super::*;
 use std::ops::ControlFlow;
 
+use crate::agent::Preface;
 use crate::core::here;
 use crate::first_prompt::FirstNote;
 use crate::steer_error::{SteerError, Typed};
@@ -427,13 +428,12 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
-    pub async fn take_door_interrupt(&self, id: &str) -> bool {
+    pub async fn take_preface(&self, id: &str) -> Option<&'static str> {
         let key = id.to_owned();
         self.shared
-            .on_state(here!(), move |state| {
-                state.shared().take_door_interrupt(&key)
-            })
+            .on_state(here!(), move |state| state.shared().take_preface(&key))
             .await
+            .map(Preface::text)
     }
 
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
@@ -557,37 +557,6 @@ impl Refusal {
 
 const REFUSAL_LINES: usize = 10;
 
-pub(super) fn door_lined(
-    runs: &mut HashMap<AgentId, Agent>,
-    id: &str,
-    notes: &[claude_code::inbox::Entry],
-) -> Option<Vec<claude_code::inbox::Entry>> {
-    let Some(Slot::Running(run)) = runs.slot_mut(id) else {
-        return None;
-    };
-    if notes.is_empty() || !run.door_interrupted() {
-        return None;
-    }
-    run.set_door_interrupted(false);
-    Some(
-        notes
-            .iter()
-            .enumerate()
-            .map(|(at, note)| claude_code::inbox::Entry {
-                id: note.id,
-                kind: note.kind,
-                from: note.from.clone(),
-                text: if at == 0 {
-                    format!("{DOOR_INTERRUPT_LINE}\n{}", note.text)
-                } else {
-                    note.text.clone()
-                },
-                one_line: note.one_line,
-            })
-            .collect(),
-    )
-}
-
 pub(super) fn inbox_write_lined(
     launcher: &claude_code::Launcher,
     runs: &mut HashMap<AgentId, Agent>,
@@ -595,19 +564,24 @@ pub(super) fn inbox_write_lined(
     notes: &[claude_code::inbox::Entry],
     yolo: bool,
 ) -> Result<Vec<(u32, Vec<u8>)>, contracts::agent::Inbox> {
-    let lined = door_lined(runs, id, notes);
-    let written = launcher.inbox_write(id, lined.as_deref().unwrap_or(notes), yolo);
-    if written.is_err()
-        && lined.is_some()
-        && let Some(Slot::Running(run)) = runs.slot_mut(id)
+    let preface = notes
+        .first()
+        .and(runs.agent_mut(id))
+        .and_then(|agent| agent.facts.preface.take());
+    let mut lined = notes.to_vec();
+    if let (Some(preface), Some(note)) = (preface, lined.first_mut())
+        && !(preface == Preface::Slept && note.from == Actor::user().id)
     {
-        run.set_door_interrupted(true);
+        note.text = format!("{}\n{}", preface.text(), note.text);
+    }
+    let written = launcher.inbox_write(id, &lined, yolo);
+    if written.is_err()
+        && let Some(agent) = runs.agent_mut(id)
+    {
+        agent.facts.preface = preface;
     }
     written
 }
-
-pub const DOOR_INTERRUPT_LINE: &str =
-    "Interrupted by a Door, not the user. This text is the go-ahead.";
 
 impl Shared {
     fn last_screen(&self, terminal_id: &str) -> Vec<String> {
@@ -643,21 +617,24 @@ impl Shared {
             .await
     }
 
-    pub(super) fn take_door_interrupt(&self, id: &str) -> bool {
-        match self.runs().slot_mut(id) {
-            Some(Slot::Running(run)) if run.door_interrupted() => {
-                run.set_door_interrupted(false);
-                true
-            }
-            _ => false,
+    pub(super) fn take_preface(&self, id: &str) -> Option<Preface> {
+        self.runs().agent_mut(id)?.facts.preface.take()
+    }
+
+    pub(super) fn owe_preface(&self, id: &str, preface: Preface) {
+        if let Some(agent) = self.runs().agent_mut(id) {
+            agent.facts.preface = Some(preface);
         }
     }
 
-    async fn restore_door_interrupt(self: &Arc<Self>, id: &str) {
+    pub(super) async fn drop_slept_line(self: &Arc<Self>, id: &str) {
         let id = id.to_owned();
         self.on_state(here!(), move |state| {
-            if let Some(Slot::Running(run)) = state.runs().slot_mut(&id) {
-                run.set_door_interrupted(true);
+            if let Some(agent) = state.runs().agent_mut(&id) {
+                agent
+                    .facts
+                    .preface
+                    .take_if(|preface| *preface == Preface::Slept);
             }
         })
         .await;
@@ -754,16 +731,16 @@ impl Shared {
             .await
         }
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        let door_line = first.is_none() && record.is_none() && !verbatim && {
+        let preface = if first.is_none() && record.is_none() && !verbatim {
             let target = id.to_owned();
-            self.on_state(here!(), move |state| {
-                state.shared().take_door_interrupt(&target)
-            })
-            .await
+            self.on_state(here!(), move |state| state.shared().take_preface(&target))
+                .await
+        } else {
+            None
         };
         let lined;
-        let text = if door_line {
-            lined = format!("{DOOR_INTERRUPT_LINE}\n{text}");
+        let text = if let Some(preface) = preface {
+            lined = format!("{}\n{text}", preface.text());
             lined.as_str()
         } else {
             text
@@ -916,8 +893,12 @@ impl Shared {
                 }
             }
         };
-        if door_line && matches!(failure, SteerError::Refused(_)) {
-            self.restore_door_interrupt(id).await;
+        if let (Some(preface), SteerError::Refused(_)) = (preface, &failure) {
+            let target = id.to_owned();
+            self.on_state(here!(), move |state| {
+                state.shared().owe_preface(&target, preface)
+            })
+            .await;
         }
         let name = self.name_of(id).await.unwrap_or(name);
         let ended = {

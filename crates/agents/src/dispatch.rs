@@ -136,7 +136,7 @@ impl Agents {
             // AP3, AP6: an Agent's Steer is typed as the user's is; a finished target resumes
             // first, and a target waiting on the user takes no byte.
             // ISE8870a: a user's Steer resumes an asleep Job, as an Agent's does.
-            let asleep = self.ended_by(&id).await == Some(contracts::agent::EndedBy::Asleep);
+            let asleep = self.shared.sleeps_or_wakes(&id).await;
             let (ended, unslotted) = {
                 let id = id.clone();
                 self.shared
@@ -160,12 +160,19 @@ impl Agents {
                         .await?;
                 }
                 if asleep || (ctx.actor.kind == ActorKind::Agent && ended) || unslotted {
-                    let tells_own_stop = ctx.actor.kind != ActorKind::User;
-                    self.resume_telling(ctx, &id, None, None, tells_own_stop)
-                        .await?;
+                    self.resume(ctx, &id, None, None).await?;
                 }
             }
-            self.prompt(&id, steer).await?;
+            if ctx.actor.kind == ActorKind::User {
+                self.shared.drop_slept_line(&id).await;
+            }
+            match self.prompt(&id, steer).await {
+                Err(PromptError::NotFound { .. }) if self.shared.sleeps_or_wakes(&id).await => {
+                    self.resume(ctx, &id, None, None).await?;
+                    self.prompt(&id, steer).await?;
+                }
+                sent => sent?,
+            }
             Self::touch_rail(ctx, &id)?;
             Ok(contracts::agent::PromptReply::default())
         }

@@ -471,6 +471,9 @@ impl Shared {
         }
         if facts.prompt {
             run.note_prompt_seen();
+            agent_facts
+                .preface
+                .take_if(|preface| *preface == agent::Preface::Slept);
         }
         if facts.starts_input(run) {
             let (id, attempt) = (id.to_owned(), run.attempt().to_owned());

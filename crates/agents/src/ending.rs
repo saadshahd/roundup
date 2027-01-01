@@ -382,13 +382,13 @@ impl Shared {
     ) -> Result<(), RpcError> {
         let remove = !matches!(
             ending,
-            Ending::Stop | Ending::Relaunch | Ending::Asleep | Ending::StopForRemoval
+            Ending::Stop | Ending::Relaunch | Ending::Asleep(_) | Ending::StopForRemoval
         );
         let claimed = {
             let (id, ending, actor) = (id.to_owned(), ending, actor.clone());
             self.on_state(here!(), move |state| {
                 let id = id.as_str();
-                let rail = state.rail();
+                let mut rail = state.rail();
                 let mut node = rail.node(crate::rail::agent_id(id)?)?;
                 let own = rail.worktree_of(&node)?;
                 let mut runs = state.runs();
@@ -399,6 +399,12 @@ impl Shared {
                         .is_none_or(|s| matches!(s, Slot::Running(r) if r.ended()))
                 {
                     return Ok(None);
+                }
+                if let Ending::Asleep(rest) = ending {
+                    return state
+                        .shared()
+                        .mark_asleep(&mut rail, &mut runs, &node, &actor, rest)
+                        .map(|terminal| Some((Some(terminal), None)));
                 }
                 match runs.slot_mut(id) {
                     Some(Slot::Starting { .. }) if ending == Ending::Stop => {
@@ -459,24 +465,18 @@ impl Shared {
             let (id, actor) = (id.to_owned(), actor.clone());
             self.on_state(here!(), move |state| {
                 let id = id.as_str();
-                let stopped = if let Some(Agent {
-                    slot: Slot::Running(run),
-                    facts,
-                }) = state.runs().agent_mut(id)
+                let marked = matches!(ending, Ending::Asleep(_));
+                let stopped = if !marked
+                    && let Some(Agent {
+                        slot: Slot::Running(run),
+                        facts,
+                    }) = state.runs().agent_mut(id)
                 {
                     if ending == Ending::Relaunch {
                         run.note_relaunch(true);
                     }
                     let shared = state.shared();
-                    let slept = (ending == Ending::Asleep)
-                        .then(|| run.fall_asleep((shared.clock)()))
-                        .flatten();
-                    if let Some(status) = slept {
-                        shared.rail_view.set_quiet(id, None);
-                        shared.publish_status(run, facts, id, &actor, status)?;
-                    } else {
-                        shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
-                    }
+                    shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
                     run.kept_end()
                 } else {
                     None
@@ -569,6 +569,7 @@ impl Shared {
                             let shared = state.shared();
                             shared.rail_view.set_quiet(id, run.view().quiet_since);
                             shared.publish_status(run, facts, id, &by, awake)?;
+                            rail.forget_run_end(crate::rail::agent_id(id)?)?;
                         }
                     } else if let Some(Slot::ResumeCleanup { pending, .. }) = runs.slot_mut(id) {
                         *pending = false;
@@ -867,7 +868,7 @@ pub(super) enum Ending {
     /// Stop the program; the node stays on the Rail.
     Stop,
     Relaunch,
-    Asleep,
+    Asleep(crate::Rest),
     /// A34: stop without publishing a Rail change before coordinated removal commits.
     StopForRemoval,
     /// A16: delete the node and its Worktree when landed.

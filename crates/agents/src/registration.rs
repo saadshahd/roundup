@@ -263,7 +263,7 @@ impl Shared {
         attempt: Ordinal,
         old: Option<Box<Run>>,
         terminal_id: String,
-        done: oneshot::Sender<Result<(), RpcError>>,
+        done: crate::resume::Done,
     ) -> RpcError {
         let error = RpcError::internal(format!("{id} is not in runs while it resumes"));
         self.fail_resume(
@@ -294,7 +294,7 @@ impl Shared {
         starred: bool,
         terminal_id: String,
         parked: VecDeque<(Actor, Value)>,
-        done: oneshot::Sender<Result<(), RpcError>>,
+        done: crate::resume::Done,
         actor: Actor,
         payload: Value,
     ) -> Result<Applied, RpcError> {
@@ -422,8 +422,11 @@ impl Shared {
         );
         let quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         self.rail_view.set_quiet(id, quiet);
+        if let Err(err) = rail.forget_run_end(crate::rail::agent_id(id)?) {
+            log::warn!("agents: {id}: its last End cause was not cleared: {err}");
+        }
         runs.put(id, Slot::Running(run));
-        let _ = done.send(Ok(()));
+        done.send_replace(Some(Ok(())));
         applied
     }
 }
@@ -589,7 +592,7 @@ mod tests {
                 starred: false,
                 terminal_id: Some("fixture".into()),
                 parked,
-                done: tokio::sync::oneshot::channel().0,
+                done: tokio::sync::watch::channel(None).0,
             };
             let parked = VecDeque::from([(Actor::daemon(), ask.clone())]);
             let runtime = tokio::runtime::Handle::current();

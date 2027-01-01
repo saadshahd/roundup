@@ -51,7 +51,7 @@ async fn a2703a_errors_use_rail_names() {
                         starred: false,
                         terminal_id: None,
                         parked: VecDeque::new(),
-                        done: tokio::sync::oneshot::channel().0,
+                        done: tokio::sync::watch::channel(None).0,
                     },
                 );
             }

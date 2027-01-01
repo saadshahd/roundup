@@ -437,6 +437,7 @@ pub enum FirstSteerCompletion {
 }
 
 const REGISTERED: &str = "a watched Agent is registered";
+#[derive(Clone, Copy)]
 pub enum Steer<'a> {
     Instruction(&'a str),
     User(&'a str),
@@ -541,7 +542,6 @@ mod spawn;
 mod spawn_files;
 mod spots;
 mod steer;
-pub use steer::DOOR_INTERRUPT_LINE;
 mod steer_error;
 mod steer_wait;
 mod stop_handover;
@@ -554,6 +554,8 @@ mod wiring;
 mod worktree_hold;
 mod worktree_wiring;
 pub use spare::RunsSetup;
+mod rest;
+pub use rest::Rest;
 #[cfg(any(test, feature = "test-support"))]
 pub use wiring::Quiet;
 pub use wiring::{Delivery, Naming, Wiring};
@@ -667,15 +669,36 @@ impl Agents {
         })
     }
 
-    pub async fn sleep_for_test(&self, id: &str) -> Result<(), RpcError> {
+    pub async fn rest_for_test(&self, id: &str) -> Option<Rest> {
+        let id = id.to_owned();
         self.shared
-            .end_with(
-                Actor::daemon(),
-                id,
-                ending::Ending::Asleep,
-                ending::RailPublication::Immediate,
-            )
+            .on_core(core::here!(), move |shared| match shared.runs().slot(&id) {
+                Some(Slot::Running(run)) => shared.rest(run),
+                _ => None,
+            })
             .await
+    }
+
+    pub async fn sleep_from_for_test(&self, id: &str, rest: Rest) -> Result<(), RpcError> {
+        self.shared.put_to_sleep(id, rest).await
+    }
+
+    pub async fn sleep_for_test(&self, id: &str) -> Result<(), RpcError> {
+        let rest = self
+            .rest_for_test(id)
+            .await
+            .ok_or_else(|| RpcError::conflict(format!("{id} is not at rest")))?;
+        self.sleep_from_for_test(id, rest).await
+    }
+
+    pub async fn listen_for_test(
+        &self,
+        id: &str,
+        read: Arc<Mutex<Vec<String>>>,
+    ) -> std::io::Result<()> {
+        self.inbox_launcher_on_core(id)
+            .await
+            .listen_for_test(id, read)
     }
 
     pub fn drop_hooks_for_test(&self, id: &str) {

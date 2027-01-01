@@ -802,7 +802,7 @@ async fn h11_a_slash_command_ignores_acceptance_before_its_write_or_from_another
     assert_eq!(read(&typed(&f)), bytes);
 }
 
-fn verbatim(text: &str) -> String {
+pub(crate) fn verbatim(text: &str) -> String {
     format!("\x1b[200~{text}\x1b[201~\r")
 }
 
