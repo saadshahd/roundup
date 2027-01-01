@@ -247,6 +247,10 @@ impl FirstSteer {
                 ))
     }
 
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.awaiting_first_turn() || !self.turn_ended && self.note.on_its_way()
+    }
+
     pub(crate) fn acknowledged(&self) -> bool {
         self.progress == Some(Progress::Acknowledged)
     }

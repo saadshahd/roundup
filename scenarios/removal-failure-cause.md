@@ -18,7 +18,7 @@ Checks retained on main:
 
 | Check | Existing holder on main | Required observation |
 | --- | --- | --- |
-| 1 | `scenarios/removal-failure.md`, **RF8741a**, **RF8741b**, **RF8741c** | The failed Agent returns alone with one headline and Retry. |
+| 1 | `scenarios/removal-failure.md`, **RF8741a**, **RF8741b**, **RF8741c** | The failed Agent stays off the Rail while the Daemon retries; one failure line is sent (RSR1a). |
 | 2 | `scenarios/agent-folders.md`, **AF8717b**, **AF8717g** | A failed save deletes nothing; the headline names no folder, git or branch word. |
 | 3 | `scenarios/instant-actions.md`, **IA8643b**, **IA8643e** | Removals queued together still finish; a removal's folder is still renamed aside before its delete. |
 | 4 | `scenarios/agent-folders.md`, **AF8717c** | Undo remakes the folder from its saved work. |
