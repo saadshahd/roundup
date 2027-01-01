@@ -42,15 +42,13 @@ impl Agents {
             (self.launcher.clone(), id.to_owned(), terminal_id.to_owned());
         self.shared
             .on_state(here!(), move |state| {
-                state
-                    .shared()
-                    .save_owner_with(&launcher, &id, &terminal_id, inherited)
+                state.save_owner_with(&launcher, &id, &terminal_id, inherited)
             })
             .await
     }
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     pub(super) fn save_owner_with(
         &self,
         launcher: &Launcher,
@@ -58,7 +56,8 @@ impl Shared {
         terminal_id: &str,
         inherited: Option<PathBuf>,
     ) -> Result<(), RpcError> {
-        let Some((core_id, adopted)) = self.terminals.core_record(terminal_id)? else {
+        let shared = self.shared();
+        let Some((core_id, adopted)) = shared.terminals.core_record(terminal_id)? else {
             return Ok(());
         };
         let Some(attempt) = self.rail().node(crate::rail::agent_id(id)?)?.attempt() else {
@@ -80,7 +79,7 @@ impl Shared {
             let (status, background) = live.unwrap_or_default();
             (status, channel, background)
         };
-        let file = self.owner_file(id);
+        let file = shared.owner_file(id);
         let socket = match std::fs::read(&file)
             .ok()
             .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
@@ -103,7 +102,7 @@ impl Shared {
             channel,
             draft: Some(adopted.draft),
         };
-        std::fs::create_dir_all(self.rail_view.data_dir.join("owners"))
+        std::fs::create_dir_all(shared.rail_view.data_dir.join("owners"))
             .map_err(RpcError::internal)?;
         stored.write(&file)
     }
@@ -319,9 +318,7 @@ impl Agents {
                     Some(Slot::Running(run)) => run.terminal_id().to_owned(),
                     _ => return,
                 };
-                if let Err(error) = state
-                    .shared()
-                    .save_owner_with(&launcher, &target, &terminal, inherited)
+                if let Err(error) = state.save_owner_with(&launcher, &target, &terminal, inherited)
                 {
                     log::warn!("agents: could not save {target}'s owner: {error}");
                 }
@@ -579,41 +576,9 @@ impl Shared {
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
             shared
-                .on_state(here!(), move |state| {
-                    state.shared().settle_reattached(&id, &attempt)
-                })
+                .on_state(here!(), move |state| state.settle_reattached(&id, &attempt))
                 .await;
         });
-    }
-
-    fn settle_reattached(&self, id: &str, attempt: &str) {
-        let mut runs = self.runs();
-        let Some(agent) = runs.agent_mut(id) else {
-            return;
-        };
-        let Slot::Running(run) = &mut agent.slot else {
-            return;
-        };
-        let starting = run.attempt() == attempt
-            && run
-                .view()
-                .status
-                .as_ref()
-                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
-        if !starting {
-            return;
-        }
-        let idle = Status {
-            kind: Kind::Idle,
-            label: "idle".into(),
-            since: (self.clock)(),
-            finished: run.view().finished.to_string(),
-            waiting: None,
-        };
-        run.observe(Observation::Restored(idle.clone()));
-        if let Err(error) = self.publish_status(run, &mut agent.facts, id, &Actor::daemon(), idle) {
-            log::warn!("agents: could not announce {id}'s Status: {error}");
-        }
     }
 
     fn owner_file(&self, id: &str) -> PathBuf {
@@ -705,5 +670,39 @@ impl Shared {
             return Ok(());
         }
         stored.write(&path)
+    }
+}
+
+impl crate::core::State<'_> {
+    fn settle_reattached(&self, id: &str, attempt: &str) {
+        let shared = self.shared();
+        let mut runs = self.runs();
+        let Some(agent) = runs.agent_mut(id) else {
+            return;
+        };
+        let Slot::Running(run) = &mut agent.slot else {
+            return;
+        };
+        let starting = run.attempt() == attempt
+            && run
+                .view()
+                .status
+                .as_ref()
+                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
+        if !starting {
+            return;
+        }
+        let idle = Status {
+            kind: Kind::Idle,
+            label: "idle".into(),
+            since: (shared.clock)(),
+            finished: run.view().finished.to_string(),
+            waiting: None,
+        };
+        run.observe(Observation::Restored(idle.clone()));
+        if let Err(error) = shared.publish_status(run, &mut agent.facts, id, &Actor::daemon(), idle)
+        {
+            log::warn!("agents: could not announce {id}'s Status: {error}");
+        }
     }
 }
