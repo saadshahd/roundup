@@ -135,6 +135,7 @@ impl Shared {
 
 pub(super) enum First {
     Saved,
+    Fresh,
     Prompt(String),
     Reserved(String),
 }
@@ -368,12 +369,12 @@ impl Agents {
         &self,
         ctx: &Ctx,
         params: StartDoorParams,
-        prompt: String,
+        prompt: Option<String>,
     ) -> Result<RailNode, RpcError> {
         self.start_with_role(
             ctx,
             params,
-            First::Prompt(prompt),
+            prompt.map_or(First::Fresh, First::Prompt),
             true,
             Role::Door,
             NodeKind::Workstream,
@@ -476,7 +477,7 @@ impl Agents {
         let carried = models::adapter(Some(&pair.engine))?.delivers_prompt();
         let given = role == Role::Door && matches!(&first, First::Prompt(text) if !text.is_empty());
         let first = match first {
-            First::Saved => None,
+            First::Saved | First::Fresh => None,
             First::Reserved(_) if !carried => Some(String::new()),
             First::Prompt(text) | First::Reserved(text) => Some(text),
         };

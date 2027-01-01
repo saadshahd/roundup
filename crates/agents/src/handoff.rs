@@ -11,7 +11,7 @@ pub(super) struct Takes {
 }
 
 pub(super) struct Fresh {
-    pub details: String,
+    pub details: Option<String>,
     pub role: Option<contracts::agent::SpawnRole>,
 }
 
@@ -491,7 +491,7 @@ impl Agents {
         ctx: &Ctx,
         id: &str,
         pad: &str,
-        note: &str,
+        note: Option<&str>,
         briefing: bool,
         engine: Option<&str>,
         started: Option<Started<'_>>,
@@ -508,7 +508,7 @@ impl Agents {
         note: &str,
         started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, false, Some(models::AUTO), started)
+        self.pickup(ctx, id, pad, Some(note), false, Some(models::AUTO), started)
             .await
     }
 
@@ -529,7 +529,7 @@ impl Agents {
         ctx: &Ctx,
         id: &str,
         pad: &str,
-        note: &str,
+        note: Option<&str>,
         briefing: bool,
         engine: Option<&str>,
         started: Option<Started<'_>>,
@@ -547,6 +547,8 @@ impl Agents {
                 Ok((rail.role(key)?, rail.pin(key)?))
             })
             .await?;
+        let given = note.is_some();
+        let note = note.unwrap_or_default();
         let (text, cut) = match note.char_indices().nth(NOTE_MAX) {
             Some((end, _)) => (&note[..end], true),
             None => (note, false),
@@ -558,6 +560,9 @@ impl Agents {
             ""
         };
         let frame = |text: &str, cut: bool| {
+            if !given {
+                return String::new();
+            }
             frame_pickup(
                 pad,
                 &node.name,
@@ -576,7 +581,7 @@ impl Agents {
         let wrapped = |order: &Option<Order>, details: &str| {
             pin_len
                 + match order {
-                    Some(order) => crate::order::steer(order, Some(details)).len(),
+                    Some(order) => crate::order::steer(order, given.then_some(details)).len(),
                     None => details.len(),
                 }
         };
@@ -605,7 +610,7 @@ impl Agents {
             parent: node.parent.clone(),
             before: Some(node.id.clone()),
             fresh: order.is_some().then(|| Fresh {
-                details: details.clone(),
+                details: given.then(|| details.clone()),
                 role,
             }),
             inherits: Some(node.id.clone()),
@@ -618,7 +623,7 @@ impl Agents {
             "parent": node.parent,
             "name": Some(continues(&node.name)),
             "order": order,
-            "prompt": order.is_none().then_some(&details),
+            "prompt": (given && order.is_none()).then_some(&details),
             "engine": engine.map(str::to_owned).or_else(|| node.engine()),
             "model": node.model().filter(|_| keeps),
             "effort": node.effort().filter(|_| keeps),

@@ -94,7 +94,7 @@ impl Agents {
         &self,
         ctx: &Ctx,
         start: StartDoorParams,
-        prompt: String,
+        prompt: Option<String>,
     ) -> Result<RailNode, RpcError> {
         let id = start.id.clone();
         self.shared
