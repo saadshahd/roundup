@@ -786,3 +786,23 @@ fn bd5_the_shim_describes_the_id_ops() {
     }
     assert!(schema.contains("Add `item`"), "{schema}");
 }
+
+#[test]
+fn sww13412_a_worktree_spawn_slower_than_ten_seconds_returns_the_child() {
+    let with = json!({ "name": "audit", "worktree": { "branch": "audit" } });
+    let bound = call_bound("agent.spawn", &with);
+    assert_eq!(bound, Duration::from_secs(30));
+    assert!(bound > Duration::from_secs(28) && bound > Duration::from_secs(12));
+}
+
+#[test]
+fn sww13412_a_spawn_without_a_worktree_still_times_out_at_ten_seconds() {
+    for params in [
+        json!({ "name": "audit" }),
+        json!({ "name": "audit", "worktree": null }),
+    ] {
+        assert_eq!(call_bound("agent.spawn", &params), CALL_TIMEOUT);
+    }
+    let other = json!({ "worktree": { "branch": "audit" } });
+    assert_eq!(call_bound("agent.prompt", &other), CALL_TIMEOUT);
+}
