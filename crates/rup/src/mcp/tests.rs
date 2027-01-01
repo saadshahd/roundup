@@ -371,7 +371,7 @@ async fn a13149a_the_verdicts_field_is_described_as_required() {
     let description = tool["inputSchema"]["properties"]["verdicts"]["description"]
         .as_str()
         .expect("verdicts has a description");
-    let example = r#"{"fact":1,"kind":"held"}"#;
+    let example = r#"{"fact":1,"kind":"delay"}"#;
     assert!(description.contains("Required"), "{description}");
     assert!(description.contains("{fact, kind, note?}"), "{description}");
     assert!(
@@ -733,7 +733,7 @@ async fn rd10550b_the_check_report_help_shows_the_verdict_object() {
         .and_then(|t| t.description.clone())
         .unwrap_or_default();
     assert!(
-        description.contains(r#"{"fact":1,"kind":"held"}"#) && description.contains(r#""note""#),
+        description.contains(r#"{"fact":1,"kind":"delay"}"#) && description.contains(r#""note""#),
         "{description}"
     );
 }
@@ -787,22 +787,87 @@ fn bd5_the_shim_describes_the_id_ops() {
     assert!(schema.contains("Add `item`"), "{schema}");
 }
 
-#[test]
-fn sww13412_a_worktree_spawn_slower_than_ten_seconds_returns_the_child() {
-    let with = json!({ "name": "audit", "worktree": { "branch": "audit" } });
-    let bound = call_bound("agent.spawn", &with);
-    assert_eq!(bound, Duration::from_secs(30));
-    assert!(bound > Duration::from_secs(28) && bound > Duration::from_secs(12));
+fn slow_spawn_daemon(socket: &Path, delay: Duration) {
+    let listener = UnixListener::bind(socket).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let (read, mut write) = stream.into_split();
+                let mut lines = BufReader::new(read).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let result = if request["method"] == "agent.spawn" {
+                        let asked = tokio::time::Instant::now();
+                        let mut clock = tokio::time::interval(Duration::from_millis(10));
+                        while asked.elapsed() < delay {
+                            clock.tick().await;
+                        }
+                        json!({ "id": "757" })
+                    } else {
+                        Value::Null
+                    };
+                    write_line(
+                        &mut write,
+                        &json!({ "jsonrpc": "2.0", "id": request["id"], "result": result }),
+                    )
+                    .await;
+                }
+            });
+        }
+    });
 }
 
-#[test]
-fn sww13412_a_spawn_without_a_worktree_still_times_out_at_ten_seconds() {
-    for params in [
-        json!({ "name": "audit" }),
-        json!({ "name": "audit", "worktree": null }),
-    ] {
-        assert_eq!(call_bound("agent.spawn", &params), CALL_TIMEOUT);
+async fn spawn_with(arguments: Value, delay: Duration) -> CallToolResult {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("slow.sock");
+    slow_spawn_daemon(&socket, delay);
+    let shim = spawn_shim(&socket).await;
+    let ticker = tokio::spawn(async {
+        let mut clock = tokio::time::interval(Duration::from_millis(10));
+        loop {
+            clock.tick().await;
+        }
+    });
+    let mut request = CallToolRequestParams::new("agent_spawn");
+    if let Value::Object(map) = arguments {
+        request = request.with_arguments(map);
     }
-    let other = json!({ "worktree": { "branch": "audit" } });
-    assert_eq!(call_bound("agent.prompt", &other), CALL_TIMEOUT);
+    let reply = shim.client.call_tool(request).await.unwrap();
+    ticker.abort();
+    reply
+}
+
+#[tokio::test(start_paused = true)]
+async fn sww13412_a_worktree_spawn_slower_than_ten_seconds_returns_the_child() {
+    let reply = spawn_with(
+        json!({ "name": "audit", "role": "job", "worktree": { "branch": "audit" } }),
+        Duration::from_secs(12),
+    )
+    .await;
+    let body = serde_json::to_string(&reply).unwrap();
+    assert_eq!(reply.is_error, Some(false), "{body}");
+    assert!(body.contains("757"), "{body}");
+    assert!(!body.contains("-32004"), "{body}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn sww13412_a_spawn_without_a_worktree_still_times_out_at_ten_seconds() {
+    let plain = spawn_with(
+        json!({ "name": "audit", "role": "job" }),
+        Duration::from_secs(12),
+    )
+    .await;
+    let body = serde_json::to_string(&plain).unwrap();
+    assert_eq!(plain.is_error, Some(true), "{body}");
+    assert!(body.contains("within 10 s"), "{body}");
+
+    let stuck = spawn_with(
+        json!({ "name": "audit", "role": "job", "worktree": { "branch": "audit" } }),
+        Duration::from_secs(3600),
+    )
+    .await;
+    let body = serde_json::to_string(&stuck).unwrap();
+    assert_eq!(stuck.is_error, Some(true), "{body}");
+    assert!(body.contains("within 30 s"), "{body}");
 }
