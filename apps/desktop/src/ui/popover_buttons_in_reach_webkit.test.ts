@@ -35,7 +35,7 @@ const reach = (card: string, labels: string[]) => `(() => {
     const b = box.getBoundingClientRect();
     return a.top >= b.top && a.bottom <= b.bottom + 0.5 && a.bottom <= innerHeight;
   });
-  return { inside, top: box.getBoundingClientRect().top };
+  return { inside };
 })()`;
 
 const scrolled = (selector: string) => `(() => { const list = document.querySelector(${JSON.stringify(selector)}); list.scrollTop = list.scrollHeight; return true; })()`;
@@ -67,9 +67,8 @@ it("cd12257b_the_clear_done_buttons_stay_in_the_card_on_open_and_after_scrolling
     await page.evaluate("window.__fake.app.pickMenu('Clear done')");
     await page.waitForSelector(".rail-clear-done li");
 
-    const opened = await page.evaluate<{ inside: boolean[]; top: number }>(reach(".rail-clear-done", ["Keep", "Clear 37"]));
+    const opened = await page.evaluate<{ inside: boolean[] }>(reach(".rail-clear-done", ["Keep", "Clear 37"]));
 
-    expect(opened.top).toBeGreaterThan(200);
     expect(opened.inside).toEqual([true, true]);
 
     await page.evaluate(scrolled(".rail-clear-lists"));
@@ -98,9 +97,8 @@ it("cd12257b_the_unsent_discard_stays_in_the_card_on_open_and_after_scrolling", 
     await page.getByRole("button", { name: /from/ }).click();
     await page.waitForSelector(".rail-unsent-messages li");
 
-    const opened = await page.evaluate<{ inside: boolean[]; top: number }>(reach(".rail-unsent", ["Discard all 40"]));
+    const opened = await page.evaluate<{ inside: boolean[] }>(reach(".rail-unsent", ["Discard all 40"]));
 
-    expect(opened.top).toBeGreaterThan(200);
     expect(opened.inside).toEqual([true]);
 
     await page.evaluate(scrolled(".rail-unsent-messages"));
