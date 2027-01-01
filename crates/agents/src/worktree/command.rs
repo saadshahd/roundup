@@ -315,31 +315,42 @@ mod gp13396 {
 
     #[test]
     fn gp13396b_no_agents_command_sets_path_and_names_a_bare_program() {
-        let sources = [
-            ("command.rs", include_str!("command.rs")),
-            ("call_paths/cache.rs", include_str!("call_paths/cache.rs")),
-            ("remote_main.rs", include_str!("remote_main.rs")),
-            ("saved.rs", include_str!("saved.rs")),
-            ("landing.rs", include_str!("landing.rs")),
-            (
-                "claude_code/launch/seam.rs",
-                include_str!("../claude_code/launch/seam.rs"),
-            ),
-        ];
-        for (name, source) in sources {
-            let source = source.split("#[cfg(test)]").next().unwrap();
-            let sets = source.matches(".env(\"PATH\"").count();
-            assert!(sets > 0, "{name} no longer sets PATH");
-            for (at, _) in source.match_indices(".env(\"PATH\"") {
-                let before = &source[..at];
-                let start = before.rfind("busy::command(").expect(name);
-                let built = &before[start..];
-                assert!(
-                    built.contains("self.program(") || built.contains("resolve("),
-                    "{name}: a command that sets PATH names a bare program"
-                );
+        fn walk(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, found);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    found.push(path);
+                }
             }
         }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        walk(&root, &mut files);
+        let mut bare = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let source = text.split("#[cfg(test)]").next().unwrap();
+            for (at, _) in source.match_indices(".env(\"PATH\"") {
+                let before = &source[..at];
+                let named = before.rfind("busy::command(").is_some_and(|start| {
+                    let built = &before[start..];
+                    built.contains("self.program(") || built.contains("resolve(")
+                });
+                if !named {
+                    let line = before.matches('\n').count() + 1;
+                    bare.push(format!(
+                        "{}:{line}",
+                        file.strip_prefix(&root).unwrap().display()
+                    ));
+                }
+            }
+        }
+        assert!(
+            bare.is_empty(),
+            "a command that sets PATH names a bare program: {bare:?}"
+        );
     }
 
     #[test]
