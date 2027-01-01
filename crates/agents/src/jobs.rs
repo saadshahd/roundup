@@ -118,7 +118,7 @@ impl Agents {
     pub async fn is_door(&self, id: &str) -> bool {
         let id = id.to_owned();
         self.shared
-            .on_state(here!(), move |state| state.shared().is_door(&id))
+            .on_state(here!(), move |state| state.is_door(&id))
             .await
     }
 
