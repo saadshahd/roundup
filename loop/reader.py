@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """L128: the `gh` a model run calls (`loop/bin/gh`). It runs the real `gh`, and leaves out of what the run reads each Issue, PR,
-comment and review whose author is not `orders.trusted`. A command or path not named here is refused. Exit 1: refused.
+comment and review whose author is not `orders.trusted`, but for the title and body of a stranger's Issue the user accepted. A
+command or path not named here is refused. Exit 1: refused.
 
 It keeps an honest run from meeting a stranger's text; a run set on reading it can still call `curl`."""
 import argparse
@@ -28,6 +29,7 @@ FIELDS = set("""query repository issue issues pullRequest pullRequests nodes edg
     headRefOid baseRefName isCrossRepository mergeCommit oid blockedBy blocking closedByPullRequestsReferences
     closingIssuesReferences""".split())
 LISTED = 'number,state,title,url'
+ACCEPTED_PATHS = re.compile(r'(?:comments|labels|reactions|assignees|sub_issues|dependencies/[^/]+)?')
 
 
 class Refused(Exception):
@@ -110,9 +112,16 @@ def elsewhere(repo):
 
 
 def refuse_unless_trusted(number):
-    issue = json.loads(output('api', f'repos/{{owner}}/{{repo}}/issues/{number}'))
+    """Raise `Refused` for a stranger's Issue or PR `number`. For a stranger's Issue the user accepted, the title and body
+    accepted, which are all a run sees of its text; else None. Below `issues/<n>` a run may then read only `ACCEPTED_PATHS`,
+    none of which holds an earlier title."""
+    def read(*args):
+        return json.loads(output(*args))
+
+    [issue] = orders.admit([read('api', f'repos/{{owner}}/{{repo}}/issues/{number}')], read)
     if not orders.work_issue(issue):
         raise Refused(f'#{number} was written by a stranger')
+    return {'title': issue['title'], 'body': issue['body']} if issue.get('accepted') else None
 
 
 def thread(number, pull):
@@ -137,15 +146,19 @@ def view(kind, args):
     if link and link[1] and elsewhere(link[1]):
         raise Refused('it is in another repository, where every author is a stranger')
     number = link[2] if link else json.loads(output('pr', 'view', *named, '--json', 'number'))['number']
-    refuse_unless_trusted(number)
+    accepted = refuse_unless_trusted(number)
     fields = [field for one in given.json or [] for field in one.split(',')]
     notes = thread(number, kind == 'pr') if noted or THREADS & set(fields) else []
     if not fields:
-        print(output(kind, 'view', str(number)), end='')
+        if accepted:
+            print(f"title: {accepted['title']}\nnumber: {number}\n--\n{accepted['body']}")
+        else:
+            print(output(kind, 'view', str(number)), end='')
         for note in notes:
             print(f"\n{orders.filer(note)}, {note.get('created_at') or note.get('submitted_at')}:\n{note['body']}")
         return 0
     seen, kept = json.loads(output(kind, 'view', str(number), '--json', ','.join(fields))), {note['node_id'] for note in notes}
+    seen |= {key: value for key, value in (accepted or {}).items() if key in seen}
     show({key: [part for part in value if part.get('id') in kept] if key in THREADS else value for key, value in seen.items()},
          (given.jq or [None])[-1])
     return 0
@@ -239,8 +252,11 @@ def api(args):
         return passed(['api', *args])
     if given.template or {'-i', '--include', '--verbose'} & set(rest):
         raise Refused('use --jq, without the headers')
+    accepted = None
     if not write and (about := re.search(r'/(?:issues|pulls)/(\d+)(?=[/?]|$)', path)):
-        refuse_unless_trusted(about[1])
+        below = path[about.end():].split('?')[0].strip('/')
+        if (accepted := refuse_unless_trusted(about[1])) and not ACCEPTED_PATHS.fullmatch(below):
+            raise Refused(f"of a stranger's accepted Issue a run may not read `{below}`")
     text = output('api', *without_jq(args))
     try:
         found = documents(text)
@@ -250,7 +266,11 @@ def api(args):
         print(text, end='')
         return 0
     for value in found:
-        show(cleaned(value), (given.jq or [None])[-1])
+        if accepted and not below:
+            value = {key: part for key, part in value.items() if key not in TEXT} | accepted
+        else:
+            value = cleaned(value)
+        show(value, (given.jq or [None])[-1])
     return 0
 
 

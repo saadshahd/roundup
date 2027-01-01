@@ -33,6 +33,12 @@ def unsorted(issue):
         not set(LABELS.values()) & {label['name'] for label in issue.get('labels') or []}
 
 
+def unthumbed(issues):
+    """`issues` without those the user put a thumbs-up on: theirs to build, so no run sorts or closes one (L128)."""
+    given = orders.thumbs([issue['number'] for issue in issues])
+    return [issue for issue in issues if orders.OWNER not in given[issue['number']]]
+
+
 def runs(now):
     """How many runs of `strangers.yml`, this one among them, began in the last hour."""
     since = datetime.fromtimestamp(now - HOUR, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -46,7 +52,7 @@ def ask(issue):
 
 def asks(now):
     """{Issue number: its ask} for at most BATCH unsorted Issues, drawn at random so none that keeps failing holds up the rest."""
-    waiting = [issue for issue in orders.rest_issues('state=open') if unsorted(issue)]
+    waiting = unthumbed([issue for issue in orders.rest_issues('state=open') if unsorted(issue)])
     if waiting and runs(now) > RUNS:
         print(f"{len(waiting)} strangers' Issues wait for the next sweep: {RUNS} runs an hour is the cap", file=sys.stderr)
         return {}
@@ -69,12 +75,13 @@ def judge(asked):
 
 
 def apply(decided):
-    """Label each decided Issue that is still `unsorted`, and close a dropped one. Returns the numbers that failed."""
+    """Label each decided Issue that is still `unsorted` and `unthumbed`, and close a dropped one. Returns the numbers that failed."""
     failed = []
     for number, decision in decided.items():
         path = f'repos/{{owner}}/{{repo}}/issues/{int(number)}'
         try:
-            if not unsorted(orders.gh('api', path)):
+            issue = orders.gh('api', path)
+            if not unsorted(issue) or not unthumbed([issue]):
                 continue
             orders.call('api', f'{path}/labels', '-f', f'labels[]={LABELS[decision]}')
             if decision == 'drop':

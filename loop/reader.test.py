@@ -66,6 +66,38 @@ class Reader(unittest.TestCase):
                 with self.subTest(login=login, args=args):
                     self.refuses(answers, *args)
 
+    def accepted(self, given=('saadshahd',), edits=()):
+        """Answers for Issue 5, a stranger's that `given` put a thumbs-up on and `edits` (login, second) edited: REST and
+        `gh view` hold other text than the acceptance read."""
+        nodes = [dict(editedAt=f'2026-12-31T00:00:{second:02d}Z', editor=dict(login=login, __typename='User')) for login, second in edits]
+        found = dict(title='Seen title', body='Seen body', lastEditedAt=None, editor=None,
+                     userContentEdits=dict(pageInfo=dict(hasNextPage=False), nodes=nodes),
+                     timelineItems=dict(pageInfo=dict(hasPreviousPage=False), nodes=[]),
+                     reactions=dict(nodes=[dict(createdAt='2026-12-31T00:00:10Z', user=dict(login=login)) for login in given]))
+        stranger = by('mallory', BAD, title=BAD, number=5, state='open')
+        return {'api graphql': dict(data=dict(repository=dict(i5=found))), ISSUE + '5/comments?': [NOTES], ISSUE + '5/comments': NOTES,
+                ISSUE + '5/events': [],
+                ISSUE + '5/timeline': [], ISSUE + '5/dependencies/blocked_by': [], ISSUE + '5': stranger,
+                'issue view 5 --json': dict(title=BAD, body=BAD, comments=[dict(id=note['node_id'], body=note['body']) for note in NOTES]),
+                'issue view 5': BAD}
+
+    def test_l128_a_run_reads_an_accepted_strangers_title_and_body_only(self):
+        answers = self.accepted()
+        plain = self.shows(answers, 'issue', 'view', '5', '--comments')
+        self.assertTrue(all(text in plain for text in ('Seen title', 'Seen body', 'owner note', 'loop note')))
+        self.assertEqual(self.shows(answers, 'issue', 'view', '5', '--json', 'title,body,comments', '--jq', '.title,.body,.comments[].body'),
+                         'Seen title\nSeen body\nowner note\nloop note\n')
+        self.assertEqual(self.shows(answers, 'api', 'repos/{owner}/{repo}/issues/5', '--jq', '.title,.body'), 'Seen title\nSeen body\n')
+        self.assertEqual(self.shows(answers, 'api', 'repos/{owner}/{repo}/issues/5/comments', '--jq', '.[].body'), 'owner note\nloop note\n')
+        self.shows(answers, 'api', 'repos/{owner}/{repo}/issues/5/dependencies/blocked_by')
+        for path in ('events', 'timeline'):
+            self.refuses(answers, 'api', f'repos/{{owner}}/{{repo}}/issues/5/{path}')
+
+    def test_l128_a_run_is_refused_a_strangers_issue_the_user_did_not_accept_as_it_stands(self):
+        for answers in (self.accepted(()), self.accepted(('github-actions[bot]',)), self.accepted(edits=[('mallory', 11)])):
+            self.refuses(answers, 'issue', 'view', '5')
+            self.refuses(answers, 'api', 'repos/{owner}/{repo}/issues/5')
+
     def test_l128_a_view_keeps_the_trusted_comments_only(self):
         answers = {ISSUE + '5/comments': [NOTES], ISSUE + '5': by('saadshahd', title='Mine'), 'api repos/{owner}/{repo}/pulls/5/reviews': [[]],
                    'issue view 5 --json': dict(title='Mine', comments=[dict(id=note['node_id'], body=note['body']) for note in NOTES]),

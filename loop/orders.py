@@ -25,7 +25,7 @@ COOLDOWN = 15 * 60
 COOLDOWN_CAP = 4 * 3600
 ASK_STRIKES = 6
 # The repository is public: only the user and the loop's own Apps (a stall Issue, a Builder's prerequisite) file work. The
-# user's Issue builds; an App's, and an error report the roundup App files as the user, waits for a thumbs-up on it.
+# user's Issue builds; an App's, an error report the roundup App files as the user, and a stranger's waits for a thumbs-up.
 OWNER = 'saadshahd'
 APPS = ('claude[bot]', 'github-actions[bot]')
 
@@ -90,11 +90,11 @@ def gh(*args, timeout=GH_TIMEOUT):
     return json.loads(call(*args, timeout=timeout))
 
 
-def graphql(fields):
-    """The repository's `fields` (a GraphQL selection) as one query: GraphQL has its own hourly quota, so a read that took
-    a REST call per Issue leaves the REST quota to the jobs that need it."""
-    return gh('api', 'graphql', '-F', 'owner={owner}', '-F', 'repo={repo}', '-f',
-              f'query=query($owner:String!,$repo:String!){{repository(owner:$owner,name:$repo){{{fields}}}}}')['data']['repository']
+def graphql(fields, read=None):
+    """The repository's `fields` (a GraphQL selection) as one query, asked by `read` (`gh` unless given): GraphQL has its own
+    hourly quota, so a read that took a REST call per Issue leaves the REST quota to the jobs that need it."""
+    return (read or gh)('api', 'graphql', '-F', 'owner={owner}', '-F', 'repo={repo}', '-f',
+                        f'query=query($owner:String!,$repo:String!){{repository(owner:$owner,name:$repo){{{fields}}}}}')['data']['repository']
 
 
 def blockers(numbers):
@@ -226,8 +226,59 @@ def login(author):
 
 
 def work_issue(issue):
-    """Whether the Issue may be work: the user or a loop App filed it; no label lets anyone else's Issue run."""
-    return trusted(filer(issue))
+    """Whether the Issue may be work: the user or a loop App filed it, or it is a stranger's that `admit` found accepted; no
+    label lets anyone else's Issue run."""
+    return trusted(filer(issue)) or issue.get('accepted', False)
+
+
+ACCEPTANCE = ('title body lastEditedAt editor{login __typename} '
+              'userContentEdits(first:100){pageInfo{hasNextPage} nodes{editedAt editor{login __typename}}} '
+              'timelineItems(itemTypes:[RENAMED_TITLE_EVENT],last:100){pageInfo{hasPreviousPage} '
+              'nodes{... on RenamedTitleEvent{createdAt actor{login __typename}}}} '
+              'reactions(content:THUMBS_UP,last:100){nodes{createdAt user{login}}}')
+
+
+def acceptance(found):
+    """The title and body of `found`, a stranger's Issue read as `ACCEPTANCE`, marked `accepted`; else None. The user's
+    thumbs-up accepts them, until someone other than the user or a loop App edits either at or after it. An edit or a time
+    that cannot be read, or more edits than one read holds, accepts nothing. One read holds the text, its edits and the
+    thumbs-up, so the text a run gets is the text judged here."""
+    try:
+        given = [created(r['createdAt']) for r in found['reactions']['nodes'] if (r['user'] or {}).get('login') == OWNER]
+        bodies, titles = found['userContentEdits'], found['timelineItems']
+        if not given or bodies['pageInfo']['hasNextPage'] or titles['pageInfo']['hasPreviousPage']:
+            return None
+        edits = [(e['editedAt'], e['editor']) for e in bodies['nodes']] + [(e['createdAt'], e['actor']) for e in titles['nodes']]
+        if found['lastEditedAt'] is not None:
+            edits.append((found['lastEditedAt'], found['editor']))
+        if any(created(when) >= max(given) and not trusted(login(who)) for when, who in edits):
+            return None
+        return dict(title=found['title'], body=found['body'], accepted=True)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def issue_fields(numbers, fields, read=None):
+    """{Issue: its `fields` as GraphQL gives them} for each of `numbers`, at most 50 a query."""
+    found = {}
+    for at in range(0, len(numbers), 50):
+        found |= graphql(' '.join(f'i{n}:issue(number:{n}){{{fields}}}' for n in numbers[at:at + 50]), read)
+    return {n: found[f'i{n}'] for n in numbers}
+
+
+def admit(issues, read=None):
+    """L128: `issues` (REST's shape), where each open stranger's Issue the user accepted holds the title and body accepted and
+    is marked `accepted`."""
+    numbers = [issue['number'] for issue in issues
+               if issue.get('state') == 'open' and 'pull_request' not in issue and not trusted(filer(issue))]
+    found = {n: acceptance(fields) for n, fields in issue_fields(numbers, ACCEPTANCE, read).items()}
+    return [issue | (found.get(issue.get('number')) or {}) for issue in issues]
+
+
+def read_issue(number):
+    """Issue `number` from REST, through `admit`. A stranger's Issue that is not accepted comes without its text."""
+    [issue] = admit([gh('api', f'repos/{{owner}}/{{repo}}/issues/{number}')])
+    return issue if work_issue(issue) else issue | dict(title=f'Issue #{number}', body='')
 
 
 def own_pr(pr):
@@ -256,19 +307,22 @@ def needs_approval(issue):
     return filer(issue) in APPS or app_report(issue)
 
 
+def thumbs(numbers):
+    """{Issue: the logins whose thumbs-up is on it} for each of `numbers`. A reaction's author is GitHub's own record."""
+    found = issue_fields(numbers, 'reactions(content:THUMBS_UP,last:100){nodes{user{login}}}')
+    return {n: {(reaction['user'] or {}).get('login') for reaction in found[n]['reactions']['nodes']} for n in numbers}
+
+
 def approvals(issues):
     """The numbers of the open Issues among `issues` that need approval (`needs_approval`) and that the user or triage approved
-    with a thumbs-up, in one call. A reaction's author is GitHub's own record, so `claude[bot]` cannot self-approve."""
-    numbers = [issue['number'] for issue in issues if issue['state'] == 'open' and needs_approval(issue)]
-    found = graphql(' '.join(f'i{n}:issue(number:{n}){{reactions(content:THUMBS_UP,last:100){{nodes{{user{{login}}}}}}}}'
-                             for n in numbers)) if numbers else {}
+    with a thumbs-up, which `claude[bot]` therefore cannot give itself."""
     approvers = {OWNER, BOT, BOT.removesuffix('[bot]')}
-    return {n for n in numbers
-            if any((reaction['user'] or {}).get('login') in approvers for reaction in found[f'i{n}']['reactions']['nodes'])}
+    found = thumbs([issue['number'] for issue in issues if issue['state'] == 'open' and needs_approval(issue)])
+    return {n for n, given in found.items() if given & approvers}
 
 
 def released(issues, dependencies, approved):
-    """The numbers of the open Issues among `issues` that may build: the user wrote them, `approved` (from `approvals`)
+    """The numbers of the open Issues among `issues` that may build: the user wrote or accepted them, `approved` (from `approvals`)
     holds them, or they block an open Issue that may build, so a Builder's prerequisite or split builds as the Issue it
     serves does. An App report never builds as a blocker alone: it needs its verdict. `dependencies` maps an Issue to its blockers, as `classify` reads them."""
     work = {issue['number'] for issue in issues if issue['state'] == 'open' and work_issue(issue)}
@@ -465,7 +519,7 @@ def classify(issues, dependencies, prs, approved=frozenset()):
         number = issue['number']
         row = dict(issue=number, url=issue['html_url'], ids=issue['title'], file='', slug='', priority=100)
         if not work_issue(issue):
-            row.update(state='unspecified', reason='filed by someone other than the user or a loop App; it never runs')
+            row.update(state='unspecified', reason="filed by someone other than the user or a loop App; waits for the user's thumbs-up on its latest text")
             rows.append(row)
             continue
         try:
@@ -617,7 +671,7 @@ def list_issues():
 
 
 def read_orders():
-    issues = list_issues()
+    issues = admit(list_issues())
     owed = [issue['number'] for issue in issues
             if issue['state'] != 'closed' and issue.get('issue_dependencies_summary', {}).get('total_blocked_by') != 0]
     blocked = {issue['number']: [] for issue in issues} | blockers(owed)
@@ -646,7 +700,7 @@ def queued(number):
 
 def task(number):
     """Print the Builder's task for a ready Issue; raise NotReady when another run or a person took it."""
-    issue = gh('api', f'repos/{{owner}}/{{repo}}/issues/{number}')
+    issue = read_issue(number)
     if issue['state'] != 'open' or not work_issue(issue):
         raise NotReady(f'Issue #{number} is no longer authorized for execution')
     now = current(number)
@@ -684,7 +738,8 @@ def task(number):
         completion = ('Close this implementation Issue only when its full acceptance is demonstrated; a specification-only PR '
                       f'does not close it. The loop writes Closes #{number} instead when the PR changes a file outside '
                       'scenarios/ and adds the tests the scenarios name; write it yourself only for acceptance that rule cannot see.')
-    print(f"Work order: {issue['html_url']}\n\n{issue['body']}\n\n"
+    title = f"Title: {issue['title']}\n\n" if issue.get('accepted') else ''
+    print(f"Work order: {issue['html_url']}\n\n{title}{issue['body']}\n\n"
           f"Mode: {row['mode']}. Use this Issue as the canonical work order. The loop links the PR with Refs #{number} (L82). {completion} "
           "Put progress and unresolved engineering questions on the Issue, not in scenario Work tables." + cancelled)
 
