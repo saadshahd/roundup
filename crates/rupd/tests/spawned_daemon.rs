@@ -35,6 +35,7 @@ mod hw11669_hang_watchdog;
 mod jr25_extension_network;
 mod launch_choices;
 mod mit_message_id_as_text;
+mod pa42_pad_name_is_agent_name;
 mod ps8_terminal_list;
 mod ro3_overview_gate;
 mod sa11346a_repeated_name;
