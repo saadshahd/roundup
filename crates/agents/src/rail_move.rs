@@ -59,7 +59,9 @@ impl Agents {
                     Some((session, _)) if claude => self.launcher.has_transcript(session).await?,
                     _ => false,
                 };
-                if written && let Some((session, records)) = self.saved_conversation(&node.id)? {
+                if written
+                    && let Some((session, records)) = self.saved_conversation(&node.id).await?
+                {
                     let records = String::from_utf8(records)
                         .map_err(|_| plain("A conversation could not be read."))?;
                     let source = self

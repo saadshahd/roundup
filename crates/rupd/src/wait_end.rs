@@ -138,7 +138,7 @@ impl Daemon {
             _ => return Err(RpcError::not_found("that wait")),
         };
         if ended {
-            self.waits_dirty.notify_one();
+            self.relist.listed().await;
         }
         Ok(WaitEnded {
             wait,

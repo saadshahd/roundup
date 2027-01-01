@@ -801,7 +801,7 @@ impl Agents {
         &self,
         _ctx: &Ctx,
     ) -> Result<contracts::engines::EnginesStatus, RpcError> {
-        self.engines_view()
+        self.engines_view().await
     }
 
     async fn models_list(&self, _ctx: &Ctx) -> Result<contracts::project::ModelList, RpcError> {
