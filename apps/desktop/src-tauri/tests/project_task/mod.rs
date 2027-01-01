@@ -333,3 +333,39 @@ fn s6505b_a_restored_project_whose_first_start_fails_stays_listed_running_and_co
     assert_eq!(fx.file("starts-my-project").lines().count(), 1);
     assert!(refusals.lock().unwrap()[0].contains("unable to open database file"));
 }
+
+#[test]
+fn rd13383a_a_daemon_that_stays_down_is_started_again_every_60_seconds() {
+    let mut fx = Fixture::new(
+        "echo x >> '{dir}/starts'\n\
+         if [ \"$(wc -l < '{dir}/starts')\" -gt 1 ]; then echo 'boom' >&2; exit 3; fi\n\
+         {link}\n\
+         read go < '{dir}/go'\n\
+         exit 0",
+    );
+    fx.config.reopen_waits = [Duration::from_millis(20); 3];
+    fx.config.reopen_steady = Duration::from_millis(150);
+    fx.serve_real_daemon();
+    let (app, webview) = app(fx.config.clone(), None);
+    let exited = daemon_exited(&app);
+    open(&webview, &fx.project);
+    fx.release();
+
+    eventually("two tries after the third failure", || {
+        fx.file("starts").lines().count() >= 6
+    });
+    let events: Vec<Value> = exited.try_iter().collect();
+    let waiting = events.iter().filter(|e| e["recovery"] == "waiting").count();
+    let disconnected = events.iter().filter(|e| e["recovery"].is_null()).count();
+    assert_eq!((waiting, disconnected), (3, 1));
+
+    invoke(
+        &webview,
+        "close_project",
+        json!({ "path": fx.project.display().to_string() }),
+    )
+    .unwrap();
+    let starts = fx.file("starts").lines().count();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(fx.file("starts").lines().count(), starts);
+}
