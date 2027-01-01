@@ -72,7 +72,8 @@ impl Shared {
         if writes.shell.is_some() {
             self.watch_project();
         }
-        self.plan_tool_git(id, writes)
+        crate::core::State::of(self)
+            .plan_tool_git(id, writes)
             .map(ToolGitPlan::read)
             .unwrap_or_default()
     }
@@ -88,9 +89,7 @@ impl Shared {
         }
         let key = id.to_owned();
         let plan = self
-            .on_state(here!(), move |state| {
-                state.shared().plan_tool_git(&key, writes)
-            })
+            .on_state(here!(), move |state| state.plan_tool_git(&key, writes))
             .await;
         match plan {
             Some(plan) => crate::lane::git().blocking(move || plan.read()).await,
@@ -98,6 +97,35 @@ impl Shared {
         }
     }
 
+    pub(super) fn own_shell_call(agent_facts: &mut agent::Facts, read: ShellRead) {
+        match read {
+            ShellRead::Nothing => {}
+            ShellRead::Listed(before) => {
+                for (top, head) in &before.starts {
+                    agent_facts.start_at(top.clone(), head.clone());
+                }
+                agent_facts.before = Some((before, agent::last_write()));
+            }
+            ShellRead::Changed(paths) => {
+                for path in paths {
+                    agent_facts.record(path);
+                }
+            }
+        }
+    }
+
+    pub(super) fn keep_shell_read(
+        runs: &mut crate::rail_view::RunsGuard<'_>,
+        id: &str,
+        tool_git: ToolGit,
+    ) {
+        if let Some(agent) = runs.agent_mut(id) {
+            Self::own_shell_call(&mut agent.facts, tool_git.shell);
+        }
+    }
+}
+
+impl crate::core::State<'_> {
     fn plan_tool_git(&self, id: &str, writes: crate::hooks::Writes) -> Option<ToolGitPlan> {
         if writes.paths.is_empty() && writes.shell.is_none() {
             return None;
@@ -135,7 +163,7 @@ impl Shared {
             (cwd, edits, starts, before, others)
         };
         Some(ToolGitPlan {
-            git: self.git.clone(),
+            git: self.shared().git.clone(),
             paths: writes.paths,
             shell: writes.shell,
             cwd,
@@ -144,32 +172,5 @@ impl Shared {
             before,
             others,
         })
-    }
-
-    pub(super) fn own_shell_call(agent_facts: &mut agent::Facts, read: ShellRead) {
-        match read {
-            ShellRead::Nothing => {}
-            ShellRead::Listed(before) => {
-                for (top, head) in &before.starts {
-                    agent_facts.start_at(top.clone(), head.clone());
-                }
-                agent_facts.before = Some((before, agent::last_write()));
-            }
-            ShellRead::Changed(paths) => {
-                for path in paths {
-                    agent_facts.record(path);
-                }
-            }
-        }
-    }
-
-    pub(super) fn keep_shell_read(
-        runs: &mut crate::rail_view::RunsGuard<'_>,
-        id: &str,
-        tool_git: ToolGit,
-    ) {
-        if let Some(agent) = runs.agent_mut(id) {
-            Self::own_shell_call(&mut agent.facts, tool_git.shell);
-        }
     }
 }
