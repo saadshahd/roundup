@@ -69,7 +69,7 @@ impl Daemon {
         self.pads
             .start_answer_clear(self.ctx(contracts::Actor::daemon()), move || {
                 match sender.get() {
-                    Some(messages) => messages.history().map_err(|err| err.to_string()),
+                    Some(messages) => messages.replies().map_err(|err| err.to_string()),
                     None => Ok(Vec::new()),
                 }
             });

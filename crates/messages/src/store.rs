@@ -420,6 +420,16 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn replies(&self) -> Result<Vec<Message>, Error> {
+        self.db
+            .prepare(
+                "SELECT id, from_actor, to_id, kind, '', reply_to, status, reason, at
+                 FROM messages INDEXED BY messages_replies WHERE reply_to IS NOT NULL ORDER BY id",
+            )
+            .and_then(|mut stmt| stmt.query_map([], row_to_message)?.collect())
+            .map_err(Error::internal)
+    }
+
     pub(crate) fn pending_queue(&self, to: &str, before: Binding) -> Result<Vec<Message>, Error> {
         self.db
             .prepare(
