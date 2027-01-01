@@ -2,8 +2,9 @@ import { alertLevel } from "./alertLevel";
 import { NameField as NameFieldShared } from "../ui/NameField";
 import { RenameMark } from "../ui/RenameShell";
 import { contextMenu, openOnRelease } from "../ui/contextMenu";
-import { isDoor } from "../state/doorNode";
+import { doorStatus as doorStatusOf, isAsleep, isDoor } from "../state/doorNode";
 import { useConnectedProject } from "../state/connectedProject";
+import type { RailState } from "../state/rail";
 import "../keys/styles.css";
 import { copy } from "./copy";
 import { reportsSurface } from "../reports/reportsSurface";
@@ -95,10 +96,22 @@ const ReportMark = (props: { node: RailNode }) => {
   return <span class="action-slot" data-slot="report"><Show when={count()}>{total => <IconButton aria-label={copy.reportsDrafted(total())} class="report-mark" data-count={total()} {...ownKeys} onClick={toggle}><Icon name="bug" /></IconButton>}</Show></span>;
 };
 
-const RowAge = (props: { since: number | undefined; until?: number | null | undefined }) => {
+type AsleepPhase = "asleep" | "waking";
+
+const asleepPhase = (rail: Pick<RailState, "launching">, node: RailNode): AsleepPhase | null => !isAsleep(node) ? null : rail.launching(node.id) ? "waking" : "asleep";
+
+const rowStatusLabel = (rail: Pick<RailState, "dismissed">, node: RailNode, asleep: AsleepPhase | null): string => {
+  if (asleep !== null) return asleep === "waking" ? copy.waking : copy.asleep;
+
+  const status = doorStatusOf(node);
+
+  return status?.kind === "error" && rail.dismissed(node) ? copy.dismissedFailure(status.label) : status?.label ?? "";
+};
+
+const RowAge = (props: { since: number | undefined; until?: number | null | undefined; asleep: AsleepPhase | null }) => {
   const now = useDisplayNow(() => false);
 
-  return <Show when={props.until} fallback={<Age since={props.since} now={now()} />}>{until => <span class="row-age" data-until="" aria-label={copy.returnsAt(returnTime(until(), now()))}>{returnTime(until(), now())}</span>}</Show>;
+  return <Show when={props.until} fallback={<Show when={props.asleep} fallback={<Age since={props.since} now={now()} />}>{asleep => <span class="row-age" data-asleep="">{asleep() === "waking" ? copy.waking : copy.asleepFor(railAge(props.since ?? now(), now()))}</span>}</Show>}>{until => <span class="row-age" data-until="" aria-label={copy.returnsAt(returnTime(until(), now()))}>{returnTime(until(), now())}</span>}</Show>;
 };
 
 const Age = (props: { since: number | undefined; now: number }) => {
@@ -219,6 +232,7 @@ export const RailRowView = (props: {
   const waiting = () => props.row.node.kind === "workstream" ? props.row.node.waiting : undefined;
   const door = () => isDoor(props.row.node) ? props.row.node : undefined;
   const doorStatus = () => door()?.status;
+  const asleep = () => asleepPhase(connected.rail, props.row.node);
   const worktree = () => door()?.worktree;
 
   const finished = createMemo(() => {
@@ -231,11 +245,7 @@ export const RailRowView = (props: {
 
   const resumeWait = () => door()?.resume;
 
-  const statusLabel = () => {
-    const status = doorStatus();
-
-    return door()?.ended_by === "asleep" ? copy.asleep : status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "";
-  };
+  const statusLabel = () => rowStatusLabel(connected.rail, props.row.node, asleep());
 
   const offRow = (): string[] => {
     const load = connected.loads.of(props.row.node.id);
@@ -244,7 +254,7 @@ export const RailRowView = (props: {
   };
 
   const reasons = (): string[] => {
-    const count = workstream() && !connected.rail.launching(props.row.node.id) ? waiting() : undefined;
+    const count = workstream() && asleep() === null && !connected.rail.launching(props.row.node.id) ? waiting() : undefined;
     const reached = unreachable();
     const resume = !workstream() ? resumeWait() : undefined;
     const failure = workstream() ? connected.rail.doorFailure(props.row.node.id) : undefined;
@@ -366,7 +376,7 @@ export const RailRowView = (props: {
         <Show when={isGroup() && todoGroup() && props.row.collapsed !== null}><span class="action-slot" data-slot="count"><AgentCount topology={props.topology} id={props.row.node.id} /></span></Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><RowAge since={doorStatus()?.since} until={props.row.node.later ? props.row.node.later_until : null} /><RowIcons actions={props.actions} clearAction={props.clearAction}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
+      <span class="row-end"><RowAge asleep={asleep()} since={doorStatus()?.since} until={props.row.node.later ? props.row.node.later_until : null} /><RowIcons actions={props.actions} clearAction={props.clearAction}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;
