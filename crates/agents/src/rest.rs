@@ -1,34 +1,46 @@
 use tokio::time::Instant;
 
-use crate::agent::{Agent, Run, Runs, Slot};
+use contracts::agent::WaitKind;
+
+use crate::agent::{Agent, Facts, Run, Runs, Slot};
 use crate::core::{State, here};
 use crate::ending::{Ending, RailPublication};
+use crate::shown_status::shown_status;
 use crate::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rest {
+    pub(crate) kind: Kind,
     pub(crate) since: i64,
     pub(crate) typed: Option<Instant>,
+    pub(crate) typed_beside: Option<Instant>,
 }
 
 impl Shared {
-    pub(crate) fn rest(&self, run: &Run) -> Option<Rest> {
-        let status = run.view().status.as_ref()?;
-        let busy = status.kind != Kind::Idle
+    pub(crate) fn rest(&self, node: &RailNode, run: &Run, facts: &Facts) -> Option<Rest> {
+        let status = shown_status(run.view().status.as_ref()?, facts.wait, facts.ask.as_ref());
+        let can_wake = node.can_resume()
+            && node.machine().is_none()
+            && models::adapter(node.engine().as_deref())
+                .is_ok_and(|adapter| adapter == models::Adapter::ClaudeCode);
+        let waits_on_own_work = run
+            .view()
+            .waits
+            .iter()
+            .any(|wait| matches!(wait.kind, WaitKind::Shell | WaitKind::BackgroundAgents));
+        let in_use = !matches!(status.kind, Kind::Idle | Kind::Blocked)
+            || waits_on_own_work
             || run.ended()
             || run.closing()
+            || run.relaunching()
             || run.steer().is_some()
             || run.first().awaiting_first_turn();
-        (!busy).then(|| Rest {
+        (can_wake && !in_use).then(|| Rest {
+            kind: status.kind,
             since: status.since,
             typed: self.terminals.last_user_input(run.terminal_id()),
+            typed_beside: self.terminals.last_user_input_in_owned_by(&node.id),
         })
-    }
-
-    pub(crate) fn holds_unsent_input(&self, terminal: &str) -> bool {
-        self.terminals
-            .read_screen(terminal, None)
-            .map_or(true, |screen| jobs::prompt_holds_text(&screen.lines))
     }
 
     pub(crate) async fn put_to_sleep(
@@ -62,10 +74,7 @@ impl Shared {
         else {
             return Err(in_use());
         };
-        if !node.can_resume()
-            || self.rest(run) != Some(chosen)
-            || self.holds_unsent_input(run.terminal_id())
-        {
+        if self.rest(node, run, facts) != Some(chosen) || !self.at_empty_prompt(run.terminal_id()) {
             return Err(in_use());
         }
         let slept = run.fall_asleep((self.clock)()).ok_or_else(in_use)?;

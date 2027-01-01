@@ -12,7 +12,7 @@ fn launcher(project: &Path) -> agents::claude_code::Launcher {
     std::fs::write(
         &fake,
         format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\n\
-         echo \"$$ $(pwd) $*\" >> {dir}/launches\nsleep 300 &\necho $! >> {dir}/children\nwait\n",
+         echo \"$$ $(pwd) $*\" >> {dir}/launches\nprintf '❯ '\nsleep 300 &\necho $! >> {dir}/children\nwait\n",
             dir = project.display()),
     )
     .unwrap();
@@ -151,12 +151,12 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
         .unwrap();
 
     let mut watch = agents::IdleWatch::default();
-    assert!(daemon.end_idle_jobs(&mut watch).await.is_empty());
+    assert!(daemon.sleep_quiet_agents(&mut watch).await.is_empty());
     tokio::time::pause();
-    tokio::time::advance(agents::IDLE_END_AFTER + Duration::from_secs(1)).await;
+    tokio::time::advance(agents::QUIET_TIMES.reported_job + Duration::from_secs(1)).await;
     tokio::time::resume();
     assert_eq!(
-        daemon.end_idle_jobs(&mut watch).await,
+        daemon.sleep_quiet_agents(&mut watch).await,
         std::slice::from_ref(&job)
     );
     until("no process of the Job is left", || {

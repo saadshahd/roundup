@@ -10,7 +10,7 @@ const PASS_EVERY: Duration = Duration::from_secs(15);
 const RESOURCES_EVERY: Duration = Duration::from_secs(5);
 
 impl Daemon {
-    pub async fn end_idle_jobs(&self, watch: &mut IdleWatch) -> Vec<String> {
+    pub async fn sleep_quiet_agents(&self, watch: &mut IdleWatch) -> Vec<String> {
         let Some(messages) = self.sender.get() else {
             return Vec::new();
         };
@@ -23,12 +23,17 @@ impl Daemon {
         };
         match self
             .agents
-            .end_idle_jobs(watch, tokio::time::Instant::now(), reported)
+            .sleep_quiet_agents(
+                watch,
+                tokio::time::Instant::now(),
+                reported,
+                |id| async move { Ok(messages.has_non_deferred_pending(&[&id]).await?) },
+            )
             .await
         {
-            Ok(ended) => ended,
+            Ok(slept) => slept,
             Err(err) => {
-                log::warn!("idle end pass failed: {err}");
+                log::warn!("sleep pass failed: {err}");
                 Vec::new()
             }
         }
@@ -81,7 +86,7 @@ impl Daemon {
                 let Some(daemon) = daemon.upgrade() else {
                     break;
                 };
-                daemon.end_idle_jobs(&mut watch).await;
+                daemon.sleep_quiet_agents(&mut watch).await;
             }
         });
     }

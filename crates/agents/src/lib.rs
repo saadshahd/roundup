@@ -508,7 +508,7 @@ pub use handoff::{
 mod import_work;
 mod jobs;
 mod kept_runs;
-pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
+pub use jobs::{IdleWatch, JobStop, OpenJob, QUIET_TIMES, QuietTimes, TYPED_RECENTLY};
 pub use owners::LostChild;
 mod clear;
 pub use clear::ClearFacts;
@@ -672,9 +672,16 @@ impl Agents {
     pub async fn rest_for_test(&self, id: &str) -> Option<Rest> {
         let id = id.to_owned();
         self.shared
-            .on_state(core::here!(), move |state| match state.runs().slot(&id) {
-                Some(Slot::Running(run)) => state.shared().rest(run),
-                _ => None,
+            .on_state(core::here!(), move |state| {
+                let node = rail::agent_id(&id)
+                    .ok()
+                    .and_then(|agent| state.rail().node(agent).ok())?;
+                let runs = state.runs();
+                let agent = runs.agent(&id)?;
+                let Slot::Running(run) = &agent.slot else {
+                    return None;
+                };
+                state.shared().rest(&node, run, &agent.facts)
             })
             .await
     }

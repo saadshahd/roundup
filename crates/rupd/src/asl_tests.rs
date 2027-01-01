@@ -23,7 +23,7 @@ fn open_with(project: &Path, configure: impl FnOnce(agents::Agents) -> agents::A
         format!(
             "#!/bin/sh\ncase \"$1\" in\n--version) echo '2.1.300 (Claude Code)'; exit 0;;\n\
              plugin) echo 'Q11 runtime hook closure: 1 pass'; exit 0;;\nesac\n\
-             printf '\\033]0;\\342\\234\\263 Claude Code\\007'\n\
+             printf '❯ \\033]0;\\342\\234\\263 Claude Code\\007'\n\
              echo $$ >> {}/launches\nexec sleep 300\n",
             project.display()
         ),
@@ -472,6 +472,98 @@ async fn asl13_wakes_at_once_start_one_program() {
     waker.abort();
 }
 
+fn runs(pid: &str) -> bool {
+    let probe = std::process::Command::new("kill")
+        .args(["-0", pid])
+        .output();
+    probe.unwrap().status.success()
+}
+
+fn result_of(agent: &Value) -> contracts::message::ResultReport {
+    let (id, attempt) = (&agent["id"], &agent["attempt"]);
+    let maker = json!({"kind":"agent","id":id,"parent":null});
+    serde_json::from_value(json!({
+        "order_revision": null, "report": "", "attempt": attempt, "home": null, "author": maker,
+        "request": {"project":"p","id":id,"key":"k","delivery":"1",
+            "target":{"id":"t","revision":"1"},"output":{"project":"p","id":"d"},
+            "result":"done","next":"","state":"reported",
+            "check":{"kind":"unsupported","source":"s"}},
+        "instruction": {"revision":"1","agent":id,"workstream":null,"kind":"message",
+            "message":1,"text":"t"},
+        "publication": {"project":"p","id":"d","maker":maker,"maker_name":"m","home":null,
+            "title":"t","published_at":0,
+            "target":{"kind":"file","path":"x","revision":1,"length":1,"sha256":"s"}},
+    }))
+    .unwrap()
+}
+
+async fn elapse(quiet: std::time::Duration) {
+    tokio::time::pause();
+    tokio::time::advance(quiet + std::time::Duration::from_secs(1)).await;
+    tokio::time::resume();
+}
+
+#[tokio::test]
+async fn asl18_a_door_sleeps_through_a_job_and_wakes_on_its_report() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = open(project.path());
+    let door = door(&daemon).await;
+    quiet(&daemon, &door).await;
+    let job = ordered(&daemon, project.path(), &door, "job").await;
+    let job_pid = std::fs::read_to_string(project.path().join("launches")).unwrap();
+    let job_pid = job_pid.lines().last().unwrap();
+    begin(&daemon, &job, "work").await;
+    as_door(&daemon, &door, "agent.wake", json!({"ids":[job]})).await;
+    let _listening = listening(&daemon).await;
+    until("the Door's wait", async || {
+        node(&daemon, &door).await["status"]["kind"] == "blocked"
+    })
+    .await;
+    let waker = waking(&daemon);
+    let rows = async || {
+        let tree = call(&daemon, "rail.tree", Value::Null).await;
+        let rows = tree.as_array().unwrap().iter().map(|n| n["id"].clone());
+        rows.collect::<Vec<_>>()
+    };
+    let before = rows().await;
+    let started = launches(project.path());
+    let mut watch = agents::IdleWatch::default();
+    assert!(daemon.sleep_quiet_agents(&mut watch).await.is_empty());
+
+    elapse(agents::QUIET_TIMES.blocked).await;
+    let slept = daemon.sleep_quiet_agents(&mut watch).await;
+
+    assert_eq!(slept, std::slice::from_ref(&door));
+    let asleep = node(&daemon, &door).await;
+    assert_eq!(asleep["ended_by"], "asleep", "{asleep}");
+    assert_eq!(node(&daemon, &job).await["status"]["kind"], "working");
+    assert_eq!(launches(project.path()), started);
+
+    let report = result_of(&node(&daemon, &job).await);
+    let messages = daemon.sender.get().unwrap();
+    messages.record_result(report).unwrap();
+    stop(&daemon, &job).await;
+    let read = woken(&daemon, project.path(), &asleep, started).await;
+    let read = takes(&daemon, &door, &read, 1).await;
+
+    let wakes = read.iter().filter(|text| text.contains("[wake]")).count();
+    assert_eq!(wakes, 1, "{read:?}");
+    assert_eq!(launches(project.path()), started + 1);
+    let awake = node(&daemon, &door).await;
+    assert_eq!(awake["conversation"], asleep["conversation"]);
+
+    assert!(daemon.sleep_quiet_agents(&mut watch).await.is_empty());
+    assert!(runs(job_pid));
+    elapse(agents::QUIET_TIMES.reported_job).await;
+    let slept = daemon.sleep_quiet_agents(&mut watch).await;
+
+    assert_eq!(slept, std::slice::from_ref(&job));
+    assert!(!runs(job_pid), "{job_pid} still runs");
+    assert_eq!(node(&daemon, &job).await["ended_by"], "asleep");
+    assert_eq!(rows().await, before);
+    waker.abort();
+}
+
 #[tokio::test]
 async fn asl14_a_failed_wake_keeps_agent_and_messages() {
     tokio::join!(Box::pin(failed_wake(false)), Box::pin(failed_wake(true)));
@@ -522,10 +614,7 @@ async fn failed_wake(silent: bool) {
     if silent {
         let pids = std::fs::read_to_string(project.path().join("launches")).unwrap();
         let pid = pids.lines().last().unwrap();
-        let alive = std::process::Command::new("kill")
-            .args(["-0", pid])
-            .output();
-        assert!(!alive.unwrap().status.success(), "{pid} still runs");
+        assert!(!runs(pid), "{pid} still runs");
     } else {
         std::fs::rename(&away, &fake).unwrap();
     }
