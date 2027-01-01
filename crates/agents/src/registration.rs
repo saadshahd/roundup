@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::here;
+use crate::core::{State, here};
 use crate::id::AgentId;
 
 impl Shared {
@@ -156,16 +156,17 @@ impl Shared {
     pub(super) async fn promote_parked_resume_ack_on_core(self: &Arc<Self>, id: &str) {
         let id = id.to_owned();
         self.on_state(here!(), move |state| {
-            state.shared().promote_parked_resume_ack(&id)
+            Self::promote_parked_resume_ack(state, &id)
         })
         .await
     }
 
-    fn promote_parked_resume_ack(&self, id: &str) {
-        let adapter = self.resume_adapter(id);
-        let mut rail = self.rail();
-        let mut runs = self.runs();
-        let git_forked = self.git.is_brought(id);
+    fn promote_parked_resume_ack(state: &State<'_>, id: &str) {
+        let this = state.shared();
+        let adapter = Self::resume_adapter(state, id);
+        let mut rail = state.rail();
+        let mut runs = state.runs();
+        let git_forked = this.git.is_brought(id);
         let ack = match runs.slot_mut(id) {
             Some(Slot::Resuming {
                 conversation_id,
@@ -205,7 +206,7 @@ impl Shared {
             log::warn!("agents: {id}'s Resuming slot vanished under the lock that checked it");
             return;
         };
-        let promoted = self.promote_resuming(
+        let promoted = this.promote_resuming(
             &mut rail,
             &mut runs,
             id,
@@ -223,9 +224,9 @@ impl Shared {
         );
         drop(runs);
         drop(rail);
-        self.run_later();
+        this.run_later();
         match promoted {
-            Ok((Some(prompt), _)) => self.steer_first_prompt(id, &attempt, prompt),
+            Ok((Some(prompt), _)) => this.steer_first_prompt(id, &attempt, prompt),
             Ok((None, _)) => {}
             Err(err) => {
                 log::warn!("agents: could not promote {id}'s already-parked resume ack: {err}")
@@ -233,9 +234,9 @@ impl Shared {
         }
     }
 
-    fn resume_adapter(&self, id: &str) -> Option<crate::models::Adapter> {
+    fn resume_adapter(state: &State<'_>, id: &str) -> Option<crate::models::Adapter> {
         crate::rail::agent_id(id)
-            .and_then(|agent| self.rail().node(agent))
+            .and_then(|agent| state.rail().node(agent))
             .ok()
             .and_then(|node| crate::models::adapter(node.engine().as_deref()).ok())
     }
@@ -633,7 +634,10 @@ mod tests {
                             shared.runs().put(&id, resuming(waiting));
                             scope.spawn(move || {
                                 let _in = runtime.enter();
-                                shared.promote_parked_resume_ack(&id)
+                                crate::Shared::promote_parked_resume_ack(
+                                    &crate::core::State::of(&shared),
+                                    &id,
+                                )
                             })
                         }
                     }
