@@ -517,20 +517,21 @@ impl<R: Runtime> Supervisor<R> {
                         return ControlFlow::Break(());
                     }
                 }
+                let given_up = self.failures >= GIVE_UP;
                 self.failures = (self.failures + 1).min(GIVE_UP);
-                if self.waiters.is_empty() {
+                if self.waiters.is_empty() && !given_up {
                     let recovery = (self.failures < GIVE_UP).then_some("waiting");
                     self.notify(DaemonExited {
                         recovery,
                         ..because(err.message.clone())
                     });
                 }
-                match self.shared.config.reopen_wait(self.failures) {
-                    Some(wait) => self.retry = Some(Instant::now() + wait),
-                    None => {
-                        self.stop_starting(&err);
-                        self.settle(Err(err));
-                    }
+                if let Some(wait) = self.shared.config.reopen_wait(self.failures) {
+                    self.retry = Some(Instant::now() + wait);
+                }
+                if self.failures >= GIVE_UP {
+                    self.stop_starting(&err);
+                    self.settle(Err(err));
                 }
             }
         }
@@ -576,9 +577,12 @@ impl<R: Runtime> Supervisor<R> {
         self.end_run();
         self.running.send_replace(false);
         self.connecting = None;
+        let given_up = self.failures >= GIVE_UP;
         self.failures = (self.failures + 1).min(GIVE_UP);
         let recovery = (self.failures < GIVE_UP).then_some("waiting");
-        self.notify(DaemonExited { recovery, ..exit });
+        if !given_up {
+            self.notify(DaemonExited { recovery, ..exit });
+        }
         if let Some(wait) = self.shared.config.reopen_wait(self.failures) {
             self.retry = Some(Instant::now() + wait);
         }

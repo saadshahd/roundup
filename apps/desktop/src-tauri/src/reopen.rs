@@ -7,3 +7,5 @@ pub const WAITS: [Duration; 3] = [
 ];
 
 pub const GIVE_UP: u8 = WAITS.len() as u8 + 1;
+
+pub const STEADY: Duration = Duration::from_secs(60);

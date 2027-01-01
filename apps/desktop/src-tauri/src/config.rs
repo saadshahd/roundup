@@ -36,6 +36,7 @@ pub struct Config {
     pub binary_late_bound: Duration,
     pub receipt_call_bound: Duration,
     pub reopen_waits: [Duration; 3],
+    pub reopen_steady: Duration,
     pub data_dir: Option<PathBuf>,
     pub dev_port: Option<u16>,
     pub channel: Channel,
@@ -69,6 +70,7 @@ impl Config {
             binary_late_bound: BINARY_LATE_BOUND,
             receipt_call_bound: RECEIPT_CALL_BOUND,
             reopen_waits: crate::reopen::WAITS,
+            reopen_steady: crate::reopen::STEADY,
             data_dir: None,
             dev_port: None,
             channel: Channel::Source,
@@ -79,7 +81,12 @@ impl Config {
 
     pub(crate) fn reopen_wait(&self, failures: u8) -> Option<Duration> {
         let index = usize::from(failures).checked_sub(1)?;
-        self.reopen_waits.get(index).copied()
+        Some(
+            self.reopen_waits
+                .get(index)
+                .copied()
+                .unwrap_or(self.reopen_steady),
+        )
     }
 
     pub(crate) fn socket_for_run(&self, run: u64) -> Result<PathBuf, Error> {
