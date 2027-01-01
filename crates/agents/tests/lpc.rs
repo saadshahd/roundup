@@ -9,7 +9,6 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::time::{Duration, Instant};
 
 use agents::{Role, claude_code::Launcher};
 use rustix::process::{Pid, getpriority_process};
@@ -39,6 +38,12 @@ fn start(path_first: Option<&Path>, command_body: &str) -> Run {
     std::fs::create_dir_all(&data).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&out).unwrap();
+    for name in ["ready", "done"] {
+        std::process::Command::new("mkfifo")
+            .arg(out.join(name))
+            .status()
+            .unwrap();
+    }
     let rup = root.path().join("bin").join("rup");
     std::fs::create_dir_all(rup.parent().unwrap()).unwrap();
     std::fs::write(&rup, "").unwrap();
@@ -46,14 +51,14 @@ fn start(path_first: Option<&Path>, command_body: &str) -> Run {
     script(
         &out.join("run.sh"),
         &format!(
-            "echo $$ > {o}/command\nsleep 60 &\necho $! > {o}/child\n{command_body}\nwait\n",
+            "echo $$ > {o}/command\nsleep 60 &\necho $! > {o}/child\necho > {o}/ready\n{command_body}\nwait\n",
             o = out.display()
         ),
     );
     script(
         &engine,
         &format!(
-            "sleep 60 &\necho $! > {o}/marked\n\"$CLAUDE_CODE_SHELL_PREFIX\" \"sh {o}/run.sh\"\necho $? > {o}/status\nwait\n",
+            "sleep 60 &\necho $! > {o}/marked\n\"$CLAUDE_CODE_SHELL_PREFIX\" \"sh {o}/run.sh\"\necho $? > {o}/status\necho > {o}/done\nwait\n",
             o = out.display()
         ),
     );
@@ -83,6 +88,7 @@ fn start(path_first: Option<&Path>, command_body: &str) -> Run {
         command.env("PATH", format!("{}:/usr/bin:/bin", dir.display()));
     }
     let agent = command.spawn().unwrap();
+    std::fs::read_to_string(out.join("ready")).unwrap();
     Run {
         root,
         data,
@@ -93,17 +99,11 @@ fn start(path_first: Option<&Path>, command_body: &str) -> Run {
 
 impl Run {
     fn pid(&self, name: &str) -> u32 {
-        let file = self.out.join(name);
-        let until = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Ok(text) = std::fs::read_to_string(&file)
-                && let Ok(pid) = text.trim().parse()
-            {
-                return pid;
-            }
-            assert!(Instant::now() < until, "{name} never appeared");
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        std::fs::read_to_string(self.out.join(name))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
     }
 
     fn stop(mut self) {
@@ -129,7 +129,11 @@ fn lpc1_commands_and_children_run_below_the_agent() {
     let agent = niceness(run.agent.id());
     assert!(niceness(command) > agent, "the command is lowered");
     assert!(niceness(child) > agent, "its child is lowered");
-    assert_eq!(niceness(marked), agent, "a process that is no command keeps it");
+    assert_eq!(
+        niceness(marked),
+        agent,
+        "a process that is no command keeps it"
+    );
     run.stop();
 }
 
@@ -137,10 +141,17 @@ fn lpc1_commands_and_children_run_below_the_agent() {
 fn lpc2_agent_daemon_and_terminal_keep_their_priority() {
     let before = niceness(std::process::id());
     let run = start(None, "");
-    run.pid("command");
-    assert_eq!(niceness(run.agent.id()), before, "the Agent keeps its value");
+    assert_eq!(
+        niceness(run.agent.id()),
+        before,
+        "the Agent keeps its value"
+    );
     assert_eq!(niceness(run.pid("marked")), before);
-    assert_eq!(niceness(std::process::id()), before, "the launcher's process keeps it");
+    assert_eq!(
+        niceness(std::process::id()),
+        before,
+        "the launcher's process keeps it"
+    );
     run.stop();
 }
 
@@ -152,14 +163,11 @@ fn lpc4_a_refused_priority_still_runs_the_command_and_logs_once() {
         "echo 'nice: cannot set niceness: Permission denied' >&2\nexit 1\n",
     );
     let run = start(Some(stubs.path()), "exit 7");
-    let until = Instant::now() + Duration::from_secs(20);
-    while !run.out.join("status").exists() {
-        assert!(Instant::now() < until, "the command never ended");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    std::thread::sleep(Duration::from_millis(100));
+    std::fs::read_to_string(run.out.join("done")).unwrap();
     assert_eq!(
-        std::fs::read_to_string(run.out.join("status")).unwrap().trim(),
+        std::fs::read_to_string(run.out.join("status"))
+            .unwrap()
+            .trim(),
         "7",
         "the command exits with its own status"
     );
