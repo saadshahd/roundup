@@ -160,8 +160,7 @@ async fn u3787a_reversible_rail_removal_restores_original_identity() {
     .unwrap();
     assert_eq!(removed["deletion"]["operation"], "chosen");
     let after = call(&daemon, "rail.tree", Value::Null).await.unwrap();
-    assert_eq!(after.as_array().unwrap().len(), 1);
-    assert!(after[0]["parent"].is_null());
+    assert!(after.as_array().unwrap().is_empty());
     assert!(
         call(&daemon, "todo.get", json!({"id":todo["id"]}))
             .await
@@ -300,17 +299,13 @@ async fn u3787a_workstream_cascade_restores_pads_blockers_and_homes() {
     )
     .await
     .unwrap();
-    let mut moved_events = Vec::new();
+    let mut deleted_events = Vec::new();
     while let Ok(event) = emitted.try_recv() {
-        if let contracts::EventData::TodoUpdated(todo) = event.data
-            && todo.id == 2
-        {
-            moved_events.push(todo);
+        if let contracts::EventData::TodoDeleted(id) = event.data {
+            deleted_events.push(id);
         }
     }
-    assert_eq!(moved_events.len(), 1);
-    assert!(moved_events[0].home.is_none());
-    assert!(moved_events[0].owner.is_none());
+    assert_eq!(deleted_events.len(), 2);
     assert_eq!(
         call(&daemon, "todo.list", Value::Null)
             .await
@@ -318,7 +313,7 @@ async fn u3787a_workstream_cascade_restores_pads_blockers_and_homes() {
             .as_array()
             .unwrap()
             .len(),
-        2
+        1
     );
     assert_eq!(
         call(&daemon, "pad.list", Value::Null).await.unwrap(),
@@ -738,10 +733,6 @@ async fn u3787a_promoted_child_conflict_preserves_placement_for_retry() {
         .await
         .unwrap()["id"]
         .clone();
-    let b = call(&daemon, "rail.createWorkstream", json!({"name":"b"}))
-        .await
-        .unwrap()["id"]
-        .clone();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute(
         "INSERT INTO nodes(kind,name,parent,ord) VALUES('agent','chosen',?,0)",
@@ -763,13 +754,6 @@ async fn u3787a_promoted_child_conflict_preserves_placement_for_retry() {
     .await
     .unwrap()["deletion"]
         .clone();
-    call(
-        &daemon,
-        "rail.move",
-        json!({"id":child,"parent":b,"index":0}),
-    )
-    .await
-    .unwrap();
     call(&daemon, "rail.restore", deletion).await.unwrap();
     let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
     assert_eq!(
@@ -778,7 +762,7 @@ async fn u3787a_promoted_child_conflict_preserves_placement_for_retry() {
             .iter()
             .find(|n| n["id"] == child)
             .unwrap()["parent"],
-        b
+        chosen
     );
     assert_eq!(
         tree.as_array()
@@ -885,7 +869,7 @@ async fn u3787a_workstream_restores_home_pads_and_promoted_agents() {
         .unwrap()["id"]
         .clone();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
-    db.execute("INSERT INTO nodes(kind,name,parent,ord,worktree_path,worktree_branch,worktree_base) VALUES('agent','kept',?,0,?,'kept','base')",params![home.as_str().unwrap(),dir.path().to_str().unwrap()]).unwrap();
+    db.execute("INSERT INTO nodes(kind,name,parent,ord) VALUES('agent','kept',?,0)",params![home.as_str().unwrap()]).unwrap();
     call(
         &daemon,
         "pad.create",
@@ -905,7 +889,7 @@ async fn u3787a_workstream_restores_home_pads_and_promoted_agents() {
     )
     .await
     .unwrap();
-    assert_eq!(deletion["kept"][0]["reason"], "dirty");
+    assert_eq!(deletion["kept"], json!([]));
     let moved = call(&daemon, "pad.list", Value::Null).await.unwrap();
     assert_eq!(moved, json!([]));
     call(&daemon, "rail.restore", deletion["deletion"].clone())

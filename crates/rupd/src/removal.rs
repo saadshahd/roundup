@@ -646,7 +646,8 @@ mod tests {
         let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
         assert!(!tree.as_array().unwrap().iter().any(|node| node["id"] == r1));
         assert!(
-            tree.as_array()
+            !tree
+                .as_array()
                 .unwrap()
                 .iter()
                 .any(|node| node["id"] == agent)
@@ -915,11 +916,10 @@ mod tests {
                 call(&daemon, "rail.tree", Value::Null).await.unwrap(),
                 json!([])
             );
-            let todos = call(&daemon, "todo.list", Value::Null).await.unwrap();
-            assert_eq!(todos.as_array().unwrap().len(), 1);
-            assert_eq!(todos[0]["title"], "open");
-            assert_eq!(todos[0]["home"], Value::Null);
-            assert_eq!(todos[0]["blockers"], json!([]));
+            assert_eq!(
+                call(&daemon, "todo.list", Value::Null).await.unwrap(),
+                json!([])
+            );
             assert_eq!(
                 call(&daemon, "pad.list", Value::Null).await.unwrap(),
                 json!([])

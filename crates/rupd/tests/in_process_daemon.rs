@@ -13,6 +13,7 @@ mod fake_github;
 mod in_process;
 
 mod a32_removed;
+mod rte1_restore;
 mod a8473b_drain;
 mod a8473j_context_write_locked;
 mod a8535_removed_agent;

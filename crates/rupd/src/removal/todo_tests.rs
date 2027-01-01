@@ -290,22 +290,26 @@ async fn t13_workstream_removal_resets_homes_and_emits_in_id_order() {
 
     let tree = call(&daemon, "rail.tree", Value::Null).await.unwrap();
     assert!(!tree.as_array().unwrap().iter().any(|node| node["id"] == r1));
-    let mut updated = Vec::new();
+    let mut deleted = Vec::new();
     while let Ok(event) = events.try_recv() {
-        if let contracts::EventData::TodoUpdated(todo) = event.data {
-            updated.push(json!(todo.id));
+        if let contracts::EventData::TodoDeleted(id) = event.data {
+            deleted.push(json!(id));
         }
     }
-    assert_eq!(updated, [b.clone(), d.clone()]);
-    for (id, home) in [
-        (a, Value::Null),
-        (b, Value::Null),
-        (c, r2),
-        (d, Value::Null),
-    ] {
+    assert_eq!(deleted, [json!({"id":b}), json!({"id":d})]);
+    for (id, home) in [(a, Value::Null), (c, r2)] {
         assert_eq!(
             call(&daemon, "todo.get", json!({"id":id})).await.unwrap()["home"],
             home
+        );
+    }
+    for id in [b, d] {
+        assert_eq!(
+            call(&daemon, "todo.get", json!({"id":id}))
+                .await
+                .unwrap_err()
+                .code,
+            rpc::code::NOT_FOUND
         );
     }
     assert_eq!(
@@ -315,6 +319,6 @@ async fn t13_workstream_removal_resets_homes_and_emits_in_id_order() {
             .as_array()
             .unwrap()
             .len(),
-        4
+        2
     );
 }
