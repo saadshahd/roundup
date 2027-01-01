@@ -184,8 +184,9 @@ fn capture_stacks() -> io::Result<String> {
 }
 
 fn cpu_seconds() -> f64 {
-    let used = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
-    used.tv_sec as f64 + used.tv_nsec as f64 / 1e9
+    nix::time::clock_gettime(nix::time::ClockId::CLOCK_PROCESS_CPUTIME_ID).map_or(0.0, |used| {
+        used.tv_sec() as f64 + used.tv_nsec() as f64 / 1e9
+    })
 }
 
 pub(crate) fn publish(reading_dir: &Path, percent: f64) {

@@ -46,6 +46,7 @@ thiserror.workspace = true
 walkdir = "2"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 rustix = { version = "1", features = ["fs", "process", "time"] }
+nix = { version = "0.28", default-features = false, features = ["time"] }
 pprof = { version = "0.15", default-features = false }
 findshlibs = "0.10"
 reflink-copy = "0.1.32"
