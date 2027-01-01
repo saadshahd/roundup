@@ -43,7 +43,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0121-inbox-last-attempt.sql"),
             include_str!("../../storage/migrations/project/0107-message-urgent.sql"),
             include_str!("../../storage/migrations/project/0114-wait-ends.sql"),
-            include_str!("../../storage/migrations/project/0125-message-question-indexes.sql"),
+            include_str!("../../storage/migrations/project/0126-message-question-indexes.sql"),
         ]
     };
     for step in sql {
