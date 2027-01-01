@@ -93,7 +93,7 @@ impl Shared {
         }
     }
 
-    fn at_empty_prompt(&self, terminal: &str) -> bool {
+    pub(crate) fn at_empty_prompt(&self, terminal: &str) -> bool {
         self.terminals
             .read_screen(terminal, None)
             .is_ok_and(|screen| {

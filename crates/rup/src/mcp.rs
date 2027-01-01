@@ -15,6 +15,8 @@ use rmcp::model::{
 use rmcp::service::{NotificationContext, RequestContext, RoleServer};
 use rmcp::{ErrorData, ServerHandler, Service, ServiceExt};
 pub(crate) use rpc::CALL_TIMEOUT;
+
+const SPAWN_WORKTREE_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 use rpc::RpcError;
 use schemars::JsonSchema;
 use serde_json::Value;
@@ -656,8 +658,8 @@ impl Shim {
             Ok(sent) => sent,
             Err(error) => return Ok(Err(error)),
         };
-        let Ok(result) =
-            tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &sent)).await
+        let bound = call_bound(offer.method, &params);
+        let Ok(result) = tokio::time::timeout(bound, client.request(offer.method, &sent)).await
         else {
             let busy = std::fs::read_to_string(self.socket.with_file_name("hot-cpu"))
                 .ok()
@@ -680,7 +682,7 @@ impl Shim {
             return Ok(Err(RpcError::unknown_outcome(format!(
                 "{} got no answer from the Daemon within {} s; the Daemon is busy and was not heard from{busy}{advice}; the work may still finish{started}",
                 offer.tool.name,
-                CALL_TIMEOUT.as_secs()
+                bound.as_secs()
             ))));
         };
         let result = match result {
@@ -688,6 +690,15 @@ impl Shim {
             Err(error) => Err(error),
         };
         Ok(result.map(|result| success_text(offer.method, &display, result)))
+    }
+}
+
+fn call_bound(method: &str, params: &Value) -> Duration {
+    let worktree = params.get("worktree").is_some_and(|value| !value.is_null());
+    if method == "agent.spawn" && worktree {
+        SPAWN_WORKTREE_CALL_TIMEOUT
+    } else {
+        CALL_TIMEOUT
     }
 }
 

@@ -87,6 +87,10 @@ impl FirstNote {
         matches!(self, Self::Unstarted(_))
     }
 
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.wants() || self.holds_others()
+    }
+
     fn written_out(&self) -> bool {
         matches!(self, Self::Unstarted(_) | Self::Spent)
     }

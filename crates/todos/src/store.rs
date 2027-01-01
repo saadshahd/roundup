@@ -27,38 +27,25 @@ impl Store {
         home: &str,
         actor: &Actor,
         removal: &mut contracts::agent::Removal,
-        scope: contracts::agent::RemoveScope,
     ) -> Result<Vec<contracts::EventData>, Error> {
         use contracts::EventData;
-        use contracts::agent::{KeptItem, KeptReason, RemovalKind, RemovedItem};
+        use contracts::agent::{RemovalKind, RemovedItem};
         use contracts::todo::TodoId;
         let before = list_in(db)?;
         let mut events = Vec::new();
         for todo in before.iter().filter(|t| t.home.as_deref() == Some(home)) {
-            if todo.done || scope == contracts::agent::RemoveScope::All {
-                db.execute("DELETE FROM todos WHERE id = ?", [todo.id])?;
-                removal.removed.push(RemovedItem {
-                    id: todo.id.to_string(),
-                    kind: RemovalKind::Todo,
-                    name: todo.title.clone(),
-                });
-                events.push((todo.id, EventData::TodoDeleted(TodoId { id: todo.id })));
-            } else {
-                db.execute("UPDATE todos SET home = NULL WHERE id = ?", [todo.id])?;
-                removal.kept.push(KeptItem {
-                    id: todo.id.to_string(),
-                    kind: RemovalKind::Todo,
-                    name: todo.title.clone(),
-                    reason: KeptReason::Open,
-                });
-            }
+            db.execute("DELETE FROM todos WHERE id = ?", [todo.id])?;
+            removal.removed.push(RemovedItem {
+                id: todo.id.to_string(),
+                kind: RemovalKind::Todo,
+                name: todo.title.clone(),
+            });
+            events.push((todo.id, EventData::TodoDeleted(TodoId { id: todo.id })));
         }
         let before_values: HashMap<_, _> =
             before.iter().map(|todo| (todo.id, values(todo))).collect();
         for mut todo in before {
-            if todo.home.as_deref() == Some(home)
-                && (todo.done || scope == contracts::agent::RemoveScope::All)
-            {
+            if todo.home.as_deref() == Some(home) {
                 continue;
             }
             todo.blockers = db
@@ -87,10 +74,6 @@ impl Store {
             }
             let was_blocked = todo.blocked;
             todo.blocked = db.query_row("SELECT EXISTS(SELECT 1 FROM blockers b JOIN todos t ON t.id = b.blocker WHERE b.todo = ? AND t.done = 0)", [todo.id], |r| r.get(0))?;
-            if todo.home.as_deref() == Some(home) {
-                todo.home = None;
-                events.push((todo.id, EventData::TodoUpdated(todo.clone().into())));
-            }
             if was_blocked && !todo.blocked {
                 events.push((todo.id, EventData::TodoUnblocked(TodoId { id: todo.id })));
             }
