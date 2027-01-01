@@ -37,7 +37,8 @@ fn scw4_the_agy_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell_c
     assert!(writes(&cut[3]).paths.is_empty());
     let mut before = recorded[0].clone();
     before["hookEventName"] = "PreToolUse".into();
-    assert_eq!(writes(&before), Default::default());
+    assert!(writes(&before).paths.is_empty());
+    assert_eq!(writes(&before).before, writes(&cut[0]).paths);
 }
 
 #[test]

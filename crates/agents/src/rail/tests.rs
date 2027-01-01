@@ -593,3 +593,53 @@ fn a3195_reading_a_clean_queue_writes_nothing() {
     rail.db.pragma_update(None, "query_only", true).unwrap();
     assert!(rail.queue_entries().unwrap().is_empty());
 }
+
+#[test]
+fn whc1d_ignored_oversize_and_outside_writes_store_no_content() {
+    use std::process::Command;
+
+    let run = |dir: &std::path::Path, args: &[&str]| {
+        let done = Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "git {args:?}");
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let project = std::fs::canonicalize(tmp.path()).unwrap().join("project");
+    std::fs::create_dir(&project).unwrap();
+    run(&project, &["init", "-q", "-b", "main"]);
+    std::fs::write(project.join(".gitignore"), "skip.txt\n").unwrap();
+    std::fs::write(project.join("skip.txt"), "ignored\n").unwrap();
+    std::fs::write(project.join("big.bin"), vec![7u8; 4 * 1024 * 1024 + 1]).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let elsewhere = std::fs::canonicalize(outside.path()).unwrap();
+    run(&elsewhere, &["init", "-q", "-b", "main"]);
+    std::fs::write(elsewhere.join("far.txt"), "outside\n").unwrap();
+
+    let reads = crate::worktree::Git::from_env();
+    let at = |file: std::path::PathBuf| {
+        reads.file_write(&project, &file.display().to_string(), None, &Vec::new())
+    };
+    assert!(at(project.join("skip.txt")).is_none());
+    assert!(at(elsewhere.join("far.txt")).is_none());
+    let big = at(project.join("big.bin")).unwrap();
+    assert!(big.too_large());
+    assert!(big.stored().is_empty());
+
+    let (_dir, rail) = rail();
+    rail.db
+        .execute_batch(
+            "INSERT INTO nodes (id,kind,name,ord) VALUES (1,'agent','root',0);
+             INSERT INTO nodes (id,kind,name,ord) VALUES (2,'workstream','ws',1);
+             INSERT INTO nodes (id,kind,name,ord,parent,opening_prompt) VALUES (3,'agent','mode',0,2,'go');
+             INSERT INTO nodes (id,kind,name,ord,parent) VALUES (4,'agent','child',0,3);
+             INSERT INTO nodes (id,kind,name,ord,parent) VALUES (5,'agent','hand',1,2);",
+        )
+        .unwrap();
+    let keeper = |id: &str| rail.changes_keeper(crate::AgentId::parse(id).unwrap());
+    assert!(keeper("1").is_none());
+    assert!(keeper("4").is_none());
+    assert!(keeper("5").is_some());
+}

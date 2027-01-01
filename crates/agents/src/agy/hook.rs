@@ -128,6 +128,9 @@ pub(crate) fn writes(payload: &Value) -> Writes {
         Some(name) if WRITERS.contains(&name) && event == Some("PostToolUse") => {
             Writes::files(tool_path(payload).into_iter(), text(payload, "cwd"))
         }
+        Some(name) if WRITERS.contains(&name) && event == Some("PreToolUse") => {
+            Writes::files(tool_path(payload).into_iter(), text(payload, "cwd")).ahead()
+        }
         _ => Writes::default(),
     }
 }

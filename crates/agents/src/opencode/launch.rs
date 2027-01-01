@@ -241,7 +241,7 @@ fn major_version(program: &Path) -> Option<u32> {
         .ok()
 }
 
-fn plugin_script(
+pub(super) fn plugin_script(
     rup: &str,
     id: AgentId,
     attempt: &str,
@@ -301,8 +301,9 @@ fn plugin_script(
          const send = (input, output) => signal({{ type: \"chat.message\", input, output }});\n\
          const WRITERS = [\"write\", \"edit\", \"patch\"];\n\
          const tool = (type, directory, event) => {{\n\
-         \x20 if (event?.tool !== \"shell\" && !(type === \"tool.execute.after\" && WRITERS.includes(event?.tool))) return;\n\
-         \x20 const files = event.result?.metadata?.files;\n\
+         \x20 if (event?.tool !== \"shell\" && !WRITERS.includes(event?.tool)) return;\n\
+         \x20 const patch = event.input?.patchText;\n\
+         \x20 const files = event.result?.metadata?.files ?? (typeof patch === \"string\" ? [...patch.matchAll(/^\\*\\*\\* (?:Add|Update|Delete) File: (.+)$/gm)].map((found) => ({{ file: found[1] }})) : undefined);\n\
          \x20 signal({{\n\
          \x20   type,\n\
          \x20   tool: event.tool,\n\

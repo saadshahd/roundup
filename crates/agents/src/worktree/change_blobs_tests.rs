@@ -112,16 +112,3 @@ fn whc1a_both_sides_outlive_commit_merge_and_removed_worktree() {
     reads.keep_changes(&project, "ws", &[]).unwrap();
     assert!(reads.kept_changes(&project, "ws").is_empty());
 }
-
-#[test]
-fn whc1d_oversize_is_hashed_but_not_stored() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = std::fs::canonicalize(tmp.path()).unwrap();
-    git(&root, &["init", "-q", "-b", "main"]);
-    let big = root.join("big.bin");
-    std::fs::write(&big, vec![7u8; 4 * 1024 * 1024 + 1]).unwrap();
-    let reads = Git::from_env();
-    let side = reads.side_of_file(&root, &big).unwrap().unwrap();
-    assert!(!side.stored);
-    assert!(reads.change_blob(&root, &side.blob).is_none());
-}

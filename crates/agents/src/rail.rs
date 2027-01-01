@@ -3,6 +3,7 @@
 //! an Agent sits under a Workstream or under the Agent that started it, to any depth.
 
 mod alert;
+mod changes;
 mod closed;
 pub(crate) mod error;
 mod feedback;
@@ -20,6 +21,7 @@ mod settings;
 mod view;
 mod worktree_record;
 use crate::id::AgentId;
+pub(crate) use changes::{Keeper, Written};
 use error::StoreError;
 pub(crate) use feedback::Kept;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
