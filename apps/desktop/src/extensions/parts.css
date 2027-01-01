@@ -317,7 +317,7 @@
   .panel-path-under[data-joined] .panel-toggle.panel-control { min-height: var(--space-5); column-gap: var(--space-1); }
   .panel-path-under[data-joined] :is(.app-select-trigger, input.panel-field) { min-height: var(--panel-step-7-5); padding-block: var(--space-1); border-color: var(--hairline); background: var(--surface); }
   .panel-path-under[data-joined] textarea.panel-field { border-color: var(--hairline); background: var(--surface); }
-  .panel-path-under[data-joined] input.panel-field::placeholder { color: light-dark(var(--disabled), var(--gray-10)); }
+  .panel-path-under[data-joined] input.panel-field::placeholder { color: var(--gray-10); }
   .panel-segments:not(:has([aria-checked="true"])) + .panel-sentence { color: var(--text); font-size: var(--text-small); }
   .panel-path-under[data-joined] .panel-actions:not([data-bar^="skip-"], [data-bar$="-actions"]) { gap: var(--space-1); margin-inline-end: calc(var(--space-1) * -1); }
   .panel-path-under[data-joined] { .panel-actions:not([data-bar^="skip-"], [data-bar$="-actions"]) { [data-button="quiet"] { padding-inline: var(--space-2); color: var(--grey); } } }
