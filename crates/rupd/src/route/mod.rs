@@ -183,11 +183,18 @@ impl Daemon {
             }
             _ => false,
         };
+        let agent_id_read = match (&outcome, read_terminal.as_deref()) {
+            (Err(err), Some(id)) if err.code == code::NOT_FOUND => {
+                self.agents.names_agent_on_rail(id).await
+            }
+            _ => false,
+        };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
             && !removed_agent
+            && !agent_id_read
             && !existing_pad
             && !(err.code == code::NOT_FOUND
                 && read_terminal

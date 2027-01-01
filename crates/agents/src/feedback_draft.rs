@@ -178,6 +178,20 @@ impl Agents {
             .await
     }
 
+    pub async fn names_agent_on_rail(&self, text: &str) -> bool {
+        let text = text.to_owned();
+        self.shared
+            .on_state(here!(), move |state| {
+                AgentId::parse(&text).is_some_and(|id| {
+                    state
+                        .rail()
+                        .node(id)
+                        .is_ok_and(|node| node.kind() == NodeKind::Agent)
+                })
+            })
+            .await
+    }
+
     pub async fn record_failed_call_when_free(
         &self,
         agent: &str,
