@@ -748,7 +748,7 @@ impl Agents {
                 crate::pin_range::fact_lines(&pin.facts)
             )));
         }
-        if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {
+        if let Some(message) = crate::pin_range::refusal(&node.name, &pin.facts, &verdicts) {
             return Err(invalid(message));
         }
         let mut named = std::collections::HashSet::new();

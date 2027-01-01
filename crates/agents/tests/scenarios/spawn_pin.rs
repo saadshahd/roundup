@@ -523,3 +523,22 @@ async fn a8646a_the_record_survives_reopen() {
     let f = f.reopen();
     assert_eq!(checks(&f, &child).await, drifted);
 }
+
+#[tokio::test]
+async fn a13457a_a_verdict_naming_its_fact_by_text_lists_the_numbered_facts() {
+    let f = Fixture::running("sleep 30");
+    let (parent, child) = pinned_child(&f).await;
+    for fact in [json!("a"), json!(1.5), json!(-1), json!(null)] {
+        let verdicts = json!([{"fact": fact, "kind": "held"}]);
+        let err = check(&f, &parent, &child, verdicts).await.unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        for part in [
+            "1 to 3",
+            r#"{"fact":1,"kind":"held"}"#,
+            "\n1. a\n2. b\n3. c",
+        ] {
+            assert!(err.message.contains(part), "{}", err.message);
+        }
+    }
+    assert_eq!(checks(&f, &child).await, Value::Null);
+}

@@ -312,9 +312,7 @@ impl Shared {
     }
 
     pub(crate) fn is_door(&self, id: &str) -> bool {
-        crate::rail::agent_id(id)
-            .and_then(|node| self.rail().node(node))
-            .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
+        crate::core::State::of(self).is_door(id)
     }
 
     async fn is_door_on_core(&self, id: &str) -> bool {
@@ -323,7 +321,7 @@ impl Shared {
         };
         let id = id.to_owned();
         shared
-            .on_state(here!(), move |state| state.shared().is_door(&id))
+            .on_state(here!(), move |state| state.is_door(&id))
             .await
     }
 
@@ -347,6 +345,14 @@ impl Shared {
                 reply.map_or_else(|err| format!("error: {err}"), |answers| verdict(&answers));
             said.send_replace(Some(verdict));
         });
+    }
+}
+
+impl crate::core::State<'_> {
+    pub(crate) fn is_door(&self, id: &str) -> bool {
+        crate::rail::agent_id(id)
+            .and_then(|node| self.rail().node(node))
+            .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
     }
 }
 
