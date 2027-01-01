@@ -130,7 +130,7 @@ impl Git {
         let Some((program, args)) = command.split_first() else {
             return Err(unreachable("no git command to run".to_owned()));
         };
-        let mut child = rpc::busy::command(program)
+        let mut child = rpc::busy::command(self.program(program))
             .args(args)
             .current_dir(repo)
             .env("PATH", &self.path)
@@ -139,7 +139,7 @@ impl Git {
             .stderr(stderr.try_clone().map_err(io)?)
             .process_group(0)
             .spawn()
-            .map_err(io)?;
+            .map_err(|err| unreachable(super::git_spawn_error(err)))?;
         let waited = child.wait_timeout(limit).map_err(io);
         if let Some(pid) = i32::try_from(child.id())
             .ok()
@@ -162,5 +162,24 @@ impl Git {
             Ok::<_, RpcError>(bytes)
         };
         Ok((status, read(&mut stdout)?, read(&mut stderr)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gp13423a_a_missing_git_names_git_on_every_path_command_fetch() {
+        let empty = tempfile::tempdir().unwrap();
+        let mut git = Git::from_env();
+        git.path = empty.path().into();
+        let repo = tempfile::tempdir().unwrap();
+        let err = git
+            .network(repo.path(), &["fetch"], Duration::from_secs(5))
+            .unwrap_err();
+        let text = format!("{err} {err:?}");
+        assert!(text.contains("git") && text.contains("not found"), "{text}");
+        assert_eq!(std::fs::read_dir(repo.path()).unwrap().count(), 0);
     }
 }

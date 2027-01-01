@@ -53,10 +53,15 @@ pub(crate) async fn display_data(
         "rail.tree" => {
             let nodes: Vec<agent::RailNode> =
                 serde_json::from_value(result.clone()).map_err(RpcError::internal)?;
-            for node in result
+            for (node, typed) in result
                 .as_array_mut()
                 .ok_or_else(|| RpcError::internal("invalid Rail tree"))?
+                .iter_mut()
+                .zip(&nodes)
             {
+                if typed.door().and_then(|door| door.ended_by) == Some(agent::EndedBy::Unknown) {
+                    set_key(node, "ended_by", "unknown".into());
+                }
                 if !field(node, "parent").is_null() {
                     let name = rail_name(&nodes, field(node, "parent"));
                     set_key(node, "parent_name", name.into());

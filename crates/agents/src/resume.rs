@@ -676,7 +676,11 @@ fn own_stop_line(by: contracts::agent::EndedBy) -> Option<&'static str> {
         EndedBy::Guard => Some(
             "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order.",
         ),
-        EndedBy::Asleep | EndedBy::UserStop | EndedBy::AgentExit | EndedBy::HostDied => None,
+        EndedBy::Asleep
+        | EndedBy::UserStop
+        | EndedBy::AgentExit
+        | EndedBy::HostDied
+        | EndedBy::Unknown => None,
     }
 }
 
