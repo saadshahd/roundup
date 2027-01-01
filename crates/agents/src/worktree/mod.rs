@@ -883,6 +883,14 @@ fn git_spawn_error(err: std::io::Error) -> String {
     }
 }
 
+fn git_spawn_error_in(err: std::io::Error, dir: &Path) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound && !dir.is_dir() {
+        format!("working directory not found: {}", dir.display())
+    } else {
+        git_spawn_error(err)
+    }
+}
+
 mod clone;
 mod error;
 mod exclude;
