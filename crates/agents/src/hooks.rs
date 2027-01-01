@@ -99,7 +99,7 @@ pub fn cut_payload(payload: &Value) -> Value {
     }
 }
 
-impl crate::Shared {
+impl crate::core::State<'_> {
     pub(crate) fn hooks_wake(&self, id: &str, payload: &serde_json::Value) -> bool {
         agy::hook::owns(payload)
             || crate::codex::owns(payload)
