@@ -116,13 +116,13 @@ pub(crate) fn listed(entry: Option<&crate::Agent>, slot: Option<&crate::Slot>) -
     oldest_first(waits)
 }
 
-impl crate::Shared {
+impl crate::core::State<'_> {
     pub(crate) fn set_waits(&self, next: std::collections::HashMap<String, u32>) {
         let mut runs = self.runs();
         let mut moved = false;
         for (id, agent) in runs.iter_mut() {
             let wait = next.get(&id.to_string()).copied();
-            moved |= self.apply_wait_to(&id.to_string(), agent, wait);
+            moved |= self.shared().apply_wait_to(&id.to_string(), agent, wait);
         }
         self.announce_waits(moved);
     }
@@ -132,7 +132,7 @@ impl crate::Shared {
         let mut moved = false;
         for (wire, wait) in changed {
             if let Some(agent) = crate::id::AgentId::parse(wire).and_then(|id| runs.get_mut(&id)) {
-                moved |= self.apply_wait_to(wire, agent, *wait);
+                moved |= self.shared().apply_wait_to(wire, agent, *wait);
             }
         }
         self.announce_waits(moved);
@@ -140,7 +140,8 @@ impl crate::Shared {
 
     fn announce_waits(&self, moved: bool) {
         if moved {
-            self.announce(crate::Actor::daemon(), crate::EventData::RailChanged);
+            self.shared()
+                .announce(crate::Actor::daemon(), crate::EventData::RailChanged);
         }
     }
 
@@ -163,7 +164,7 @@ impl crate::Shared {
 impl crate::Agents {
     pub async fn set_listed_waits(&self, next: std::collections::HashMap<String, Vec<Wait>>) {
         self.shared
-            .on_state(here!(), move |state| state.shared().set_listed_waits(next))
+            .on_state(here!(), move |state| state.set_listed_waits(next))
             .await;
     }
 }

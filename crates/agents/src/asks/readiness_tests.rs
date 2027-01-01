@@ -72,7 +72,7 @@ async fn a4899a_an_already_idle_door_takes_the_queued_part_without_another_event
     for blocked in [false, true] {
         let (w, asks, ctx, mut input) = fixture().await;
         if blocked {
-            w.shared.set_waits(HashMap::from([("7013".into(), 4)]));
+            crate::core::State::of(&w.shared).set_waits(HashMap::from([("7013".into(), 4)]));
         }
         let mut events = ctx.bus.subscribe();
         asks.call(
