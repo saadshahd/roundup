@@ -344,6 +344,18 @@ impl Agents {
         }
     }
 
+    pub async fn reads_input(&self, id: &str) -> bool {
+        let key = id.to_owned();
+        let terminal = self
+            .shared
+            .on_state(here!(), move |state| match state.runs().slot(&key) {
+                Some(Slot::Running(run)) if !run.ended() => Some(run.terminal_id().to_owned()),
+                _ => None,
+            })
+            .await;
+        terminal.is_some_and(|terminal| self.shared.terminals.takes_paste(&terminal))
+    }
+
     pub fn clear_draft(&self, id: &str) {
         let terminal = match self.shared.runs().slot(id) {
             Some(Slot::Running(run)) => run.terminal_id().to_owned(),

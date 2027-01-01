@@ -18,6 +18,7 @@ import sys
 import time
 
 from osc_replay import replay
+from slow_tui import read_late
 
 if sys.argv[1:2] == ["--version"]:
     print("2.5.1")
@@ -45,6 +46,9 @@ if log:
             + "\n"
         )
 
+read_late(os.environ.get("FAKE_OPENCODE_REPLAY"))
+# the real TUI turns bracketed paste on once it reads input
+print("\x1b[?2004h", end="", flush=True)
 replay_path = os.environ.get("FAKE_OPENCODE_REPLAY")
 if replay_path:
     replay(replay_path)

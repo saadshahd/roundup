@@ -13,6 +13,10 @@ pub trait NoteInbox: Send + Sync {
     async fn admits(&self, _agent: &str, _from: &Actor) -> bool {
         true
     }
+    /// The Agent's Terminal reads input now, so a paste reaches its program.
+    async fn reads_input(&self, _agent: &str) -> bool {
+        false
+    }
     fn fact_is_stale(&self, _door: &str, _body: &str) -> bool {
         false
     }
@@ -82,6 +86,10 @@ impl NoteInbox for agents::Agents {
 
     fn fact_is_stale(&self, door: &str, body: &str) -> bool {
         agents::Agents::fact_is_stale(self, door, body)
+    }
+
+    async fn reads_input(&self, agent: &str) -> bool {
+        agents::Agents::reads_input(self, agent).await
     }
 
     async fn admits(&self, agent: &str, from: &Actor) -> bool {
@@ -438,8 +446,24 @@ pub(crate) async fn deliver_typed(
             node.id == agent && node.channel() == Some(contracts::agent::Channel::Missing)
         })
     {
-        let ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
-        return unsent(&ids, failure::NO_CHANNEL);
+        // AY37: the user's own text is typed into a Terminal that reads, whatever the Channel says.
+        let reads = inbox.reads_input(agent).await;
+        let users = |id: &u32| {
+            reads
+                && notes
+                    .iter()
+                    .any(|note| note.id == *id && note.from.kind == ActorKind::User)
+        };
+        let ids: Vec<u32> = pieces
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| !users(id))
+            .collect();
+        unsent(&ids, failure::NO_CHANNEL)?;
+        pieces.retain(|(id, _)| users(id));
+        if pieces.is_empty() {
+            return Ok(());
+        }
     }
     let holder = match load_rail_nodes(inner).await {
         Ok(nodes) => failure::busy_reason(

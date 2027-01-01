@@ -21,7 +21,41 @@ pub(super) type AdmittedWrite = (
     Option<Arc<Mutex<bool>>>,
 );
 
+/// How long a write waits for a starting TUI before the text is held as Busy.
+const READS_PASTE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+const READS_PASTE_POLL: std::time::Duration = std::time::Duration::from_millis(100);
+
 impl Shared {
+    // Claude Code keeps input typed during its start, and its first Steer waits for the drawn row.
+    fn reads_paste(&self, state: &crate::core::State<'_>, id: &str, terminal: &str) -> bool {
+        let engine = crate::rail::agent_id(id)
+            .and_then(|agent| state.rail().node(agent))
+            .ok()
+            .and_then(|node| node.engine());
+        models::adapter(engine.as_deref()) == Ok(models::Adapter::ClaudeCode)
+            || self.terminals.takes_paste(terminal)
+    }
+
+    pub(super) async fn wait_to_read_paste(self: &Arc<Self>, id: &str) {
+        let deadline = tokio::time::Instant::now() + READS_PASTE_BOUND;
+        while tokio::time::Instant::now() < deadline {
+            let target = id.to_owned();
+            let starting = self
+                .on_state(here!(), move |state| {
+                    let terminal = match state.runs().slot(&target) {
+                        Some(Slot::Running(run)) if !run.ended() => run.terminal_id().to_owned(),
+                        _ => return false,
+                    };
+                    !state.shared().reads_paste(state, &target, &terminal)
+                })
+                .await;
+            if !starting {
+                return;
+            }
+            tokio::time::sleep(READS_PASTE_POLL).await;
+        }
+    }
+
     pub(super) fn admit(
         state: &crate::core::State<'_>,
         want: &Admission,
@@ -90,6 +124,14 @@ impl Shared {
                     kind,
                 }));
             }
+        }
+        // AY36: an Engine whose TUI does not yet read input loses or mangles a paste.
+        if want.first.is_none() && !shared.reads_paste(state, &want.id, run.terminal_id()) {
+            return Err(SteerError::Refused(PromptError::Busy {
+                id: want.id.clone(),
+                name: want.name.clone(),
+                kind: Kind::Working,
+            }));
         }
         if !want.verbatim
             && want.first.is_none()

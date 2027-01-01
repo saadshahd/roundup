@@ -162,16 +162,16 @@ it("sb16_a_note_on_its_way_is_never_sent_twice", async () => {
   await waitFor(() => expect(pins()).toHaveLength(0));
 });
 
-it("sb16_a_send_with_no_board_agent_starts_one_then_prompts_it", async () => {
+it("sb16_a_send_with_no_board_agent_starts_one_with_the_notes_as_its_first_prompt", async () => {
   const fixture = await openWith([item("a", 0)], true, false, false);
 
   await write(fixture, ["a"], "one");
   fireEvent.click(need(sendButton()));
-  await waitFor(() => expect(prompts(fixture)).toHaveLength(1));
+  await waitFor(() => expect(pins()).toHaveLength(0));
 
   expect(spawns(fixture)).toHaveLength(1);
-  expect(spawns(fixture)[0]?.params).toMatchObject({ name: copy.boardAgentName, parent: HOME });
-  expect(sentOf(fixture, 0).id).toBe("fresh");
+  expect(spawns(fixture)[0]?.params).toMatchObject({ name: copy.boardAgentName, parent: HOME, prompt: expect.stringContaining("one") });
+  expect(prompts(fixture)).toHaveLength(0);
 });
 
 it("sb16_a_started_board_agent_is_remembered_for_the_board", async () => {

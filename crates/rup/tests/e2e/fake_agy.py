@@ -14,6 +14,8 @@ hook payloads are the ones recorded from a real session (`crates/agents/src/agy/
                       each `hook` payload; when `FAKE_AGY_WAIT_STDIN=1`, waits for 1 byte on stdin
                       before replaying and again after each prompt `state=blocked`
   FAKE_AGY_START_DELAY_MS (SD4): sleeps that long before the interactive start Signal.
+  FAKE_AGY_DROP_EARLY_INPUT=1 (AY36): whatever reached stdin before that delay ended is lost, as input
+                      written while a TUI is still starting may be.
   FAKE_AGY_WRITE_PATH (SD3): a file to create. Under a further `--add-dir` it is created silently;
                       elsewhere agy raises a permission prompt (`state=blocked`) and waits for 1 byte on
                       stdin. FAKE_AGY_WRITE_LOG then receives `wrote` or `denied`, and `stdin=<n>`
@@ -139,6 +141,11 @@ if log:
             + "\n"
         )
 
+# outside the interactive mode, which has its own start delay, input is read from the start
+if os.environ.get("FAKE_AGY_INTERACTIVE") != "1":
+    sys.stdout.write("\x1b[?2004h")
+    sys.stdout.flush()
+
 write_path = os.environ.get("FAKE_AGY_WRITE_PATH")
 if write_path:
     import select
@@ -186,6 +193,14 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
 
         tty.setcbreak(0, termios.TCSANOW)
     time.sleep(int(os.environ.get("FAKE_AGY_START_DELAY_MS", "0")) / 1000)
+    if os.environ.get("FAKE_AGY_DROP_EARLY_INPUT") == "1":
+        import termios
+        import tty
+
+        tty.setraw(0, termios.TCSAFLUSH)
+    # the real agy turns bracketed paste on once its TUI reads input
+    sys.stdout.write("\x1b[?2004h")
+    sys.stdout.flush()
     opening = next(
         (arg.split("=", 1)[1] for arg in argv if arg.startswith("--prompt-interactive=")),
         None,

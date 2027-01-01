@@ -572,8 +572,37 @@ impl Messages {
         awaits_receipt(&self.inner, agent, id)
     }
 
-    pub async fn retry_delivery(&self, agent: &str) {
+    /// Runs one delivery pass and, when it wrote nothing that was waiting, says why.
+    pub async fn retry_delivery(&self, agent: &str) -> Option<String> {
+        let before = self.held(agent);
         delivery::deliver_pending(&self.inner, agent).await;
+        let after = self.held(agent);
+        let written = before.iter().any(|(id, reason)| {
+            after
+                .iter()
+                .find(|(held, _)| held == id)
+                .is_none_or(|(_, now)| now.as_deref() == Some(AWAITING_RECEIPT) && now != reason)
+        });
+        if written {
+            return None;
+        }
+        after
+            .into_iter()
+            .next()
+            .map(|(_, reason)| reason.unwrap_or_else(|| "it is still waiting".to_owned()))
+    }
+
+    fn held(&self, agent: &str) -> Vec<(u32, Option<String>)> {
+        let pending = lock(&self.inner.store).list_pending_to(agent);
+        pending
+            .unwrap_or_else(|err| {
+                log_failure("retry_delivery", &err.to_string());
+                Vec::new()
+            })
+            .into_iter()
+            .filter_map(|message| with_waiting(&self.inner, message).ok())
+            .map(|message| (message.id, message.waiting))
+            .collect()
     }
 
     pub(super) async fn send_now(

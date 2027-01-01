@@ -936,3 +936,40 @@ async fn ay22_a_child_wake_resumes_an_idle_agy_door_with_no_channel_up() {
     .await;
     assert_eq!(rail_node(&user, &door).await["channel"], "up");
 }
+
+#[tokio::test]
+async fn ay36_a_prompt_to_a_starting_agy_agent_is_typed_once_when_it_reads_input() {
+    let scratch = tempfile::tempdir().unwrap();
+    let prompt_log = scratch.path().join("prompts");
+    let project = start(&[
+        ("FAKE_AGY_INTERACTIVE", "1"),
+        ("FAKE_AGY_PROMPT_LOG", prompt_log.to_str().unwrap()),
+        ("FAKE_AGY_START_DELAY_MS", "1500"),
+        ("FAKE_AGY_DROP_EARLY_INPUT", "1"),
+    ]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let node = client
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "agy", "prompt": null}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+
+    client
+        .request("agent.prompt", json!({"id": id, "text": "the board notes"}))
+        .await
+        .unwrap();
+
+    daemon::poll_until("the prompt typed", async || {
+        std::fs::read_to_string(&prompt_log)
+            .unwrap_or_default()
+            .contains("the board notes")
+            .then_some(())
+    })
+    .await;
+    let log = std::fs::read_to_string(&prompt_log).unwrap();
+    assert_eq!(log.matches("the board notes").count(), 1, "{log}");
+}
