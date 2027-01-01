@@ -21,12 +21,9 @@ pub(super) type AdmittedWrite = (
     Option<Arc<Mutex<bool>>>,
 );
 
-/// How long a write waits for a starting TUI before the text is held as Busy.
 const READS_PASTE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
-const READS_PASTE_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 
 impl Shared {
-    // Claude Code keeps input typed during its start, and its first Steer waits for the drawn row.
     fn reads_paste(&self, state: &crate::core::State<'_>, id: &str, terminal: &str) -> bool {
         let engine = crate::rail::agent_id(id)
             .and_then(|agent| state.rail().node(agent))
@@ -37,23 +34,25 @@ impl Shared {
     }
 
     pub(super) async fn wait_to_read_paste(self: &Arc<Self>, id: &str) {
-        let deadline = tokio::time::Instant::now() + READS_PASTE_BOUND;
-        while tokio::time::Instant::now() < deadline {
-            let target = id.to_owned();
-            let starting = self
-                .on_state(here!(), move |state| {
-                    let terminal = match state.runs().slot(&target) {
-                        Some(Slot::Running(run)) if !run.ended() => run.terminal_id().to_owned(),
-                        _ => return false,
-                    };
-                    !state.shared().reads_paste(state, &target, &terminal)
-                })
-                .await;
-            if !starting {
-                return;
-            }
-            tokio::time::sleep(READS_PASTE_POLL).await;
-        }
+        let target = id.to_owned();
+        let output = self
+            .on_state(here!(), move |state| {
+                let terminal = match state.runs().slot(&target) {
+                    Some(Slot::Running(run)) if !run.ended() => run.terminal_id().to_owned(),
+                    _ => return None,
+                };
+                let output = state.shared().terminals.subscribe_output(&terminal).ok()?;
+                (!state.shared().reads_paste(state, &target, &terminal))
+                    .then_some((terminal, output))
+            })
+            .await;
+        let Some((terminal, mut output)) = output else {
+            return;
+        };
+        let reads = async {
+            while output.next().await.is_some() && !self.terminals.takes_paste(&terminal) {}
+        };
+        let _ = tokio::time::timeout(READS_PASTE_BOUND, reads).await;
     }
 
     pub(super) fn admit(
@@ -125,7 +124,6 @@ impl Shared {
                 }));
             }
         }
-        // AY36: an Engine whose TUI does not yet read input loses or mangles a paste.
         if want.first.is_none() && !shared.reads_paste(state, &want.id, run.terminal_id()) {
             return Err(SteerError::Refused(PromptError::Busy {
                 id: want.id.clone(),

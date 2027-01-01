@@ -572,7 +572,6 @@ impl Messages {
         awaits_receipt(&self.inner, agent, id)
     }
 
-    /// Runs one delivery pass and, when it wrote nothing that was waiting, says why.
     pub async fn retry_delivery(&self, agent: &str) -> Option<String> {
         let before = self.held(agent);
         delivery::deliver_pending(&self.inner, agent).await;

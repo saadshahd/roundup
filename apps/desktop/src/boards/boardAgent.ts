@@ -54,7 +54,6 @@ export const boardAgentDeliverer = (connected: ConnectedProject, home: string) =
     return node;
   };
 
-  // A new Agent takes the text as its first prompt: nothing is typed into a Terminal still starting.
   const startWith = (text: string) =>
     start(text).catch(async (error: Error) => {
       if (!refusedAsTooLong(error)) throw error;

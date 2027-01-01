@@ -63,7 +63,6 @@ if log:
         )
 
 read_late(os.environ.get("FAKE_CODEX_REPLAY"))
-# the real TUI turns bracketed paste on once it reads input
 print("\x1b[?2004h", end="", flush=True)
 replay_path = os.environ.get("FAKE_CODEX_REPLAY")
 if replay_path:

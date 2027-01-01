@@ -219,7 +219,6 @@ pub(super) fn snapshot_size_supported(cols: u16, rows: u16) -> bool {
 }
 
 impl Terminals {
-    /// The program in `id` has switched bracketed paste on, so a paste reaches it as one.
     pub fn takes_paste(&self, id: &str) -> bool {
         self.screen(id).is_ok_and(|screen| {
             screen

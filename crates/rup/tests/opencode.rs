@@ -385,7 +385,6 @@ async fn ay36_a_prompt_to_a_starting_opencode_agent_is_typed_once_when_it_reads_
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
 
-    // The fake starts no turn, so only what reached it is asserted.
     let answer = client
         .request("agent.prompt", json!({"id": id, "text": "the board notes"}))
         .await;

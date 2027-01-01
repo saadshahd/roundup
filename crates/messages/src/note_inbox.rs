@@ -13,7 +13,6 @@ pub trait NoteInbox: Send + Sync {
     async fn admits(&self, _agent: &str, _from: &Actor) -> bool {
         true
     }
-    /// The Agent's Terminal reads input now, so a paste reaches its program.
     async fn reads_input(&self, _agent: &str) -> bool {
         false
     }
@@ -446,7 +445,6 @@ pub(crate) async fn deliver_typed(
             node.id == agent && node.channel() == Some(contracts::agent::Channel::Missing)
         })
     {
-        // AY37: the user's own text is typed into a Terminal that reads, whatever the Channel says.
         let reads = inbox.reads_input(agent).await;
         let users = |id: &u32| {
             reads

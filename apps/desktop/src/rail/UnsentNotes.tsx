@@ -138,7 +138,6 @@ const Card = (props: {
       if (!pinned) return null;
 
       return connected.app.rpc("message.sendNow", { id: pinned.id }).then(
-        // AY38: a Message still held after the press was not sent.
         ({ waiting }) =>
           waiting && waiting !== "typed; waiting for the receiver to start its turn"
             ? copy.unsentNotSent(waiting)

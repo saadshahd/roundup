@@ -141,7 +141,6 @@ if log:
             + "\n"
         )
 
-# outside the interactive mode, which has its own start delay, input is read from the start
 if os.environ.get("FAKE_AGY_INTERACTIVE") != "1":
     sys.stdout.write("\x1b[?2004h")
     sys.stdout.flush()
@@ -198,7 +197,6 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
         import tty
 
         tty.setraw(0, termios.TCSAFLUSH)
-    # the real agy turns bracketed paste on once its TUI reads input
     sys.stdout.write("\x1b[?2004h")
     sys.stdout.flush()
     opening = next(
