@@ -55,6 +55,7 @@ mod rn10730_report_delivery;
 mod rp_report_proof;
 mod rr8703a_removed_agent_methods;
 mod rs9995_report_and_socket;
+mod rte1_restore;
 mod rwe_rail_wait_fresh;
 mod saved_work;
 mod scl11901_stopped_job;

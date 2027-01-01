@@ -175,34 +175,27 @@ impl Agents {
         request: contracts::agent::RemoveParams,
     ) -> Result<Option<contracts::agent::Removal>, RpcError> {
         let shared = &self.shared;
-        let contracts::agent::RemoveParams {
-            id,
-            operation,
-            scope,
-        } = request;
+        let contracts::agent::RemoveParams { id, operation, .. } = request;
         if operation.is_some() {
             return Err(RpcError::forbidden(
                 "reversible removal requires the Project Daemon",
             ));
         }
-        let scope = scope.unwrap_or_default();
         let (wire, actor) = (id.clone(), ctx.actor.clone());
-        let kind = shared
+        let takes_rows_below = shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {
                 state.guard_reach(&actor, &wire, false)?;
-                Ok(state.rail().node(crate::rail::agent_id(&wire)?)?.kind())
+                let rail = state.rail();
+                let kind = rail.node(crate::rail::agent_id(&wire)?)?.kind();
+                Ok(kind == NodeKind::Workstream
+                    || rail
+                        .tree()?
+                        .iter()
+                        .any(|n| n.parent.as_deref() == Some(&wire)))
             })
             .await?;
-        if scope == RemoveScope::All && kind != NodeKind::Workstream {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "scope all requires a Workstream",
-            ));
-        }
-        if kind == NodeKind::Workstream {
-            let removal = shared
-                .remove_workstream(ctx.actor.clone(), &id, scope)
-                .await?;
+        if takes_rows_below {
+            let removal = shared.remove_workstream(ctx.actor.clone(), &id).await?;
             for item in &removal.removed {
                 Self::touch_rail(ctx, &item.id)?;
             }

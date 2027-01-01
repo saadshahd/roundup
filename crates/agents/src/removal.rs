@@ -9,15 +9,13 @@ impl Shared {
             .await
     }
 
-    /// A34/U4461: stop the Door, judge descendants, then remove the chosen contents atomically.
-    /// Scope `this` lifts unfinished work; `all` stops descendants and keeps nothing.
+    /// A34, RTE1a: stop the Door and every row below it, then remove them all atomically.
     pub(super) async fn remove_workstream(
         self: &Arc<Self>,
         actor: Actor,
         id: &str,
-        scope: RemoveScope,
     ) -> Result<Removal, RpcError> {
-        self.remove_workstream_with(actor, id, scope, |_, _| Ok(()))
+        self.remove_workstream_with(actor, id, |_, _| Ok(()))
             .await
             .map(|(r, ())| r)
     }
@@ -26,7 +24,6 @@ impl Shared {
         self: &Arc<Self>,
         actor: Actor,
         id: &str,
-        scope: RemoveScope,
         apply: impl FnOnce(&rusqlite::Transaction, &mut Removal) -> Result<T, RpcError> + Send + 'static,
     ) -> Result<(Removal, T), RpcError> {
         let _lifecycle = self.door_lifecycle.write().await;
@@ -48,38 +45,27 @@ impl Shared {
             .await?;
             stopped_live = door.terminal_id().is_some();
             let tree = self.tree()?;
-            let mut below = Vec::new();
-            collect_below(&tree, id, &mut below);
             let mut judged = Vec::new();
-            for node in below.into_iter().filter(|n| n.kind() == NodeKind::Agent) {
-                let reason = if scope == RemoveScope::All {
-                    None
-                } else {
-                    self.keep_reason(&node, false).await?
-                };
-                judged.push((node, reason));
-            }
+            collect_below(&tree, id, &mut judged);
             // D9: overlap finite exit waits so sixteen removable Agents do not exceed
             // the App bound. Drain every accepted stop even when another stop fails;
             // returning early would abandon its closing slot and race a removal retry.
             let mut stops = tokio::task::JoinSet::new();
-            for (node, reason) in &judged {
-                if reason.is_none() {
-                    let shared = Arc::clone(self);
-                    let actor = actor.clone();
-                    let id = node.id.clone();
-                    stopped_live |= node.terminal_id().is_some();
-                    stops.spawn(async move {
-                        shared
-                            .end_with(
-                                actor,
-                                &id,
-                                Ending::StopForRemoval,
-                                RailPublication::Coordinator,
-                            )
-                            .await
-                    });
-                }
+            for node in judged.iter().filter(|n| n.kind() == NodeKind::Agent) {
+                let shared = Arc::clone(self);
+                let actor = actor.clone();
+                let id = node.id.clone();
+                stopped_live |= node.terminal_id().is_some();
+                stops.spawn(async move {
+                    shared
+                        .end_with(
+                            actor,
+                            &id,
+                            Ending::StopForRemoval,
+                            RailPublication::Coordinator,
+                        )
+                        .await
+                });
             }
             let mut failure = None;
             while let Some(result) = stops.join_next().await {
@@ -90,32 +76,17 @@ impl Shared {
             if let Some(err) = failure {
                 return Err(err);
             }
-            // G5: rejudge after every stop completes, before any file or row changes.
-            for (node, reason) in &mut judged {
-                if scope == RemoveScope::This && reason.is_none() {
-                    *reason = self.keep_reason(node, false).await?;
-                }
-            }
             let mut removal = Removal::default();
             let mut worktrees = Vec::new();
-            for (node, reason) in &judged {
-                if let Some(reason) = reason {
-                    removal.kept.push(kept_agent(node, *reason));
-                } else {
-                    removal.removed.push(RemovedItem {
-                        id: node.id.clone(),
-                        kind: RemovalKind::Agent,
-                        name: node.name.clone(),
-                    });
-                    if let Some(worktree) = self.worktree_of(&node.id)? {
-                        worktrees.push(worktree);
-                    }
+            for node in &judged {
+                removal.removed.push(RemovedItem {
+                    id: node.id.clone(),
+                    kind: RemovalKind::Agent,
+                    name: node.name.clone(),
+                });
+                if let Some(worktree) = self.worktree_of(&node.id)? {
+                    worktrees.push(worktree);
                 }
-            }
-            if door.parent.is_none() && !removal.kept.is_empty() {
-                return Err(RpcError::conflict(
-                    "Workstream still holds unfinished Agents and has no Workstream to hold them",
-                ));
             }
             if let Some(worktree) = self.worktree_of(&door.id)? {
                 worktrees.push(worktree);
@@ -218,19 +189,11 @@ impl Shared {
         result
     }
 
-    /// A34: why Agent `node` stays when its Workstream goes; `None` when it goes with it.
+    /// A move keeps an Agent whose work is unlanded; a removal never does (RTE1a).
     pub(super) async fn keep_reason(
         &self,
         node: &RailNode,
-        moving: bool,
     ) -> Result<Option<KeptReason>, RpcError> {
-        let finished = moving
-            || node
-                .status()
-                .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error));
-        if !finished {
-            return Ok(Some(KeptReason::Running));
-        }
         let Some(worktree) = self.worktree_of(&node.id)? else {
             return Ok(None);
         };
@@ -266,14 +229,10 @@ impl Agents {
         &self,
         actor: Actor,
         id: &str,
-        scope: RemoveScope,
         apply: impl FnOnce(&rusqlite::Transaction, &mut Removal) -> Result<T, RpcError> + Send + 'static,
     ) -> Result<(Removal, T), RpcError> {
         self.shared.guard_reach_on_core(&actor, id, false).await?;
-        let removed = self
-            .shared
-            .remove_workstream_with(actor, id, scope, apply)
-            .await;
+        let removed = self.shared.remove_workstream_with(actor, id, apply).await;
         if removed.is_err() {
             let _ = self.shared.refreshed_tree();
         }
@@ -432,22 +391,19 @@ impl Agents {
             }
             let mut below = Vec::new();
             collect_below(&tree, target, &mut below);
-            if node.kind() == NodeKind::Workstream {
-                for child in below.iter().filter(|n| n.kind() == NodeKind::Agent) {
-                    if let Some(reason) = shared.keep_reason(child, moving).await? {
-                        removal.kept.push(kept_agent(child, reason));
-                    } else {
-                        removal.removed.push(RemovedItem {
-                            id: child.id.clone(),
-                            kind: RemovalKind::Agent,
-                            name: child.name.clone(),
-                        });
-                    }
+            for child in &below {
+                if moving
+                    && child.kind() == NodeKind::Agent
+                    && let Some(reason) = shared.keep_reason(child).await?
+                {
+                    removal.kept.push(kept_agent(child, reason));
+                    continue;
                 }
-            } else {
-                for child in tree.iter().filter(|n| n.parent.as_deref() == Some(target)) {
-                    removal.kept.push(kept_agent(child, KeptReason::Running));
-                }
+                removal.removed.push(RemovedItem {
+                    id: child.id.clone(),
+                    kind: RemovalKind::Agent,
+                    name: child.name.clone(),
+                });
             }
         }
         let mut seen = std::collections::HashSet::new();
@@ -540,18 +496,14 @@ fn recheck_judged(
     rail: &mut crate::rail::Rail,
     runs: &mut crate::rail_view::RunsGuard<'_>,
     id: &str,
-    judged: &[(RailNode, Option<KeptReason>)],
+    judged: &[RailNode],
     door: &RailNode,
 ) -> Result<(), RpcError> {
     let current = rail.tree()?;
     let mut current_below = Vec::new();
     collect_below(&current, id, &mut current_below);
-    let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
-    let actual: Vec<_> = current_below
-        .iter()
-        .filter(|n| n.kind() == NodeKind::Agent)
-        .map(|n| &n.id)
-        .collect();
+    let expected: Vec<_> = judged.iter().map(|n| &n.id).collect();
+    let actual: Vec<_> = current_below.iter().map(|n| &n.id).collect();
     if expected != actual {
         return Err(RpcError::conflict(
             "Workstream changed during removal judgement",
@@ -569,7 +521,7 @@ fn recheck_judged(
     {
         return Err(RpcError::conflict("Door changed during removal judgement"));
     }
-    for (node, reason) in judged {
+    for node in judged {
         let unchanged = current.iter().any(|n| {
             n.id == node.id
                 && n.parent == node.parent
@@ -577,10 +529,9 @@ fn recheck_judged(
                 && n.attempt() == node.attempt()
         });
         if !unchanged
-            || (reason.is_none()
-                && runs
-                    .slot(&node.id)
-                    .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended())))
+            || runs
+                .slot(&node.id)
+                .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
         {
             return Err(RpcError::conflict("Agent changed during removal judgement"));
         }

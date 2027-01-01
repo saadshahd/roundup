@@ -228,7 +228,7 @@ async fn u5690c_group_uses_nearest_common_ancestor_and_preserves_workstream_rest
 }
 
 #[tokio::test]
-async fn u5690c_group_is_not_an_agent_and_workstream_removal_keeps_its_default_cascade() {
+async fn u5690c_group_is_not_an_agent_and_workstream_removal_takes_everything_under_it() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = daemon_in(dir.path());
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
@@ -262,13 +262,6 @@ async fn u5690c_group_is_not_an_agent_and_workstream_removal_keeps_its_default_c
     }
     call(&daemon, "rail.remove", json!({"id":"1"})).await;
     let tree = call(&daemon, "rail.tree", Value::Null).await;
-    assert_eq!(
-        tree.as_array()
-            .unwrap()
-            .iter()
-            .map(|node| (&node["id"], &node["parent"]))
-            .collect::<Vec<_>>(),
-        [(&json!("4"), &Value::Null)]
-    );
+    assert!(tree.as_array().unwrap().is_empty());
     assert!(daemon.agents.running_programs().is_empty());
 }

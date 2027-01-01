@@ -63,12 +63,12 @@ export const RailConfirm = (props: { menu: RailMenuModel; rowElement: (id: strin
 
   return <NativeAlert app={app} key="rail-confirm" open={question() !== null}
     question={question() ?? idle}
-    onConfirm={(answer) => {
+    onConfirm={() => {
       const kept = props.menu.confirming();
       removedFromKeyboard = (kept?.kind === "remove" || kept?.kind === "remove-selection") && kept.removed !== undefined;
       target = aboutRow();
 
-      return props.menu.confirm(answer === "all" ? "all" : "this");
+      return props.menu.confirm();
     }}
     onCancel={() => {
       removedFromKeyboard = false;

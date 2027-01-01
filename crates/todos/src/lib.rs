@@ -51,10 +51,8 @@ impl Todos {
         id: &str,
         actor: &contracts::Actor,
         removal: &mut contracts::agent::Removal,
-        scope: contracts::agent::RemoveScope,
     ) -> Result<Vec<EventData>, Error> {
-        self.store()?
-            .remove_workstream(db, id, actor, removal, scope)
+        self.store()?.remove_workstream(db, id, actor, removal)
     }
 
     pub fn list_all(&self) -> Result<Vec<contracts::todo::Todo>, RpcError> {

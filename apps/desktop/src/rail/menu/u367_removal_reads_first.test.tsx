@@ -14,10 +14,9 @@ it("u367_removal_states_what_goes_and_what_stays", async () => {
 
   fireEvent.contextMenu(rowOf("chosen"));
   await app.pickMenu("Remove");
-  await waitFor(() => expect(app.removalQuestions).toHaveLength(1));
-  const [goes, stays] = (app.removalQuestions[0]?.message ?? "").split("\n");
+  await waitFor(() => expect(app.questions).toHaveLength(1));
+  const goes = app.questions[0]?.message ?? "";
   expect(goes).toContain("finished");
-  expect(goes).not.toContain("running");
-  expect(stays).toContain("running");
+  expect(goes).toContain("running");
   expect(railCallsTo(app, "rail.remove")).toEqual([]);
 });

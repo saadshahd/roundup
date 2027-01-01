@@ -110,8 +110,8 @@ it("u3787a_rail_workstream_with_a_running_child_requires_native_consent", async 
   await screen.findByText("chosen", { selector: ".name" });
   fireEvent.contextMenu(rowOf("chosen"));
   await daemon.pickMenu("Remove");
-  await waitFor(() => expect(daemon.removalQuestions).toHaveLength(1));
-  daemon.answerRemoval!("cancel");
+  await waitFor(() => expect(daemon.questions).toHaveLength(1));
+  daemon.answerQuestion!(false);
   expect(daemon.calls.filter(c => c.method === "rail.remove")).toEqual([]);
   expect([screen.queryByText("Deleted chosen")]).toEqual([null]);
 });
