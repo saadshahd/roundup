@@ -247,6 +247,10 @@ impl FirstSteer {
                 ))
     }
 
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.awaiting_first_turn() || !self.turn_ended && self.note.on_its_way()
+    }
+
     pub(crate) fn acknowledged(&self) -> bool {
         self.progress == Some(Progress::Acknowledged)
     }
@@ -555,7 +559,9 @@ impl Run {
                 EndedBy::Guard => "ended by roundup",
                 EndedBy::AppQuit => "ended by an App quit",
                 EndedBy::DaemonRestart => "ended by a Daemon restart",
-                EndedBy::AgentExit | EndedBy::HostDied | EndedBy::Asleep => "not sent by roundup",
+                EndedBy::AgentExit | EndedBy::HostDied | EndedBy::Asleep | EndedBy::Unknown => {
+                    "not sent by roundup"
+                }
             };
             let label = format!("exited by signal: {by}");
             for shown in status.iter_mut().chain(self.fold.view.status.as_mut()) {

@@ -731,7 +731,7 @@ impl crate::core::State<'_> {
 
 impl Shared {
     /// ISE8838e: an Agent's Attempt ended, so each Terminal it owns closes with it, unless the
-    /// user typed into that one within `IDLE_END_AFTER`.
+    /// user typed into that one within `TYPED_RECENTLY`.
     async fn close_owned_unless_typed(&self, id: &str) {
         let now = tokio::time::Instant::now();
         for terminal in self.terminals.list().await {
@@ -741,7 +741,7 @@ impl Shared {
             let typed = self
                 .terminals
                 .last_user_input(&terminal.id)
-                .is_some_and(|at| now.duration_since(at) < crate::jobs::IDLE_END_AFTER);
+                .is_some_and(|at| now.duration_since(at) < crate::jobs::TYPED_RECENTLY);
             if !typed {
                 report_undo(
                     "close a Terminal the ended Agent owned",

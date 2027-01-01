@@ -12,3 +12,7 @@
   color: var(--text);
   padding: var(--space-4);
 }
+
+.app-popover-stack { display: flex; flex-direction: column; overflow: hidden; }
+:is([data-popover-chain], .app-popover-stack [data-slot="collapsible-panel"]):not([hidden]) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+[data-popover-scroll] { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
