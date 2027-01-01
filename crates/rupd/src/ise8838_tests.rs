@@ -73,6 +73,26 @@ async fn until(what: &str, mut holds: impl FnMut() -> bool) {
     }
 }
 
+async fn pending_order(daemon: &Daemon, job: &str) -> u64 {
+    let begun = std::time::Instant::now();
+    loop {
+        let list = call(daemon, "message.list", json!({"to":job})).await;
+        let pending = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["status"] == "pending");
+        if let Some(message) = pending {
+            return message["id"].as_u64().unwrap();
+        }
+        assert!(
+            begun.elapsed() < Duration::from_secs(10),
+            "the Job's order is never pending: {list}"
+        );
+        tokio::task::yield_now().await;
+    }
+}
+
 fn lines(path: &Path) -> Vec<String> {
     std::fs::read_to_string(path)
         .unwrap_or_default()
@@ -135,18 +155,10 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
             {"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"}}),
     )
     .await;
-    let order = loop {
-        let list = call(&daemon, "message.list", json!({"to":job})).await;
-        let pending = list
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|message| message["status"] == "pending");
-        if let Some(message) = pending {
-            break message["id"].as_u64().unwrap();
-        }
-        tokio::task::yield_now().await;
-    };
+    tokio::time::pause();
+    tokio::time::advance(agents::CHANNEL_DEADLINE + Duration::from_secs(1)).await;
+    tokio::time::resume();
+    let order = pending_order(&daemon, &job).await;
     daemon
         .sender
         .get()
