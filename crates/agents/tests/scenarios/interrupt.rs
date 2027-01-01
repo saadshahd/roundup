@@ -655,11 +655,18 @@ async fn h13345_a_running_screen_is_not_extended_and_a_late_read_that_still_runs
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
 
     let (f, id) = delayed(QUIET, BOUND * 5).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
     let start = std::time::Instant::now();
     let err = interrupt(&f, &id).await.unwrap().unwrap_err();
     assert_eq!(err.code, code::NOT_ACKED);
     assert!(start.elapsed() < BOUND * 3, "{:?}", start.elapsed());
-    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    let tree = f
+        .until(|tree| status_of(tree, &id).kind == Kind::Idle)
+        .await;
+    assert_eq!(
+        status_of(&tree, &id).finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
     tokio::time::sleep(BOUND).await;
     assert_eq!(read(&typed(&f)), b"\x1b");
 }
