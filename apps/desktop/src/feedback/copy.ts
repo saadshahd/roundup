@@ -6,6 +6,7 @@ export const copy = {
   noGh: "gh is not installed, so Send opens GitHub in your browser.",
   signedOut:
     "gh is signed out, so Send opens GitHub in your browser. Run gh auth login to send from here.",
+  noDaemon: "Not connected, so Send opens GitHub in your browser.",
   checking: "Checking gh…",
   /** @prose */
   needsText: "Write what happened first.",

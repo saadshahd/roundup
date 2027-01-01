@@ -97,7 +97,7 @@ const mount = async (drafts: Draft[] = seeded()) => {
   render(() => <ToastHost><ConnectedProjectContext value={connected}>
     <Rail />
     <DrawerHost drawer={connected.drawer} reducedMotion={() => false} />
-    <Feedback notify={() => {}} />
+    <Feedback notify={() => {}} app={app} connection={() => connected} project={() => "/p"} />
   </ConnectedProjectContext></ToastHost>);
   await connected.rail.settled();
 
