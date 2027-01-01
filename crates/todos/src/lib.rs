@@ -51,10 +51,8 @@ impl Todos {
         id: &str,
         actor: &contracts::Actor,
         removal: &mut contracts::agent::Removal,
-        scope: contracts::agent::RemoveScope,
     ) -> Result<Vec<EventData>, Error> {
-        self.store()?
-            .remove_workstream(db, id, actor, removal, scope)
+        self.store()?.remove_workstream(db, id, actor, removal)
     }
 
     pub fn list_all(&self) -> Result<Vec<contracts::todo::Todo>, RpcError> {
@@ -195,6 +193,21 @@ impl Todos {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    pub fn extension_holds_pr(&self, pr: u32) -> bool {
+        self.store()
+            .and_then(|store| store.list())
+            .map(|todos| {
+                todos.into_iter().any(|todo| {
+                    !todo.done
+                        && todo.pr == Some(pr)
+                        && todo
+                            .owner
+                            .is_some_and(|owner| owner.kind == contracts::ActorKind::Ext)
+                })
+            })
+            .unwrap_or(false)
     }
 
     pub fn open_pr_todos_of(&self, actor: &str) -> Vec<u32> {

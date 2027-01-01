@@ -103,8 +103,8 @@ export const statechartMount = (controls: Controls, ask?: BlockSend): VisualMoun
 const drawnKinds = (ask?: BlockSend) =>
   new Map<string, VisualKind>([
     ["mermaid", { fullScreen: true, textWhenFocused: true, mount: lazy(renderers.mermaid, mountMermaid) }],
-    ["statechart", { fullScreen: true, textWhenFocused: false, mount: lazy(renderers.statechart, (api) => mountStatechart(api, undefined, ask)) }],
-    ["excalidraw", { fullScreen: true, textWhenFocused: false, mount: lazy(renderers.canvas, mountDrawing) }],
+    ["statechart", { fullScreen: true, textWhenFocused: false, wheelSurface: ".statechart-pane", mount: lazy(renderers.statechart, (api) => mountStatechart(api, undefined, ask)) }],
+    ["excalidraw", { fullScreen: true, textWhenFocused: false, wheelSurface: ".visual-drawing-surface", mount: lazy(renderers.canvas, mountDrawing) }],
   ]);
 
 export const visualKinds = (send: BlockSend = (_agent, _text, show) => { show({ kind: "nobody" }); }, record?: BlockPick) => {

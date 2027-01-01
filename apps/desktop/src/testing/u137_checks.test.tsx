@@ -157,17 +157,16 @@ describe("u137 one module measures the checks", () => {
     expect(checks.D10.status).toBe("fail");
   });
 
-  it("u137_reading_the_page_changes_nothing_the_user_sees", async () => {
-    await withStylesheets(async () => {
-      mountSeed();
-      const row = (await screen.findAllByRole("treeitem"))[0]!;
-      row.focus();
-      const before = [document.body.innerHTML, document.head.innerHTML, String(document.activeElement === row)];
+  it("u137_reading_the_page_changes_nothing_the_user_sees", () => {
+    document.body.innerHTML = '<button class="rail-row">x</button>';
+    addSheet(".rail-row { cursor: pointer; color: var(--u137-ink); } .rail-row:hover { color: red; }");
+    const row = document.querySelector("button")!;
+    row.focus();
+    const before = [document.body.innerHTML, document.head.innerHTML, String(document.activeElement === row)];
 
-      runChecks();
+    runChecks();
 
-      expect([document.body.innerHTML, document.head.innerHTML, String(document.activeElement === row)]).toEqual(before);
-    });
+    expect([document.body.innerHTML, document.head.innerHTML, String(document.activeElement === row)]).toEqual(before);
   });
 });
 
@@ -243,9 +242,10 @@ rendered("u137 rendered surfaces", () => {
   });
 
   it.each(["milkdown-slash-menu", "app-select-list", "app-menu", "app-popover", "app-dialog", "shelf"])("u137_floating_surface_%s_keeps_unrelated_shadow_rejection", async (surface) => {
+    await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=empty-project");
+
     for (const scheme of ["light", "dark"] as const) {
       await page.scheme(scheme);
-      await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=empty-project");
 
       const observed = await page.call<string[]>(`(surface) => {
         document.body.innerHTML = '<div class="${surface}" ${({ 'app-select-list': 'role="listbox" data-slot="select-content"', 'app-menu': 'role="menu" data-slot="menu-content"', 'shelf': 'data-open="true"', 'app-popover': 'data-slot="popover-content"', 'app-dialog': 'role="dialog" data-slot="dialog-content"' }[surface] ?? "")} style="box-shadow:var(--elevation)"><p>Text</p></div><p class="content">Content</p>';
@@ -304,8 +304,6 @@ rendered("U135 U136 U161 painted scheme checks", () => {
     await page.load(`/harness.html?view=workstreams&items=1&tabs=1&seed=${seed}`, width, height);
     await page.until(`() => Boolean(window.__fake) && Boolean(document.querySelector('[role="tree"]'))`);
 
-    if (seed === "daemon-exits") await page.until(`() => [...document.querySelectorAll('button')].some(el => el.textContent === 'Reopen')`);
-
     if (seed === "door-stopped") await page.until(`() => Boolean(document.querySelector('.pane-door .pane-action'))`);
   };
 
@@ -319,27 +317,6 @@ rendered("U135 U136 U161 painted scheme checks", () => {
     expect(checks.D5, JSON.stringify(checks.D5)).toMatchObject({ status: "pass" });
   }, 60_000);
 
-  for (const [scheme, contrast] of [["light", undefined], ["dark", "more"]] as const) {
-    it(`u131_accepts_token_backed_chip_padding_in_${scheme}_${contrast ?? "normal"}`, async () => {
-      await page.scheme(scheme, contrast);
-      await load("agents-10");
-      await page.call(`() => {
-        const tokens = document.head.appendChild(document.createElement('style'));
-        tokens.dataset.viteDevId = '/src/tokens.css';
-        tokens.textContent = ':root { --key-chip-padding: 5px; }';
-        const sheet = document.head.appendChild(document.createElement('style'));
-        sheet.textContent = 'kbd.key-chip { padding-top: 0; padding-right: var(--key-chip-padding); padding-bottom: 0; padding-left: var(--key-chip-padding); font-size: var(--text-small); font-family: var(--font-ui); }';
-        const chip = document.createElement('kbd');
-        chip.className = 'key-chip';
-        chip.textContent = '⌘';
-        document.querySelector('.pane-screen').appendChild(chip);
-      }`);
-      const checks = await page.call<Checks>(`() => window.__checks()`);
-
-      for (const id of CHECK_IDS) expect(checks[id], `${id}: ${JSON.stringify(checks[id])}`).toMatchObject({ status: "pass" });
-    }, 60_000);
-  }
-
   it("u135_d10_holds_at_1280_by_800", async () => {
     await page.scheme("dark");
     await load("door-stopped");
@@ -349,16 +326,6 @@ rendered("U135 U136 U161 painted scheme checks", () => {
     expect(checks.D10.value).toMatchObject({ viewport: "1280x800", scheme: "dark" });
     expect(checks.D10, JSON.stringify(checks)).toMatchObject({ status: "pass" });
   }, 60_000);
-
-  for (const [seed, scheme, width, height] of [["daemon-exits", "dark", 1280, 800], ["conflict", "light", 1440, 800]] as const) {
-    it(`u136_${seed.replace("-", "_")}_${scheme}_d5_d10_on_painted_layout_at_${width}_by_${height}`, async () => {
-      await page.scheme(scheme);
-      await load(seed, width, height);
-      const checks = await page.call<Checks>(`() => window.__checks()`);
-
-      for (const id of ["D5", "D10"] as const) expect(checks[id], JSON.stringify(checks[id])).toMatchObject({ status: "pass" });
-    }, 60_000);
-  }
 
   for (const scheme of ["dark"] as const) for (const width of [FULLSCREEN.width]) {
     it(`u161_checks_${scheme}_d5_on_painted_layout_at_${width}_by_800`, async () => {

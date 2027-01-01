@@ -11,7 +11,9 @@ pub(crate) use hook::{cut, launch_ack, owns, see, writes};
 pub(crate) use inbox::{REPLY_WITHIN, Reply, hand};
 pub(crate) use launch::{BIN, Request, discard, inbox_socket, launch};
 pub(crate) use limit::{marked, spent};
-pub(crate) use models::{GO_PREFIX, engine, is_free, models, quota_headroom, why_short};
+pub(crate) use models::{
+    GO_PREFIX, engine, is_free, models, quota_headroom, unlisted_provider, why_short,
+};
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN};
 
 pub(crate) use store::session_of;

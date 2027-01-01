@@ -57,7 +57,7 @@ async fn rm9142c_a_slow_save_after_the_reply_still_removes_the_agent() {
     .unwrap();
     drop(db);
 
-    let (_, _, deferred) = f
+    let (_, _, mut deferred) = f
         .agents
         .remove_deferred_with(
             contracts::Actor::user(),

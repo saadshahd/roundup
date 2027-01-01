@@ -7,9 +7,8 @@ impl Terminals {
 
     fn open_read_only_in(&self, owner: &str, cols: u16, rows: u16) -> Result<String, Error> {
         window(cols, rows)?;
-        let mut nonce = [0u8; 32];
-        getrandom::fill(&mut nonce).map_err(Error::internal)?;
-        let number = self.next.fetch_add(1, Ordering::SeqCst);
+        let incarnation = identity::fresh_incarnation()?;
+        let number = self.allocate();
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
         let (output, _) = broadcast::channel(OUTPUT_BACKLOG);
         self.shared.table()?.insert(
@@ -19,7 +18,7 @@ impl Terminals {
                 info: TerminalInfo {
                     program_pid: None,
                     id: number.to_string(),
-                    incarnation: nonce.iter().map(|byte| format!("{byte:02x}")).collect(),
+                    incarnation,
                     cwd: String::new(),
                     title: None,
                     program: "claude".to_owned(),

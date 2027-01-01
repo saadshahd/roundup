@@ -57,6 +57,8 @@ it.skipIf(output === null)("hu136_capture_states", async () => {
 
   await show(kept[1] ?? null, true);
   await page.until(`() => document.querySelectorAll('.panel-wait').length > 1`);
+  await page.call(`() => document.querySelectorAll('.panel-fold-trigger[data-closed], .panel-fold-trigger[aria-expanded="false"]').forEach(trigger => trigger.click())`);
+  await page.until(`() => document.querySelectorAll('.panel-wait').length >= 12`);
 
   const rows = await page.call<number>(`() => document.querySelectorAll('.panel-wait').length`);
 

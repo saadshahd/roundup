@@ -44,37 +44,58 @@ export const noiseOf = (path: string): NoiseKind | undefined => {
   return undefined;
 };
 
-export type ModuleGroup = { name: string; files: ChangedFile[]; total: number; added: number; removed: number; counted: boolean };
+export type GroupKind = "module" | "deleted" | "tests" | NoiseKind;
 
-export type Grouped = { modules: ModuleGroup[]; noise: { kind: NoiseKind; files: ChangedFile[]; total: number }[] };
+export type ModuleGroup = { kind: GroupKind; name: string; files: ChangedFile[]; total: number; added: number; removed: number; counted: boolean };
 
-const byPath = (a: ChangedFile, b: ChangedFile) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" });
+export type Grouped = readonly ModuleGroup[];
 
-export const scrollOrder = (files: readonly ChangedFile[]): ChangedFile[] => [...files.filter(file => !isTest(file.path)).sort(byPath), ...files.filter(file => isTest(file.path)).sort(byPath)];
+const LAST = ["deleted", "tests", "generated", "lockfile"] as const;
+
+const groupNames: Record<(typeof LAST)[number], string> = { deleted: copy.statusDeleted, tests: copy.tests, generated: copy.generated, lockfile: copy.lockfiles };
+
+export const groupKey = (group: Pick<ModuleGroup, "kind" | "name">): string => group.kind === "module" ? `m:${group.name}` : `k:${group.kind}`;
+
+export const isQuiet = (kind: GroupKind) => kind !== "module" && kind !== "tests";
+
+export const startsFolded = (file: ChangedFile) => file.status === "deleted" || noiseOf(file.path) !== undefined;
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+const byPath = (a: ChangedFile, b: ChangedFile) => byName(a.path, b.path);
+
+const groupOf = (kind: GroupKind, name: string, files: readonly ChangedFile[]): ModuleGroup => ({
+  kind,
+  name,
+  files: [...files].sort(byPath),
+  total: files.length,
+  added: files.reduce((sum, file) => sum + (file.counts?.added ?? 0), 0),
+  removed: files.reduce((sum, file) => sum + (file.counts?.removed ?? 0), 0),
+  counted: files.some(file => file.counts !== null),
+});
 
 export const groupModules = (files: readonly ChangedFile[]): Grouped => {
-  const modules = new Map<string, ChangedFile[]>();
-  const noise = new Map<NoiseKind, ChangedFile[]>();
+  const kept = new Set(files.flatMap(file => file.status !== "deleted" && noiseOf(file.path) === undefined ? [moduleOf(file.path)] : []));
 
-  const add = <K>(bucket: Map<K, ChangedFile[]>, key: K, file: ChangedFile) => bucket.set(key, [...bucket.get(key) ?? [], file]);
+  const kindOf = (file: ChangedFile): GroupKind => noiseOf(file.path) ?? (file.status === "deleted" && !kept.has(moduleOf(file.path)) ? "deleted" : isTest(file.path) ? "tests" : "module");
 
-  for (const file of files) {
-    const kind = noiseOf(file.path);
+  const kinds = Map.groupBy(files, kindOf);
+  const modules = Map.groupBy(kinds.get("module") ?? [], file => moduleOf(file.path));
 
-    if (kind) add(noise, kind, file); else add(modules, moduleOf(file.path), file);
-  }
+  return [
+    ...[...modules].sort(([a], [b]) => byName(a, b)).map(([name, list]) => groupOf("module", name, list)),
+    ...LAST.flatMap(kind => kinds.has(kind) ? [groupOf(kind, groupNames[kind], kinds.get(kind) ?? [])] : []),
+  ];
+};
 
-  return {
-    modules: [...modules].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })).map(([name, list]) => ({
-      name,
-      files: scrollOrder(list),
-      total: list.length,
-      added: list.reduce((sum, file) => sum + (file.counts?.added ?? 0), 0),
-      removed: list.reduce((sum, file) => sum + (file.counts?.removed ?? 0), 0),
-      counted: list.some(file => file.counts !== null),
-    })),
-    noise: (["generated", "lockfile"] as const).flatMap(kind => noise.has(kind) ? [{ kind, files: [...noise.get(kind) ?? []].sort(byPath), total: noise.get(kind)?.length ?? 0 }] : []),
-  };
+export const narrow = (grouped: Grouped, letters: string): Grouped => {
+  const wanted = letters.toLowerCase();
+
+  return grouped.flatMap(group => {
+    const files = group.files.filter(file => file.path.toLowerCase().includes(wanted));
+
+    return files.length > 0 ? [{ ...group, files }] : [];
+  });
 };
 
 export const hunkFunction = (lines: readonly string[], line: number): string | undefined => {

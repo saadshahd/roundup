@@ -12,18 +12,19 @@ import { refuseFailedPickUps } from "../dayResult";
 import { isRunning, type ExitState, type RailState } from "../../state/rail";
 import type { QueueView } from "../../state/queue";
 import type { createPhoneView } from "../../state/phone";
-import { goesLine, staysLine, judgeRemoval } from "./removal";
+import { goesLine, judgeRemoval } from "./removal";
 import { isMode } from "../layout";
 import { descendantsOf, railOrder } from "../../state/railTopology";
 import { isNotFound, railCommand } from "../railCommands";
 import type { Known, Removal } from "./removal";
 import { contextMenu, linkEntries } from "../../ui/contextMenu";
 import type { MenuEntry } from "../../ui/contextMenu";
-import { offered } from "./entries";
+import { extensionEntry, offered } from "./entries";
 import { createModeRestart } from "./modeRestart";
 import { createAgentRestart } from "./agentRestart";
 import type { Candidate } from "./entries";
 import { arranged } from "./arrange";
+import { createEngineEntries } from "./engineEntries";
 
 export type Removed = () => (() => void) | void;
 
@@ -54,8 +55,6 @@ type RailMenuDeps = {
   tell?: (id: string, words: string) => void;
   hold?: (id: string, words: string) => () => void;
 };
-
-const removeParams = ({ node: { id } }: Removing, scope: "this" | "all") => scope === "all" ? { id, scope } : { id };
 
 const needsConfirmation = (node: RailNode, exit: ExitState | null) =>
   isDoor(node) && isRunning(node, exit) &&
@@ -116,7 +115,7 @@ const dayEntries = (deps: CallDeps, node: RailNode): Candidate[] => {
 
   return [
     { when: scoped && asks > 0, id: "call-it-a-day", label: copy.callItADayFor(asks), run: reported(deps, node, async () => { const day = await deps.app.rpc("agent.callItADay", { scope: node.id }); deps.tell(node.id, copy.askTip(day.asked.length)); }) },
-    { when: scoped ? starts > 0 : exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(starts) : copy.pickUpFromNote, run: reported(deps, node, async () => { refuseFailedPickUps(await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null }), deps.rail.nodes); }) },
+    { when: scoped ? starts > 0 : exited > 0, id: "pick-up", label: scoped ? copy.pickUpStopped(starts) : copy.pickUpFromNote, run: reported(deps, node, async () => { refuseFailedPickUps(await deps.app.rpc("agent.pickUp", { id: scoped ? null : node.id, scope: scoped ? node.id : null, engine: null }), deps.rail.nodes); }) },
   ];
 };
 
@@ -140,7 +139,7 @@ const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "r
   const here = node.machine ?? null;
   const targets = [...(here === null ? [] : [null]), ...(machines?.() ?? []).filter(name => name !== here)];
 
-  return targets.map(machine => ({ id: `continue-on:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
+  return targets.map(machine => ({ id: `continue-on:machine:${machine ?? ""}`, label: machine ?? copy.thisMac, run: async () => {
     const lift = hold(node.id, copy.moving);
     const outcome = await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }).finally(lift);
 
@@ -151,11 +150,9 @@ const machineEntries = ({ app, rail, tell, hold }: Pick<RailMenuDeps, "app" | "r
 export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, known, projects, machines, tell = () => {}, hold = () => () => {} }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
-  const { restart } = createAgentRestart(app, rail, onFailure);
-  const refused = (error: Error, id: string) => onFailure(plainFailure(error), id, failureDetails(error));
+  const { restart } = createAgentRestart(app, rail, onFailure), refused = (error: Error, id: string) => onFailure(plainFailure(error), id, failureDetails(error));
   const { restartMode, restartRow, playRow, restartPending } = createModeRestart(app, rail, (node, exit) => requestRestart(node, exit));
-
-  const close = () => setState(null);
+  const engineEntries = createEngineEntries({ app, rail }, restartMode), close = () => setState(null);
 
   const open = (node: RailNode, exit: ExitState | null, x: number, y: number, removed?: Removed) => contextMenu(app, arranged(entries(node, exit, removed)), x, y);
 
@@ -180,12 +177,12 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
   const requestStop = askFirst("stop", stopNow);
   const requestRestart = askFirst("restart", restartNow);
 
-  const remove = async (current: Removing, scope: "this" | "all") => {
+  const remove = async (current: Removing) => {
     const id = current.node.id;
 
     const lift = rail.hide(hiddenBy(current));
     close();
-    const result = await applying(() => app.rpc("rail.remove", removeParams(current, scope)));
+    const result = await applying(() => app.rpc("rail.remove", { id }));
 
     if (result.kind === "refused") {
       lift();
@@ -232,13 +229,13 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     setState(current);
     flush();
-    const removal = current.node.kind === "workstream" ? await judgeRemoval(app, rail.nodes, current.node.id, new Set(), known()) : null;
+    const removal = current.node.kind === "workstream" ? await judgeRemoval(app, rail.nodes, current.node.id, known()) : null;
 
     if (state() !== current) return;
 
     const losses = lossesOf(rail, [current.node, ...rail.nodes.filter(node => removal?.removedIds.includes(node.id))]);
 
-    if (losses.length || removal?.unread.length || (removal !== null && staysLine(removal) !== null)) {
+    if (losses.length || removal?.unread.length || removal?.goes.openTodos || removal?.goes.running) {
       setState({ ...current, removal, losses });
 
       return;
@@ -279,7 +276,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
   const requestRemoveSelection = async (nodes: RailNode[], removed: Removed) => {
     if (state() !== null || removingSelection) return;
-    const ids = new Set(nodes.map(node => node.id));
     const [first, ...rest] = nodes.map(node => ({ ...node }));
 
     if (!first) return;
@@ -289,21 +285,21 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     const tree = rail.nodes;
     const lists = known();
-    const judgments = await Promise.all(chosen.flatMap(node => node.kind === "workstream" ? [judgeRemoval(app, tree, node.id, ids, lists).then(removal => ({ node, removal }))] : []));
+    const judgments = await Promise.all(chosen.flatMap(node => node.kind === "workstream" ? [judgeRemoval(app, tree, node.id, lists).then(removal => ({ node, removal }))] : []));
     const affected = new Set([...chosen.map(node => node.id), ...judgments.flatMap(({ removal }) => removal.removedIds)]);
 
     const losses = lossesOf(rail, railOrder(rail.nodes).filter(node => affected.has(node.id)));
 
-    const summary = [chosen.map(node => node.name).join("\n"), ...judgments.flatMap(({ node, removal }) => [goesLine(removal, node.name), staysLine(removal), ...removal.unread.map(list => copy.listUnread(list))]), ...losses].filter(Boolean).join("\n");
+    const summary = [chosen.map(node => node.name).join("\n"), ...judgments.flatMap(({ node, removal }) => [goesLine(removal, node.name), ...removal.unread.map(list => copy.listUnread(list))]), ...losses].filter(Boolean).join("\n");
     const stillUnread = judgments.flatMap(({ removal }) => removal.unread);
 
     if (state() !== reading) return;
 
-    if (losses.length === 0 && stillUnread.length === 0 && judgments.every(({ removal }) => !staysLine(removal))) return removeAtOnce({ kind: "remove-selection", nodes: chosen, removed, summary });
+    if (losses.length === 0 && stillUnread.length === 0) return removeAtOnce({ kind: "remove-selection", nodes: chosen, removed, summary });
     setState({ kind: "remove-selection", nodes: chosen, removed, summary });
   };
 
-  const confirm = (scope: "this" | "all") => {
+  const confirm = () => {
     const current = state();
 
     if (current === null) return;
@@ -311,7 +307,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     switch (current.kind) {
       case "stop": return stopNow(current.node);
       case "restart": return restartNow(current.node);
-      case "remove": return remove(current, scope);
+      case "remove": return remove(current);
       case "remove-selection": return removeSelection(current);
       case "reading-selection": return;
     }
@@ -362,13 +358,14 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
       renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge, tell }, node),
       { when: (hasConversation(node) && (running || node.kind !== "workstream")) || isMode(node), id: "restart", label: running ? copy.restart : copy.resume, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
       { when: isYolo(node) ? !isMode(node) && running : running ? (node.kind === "agent" ? node.can_switch_permissions : hasConversation(node)) : isDoor(node) && node.can_resume, id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => toggleYolo(restart, tell, node) },
+      ...engineEntries(node, run => reported({ app, rail, onFailure, acknowledge, tell }, node, run)),
       { when: canHandOff(node, exit), id: "hand-off", label: copy.handOff, run: () => handOff({ app, rail }, node) },
       { when: running, id: "stop", label: copy.stop, run: () => requestStop(node, exit) },
     ];
   };
 
   const entries = (node: RailNode, exit: ExitState | null, removed?: Removed): MenuEntry[] => {
-    if (node.kind === "extension" || node.kind === "group") return offered([renameEntry(node), ...(node.kind === "group" ? phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node) : []), ...extra(node)]);
+    if (node.kind === "extension" || node.kind === "group") return node.kind === "extension" ? [extensionEntry(node)] : offered([renameEntry(node), ...phoneEntries({ app, rail, onFailure, acknowledge, tell }, phone, node), ...extra(node)]);
     const remove: MenuEntry = { id: "remove", label: copy.remove, shortcut: "⇧⌘⌫", run: () => requestRemove(node, exit, removed) };
     const queued = node.kind === "workstream" ? queue.entryOf(node.id) : null;
 

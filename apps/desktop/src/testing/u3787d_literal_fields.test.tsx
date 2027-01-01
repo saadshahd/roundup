@@ -16,18 +16,31 @@ import { openProjectPage } from "./menuProbe";
 import { showPadsSearch, showShelfTab } from "./shelfTabs";
 import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
-import { saveAppSettings } from "../settings/preferences";
 
-const inventory = ["Project rename", "Agent rename", "Workstream rename", "Todo rename", "Pad rename", "Capture", "Import prompt", "Font family", "Switcher query", "Ask prompt", "Spawn prompt", "Mode prompt", "New Todo", "New Pad", "Todo title", "Todo body", "Todo comment", "Terminal rename", "New Workstream", "Project query", "Engine query", "Model query", "Owner query", "Blocker query", "Wait-for query", "Change note"] as const;
+const inventory = [
+  ["Todo title", "Todo body"],
+  ["Todo comment", "Blocker query"],
+  ["Agent rename", "Workstream rename", "Mode prompt", "Change note"],
+  ["New Todo", "New Pad", "Todo rename", "Pad rename"],
+  ["Font family"],
+  ["Spawn prompt"],
+  ["Project query", "Switcher query", "Capture", "Ask prompt"],
+  ["Owner query", "New Workstream", "Wait-for query"],
+  ["Project rename"],
+  ["Terminal rename"],
+  ["Import prompt"],
+] as const;
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => {
+it.each(inventory.map(fields => ({ fields, name: fields.join(", ") })))("u3787d_each_field_keeps_literal_input $name", async ({ fields }) => {
+  // SAFETY: widens a tuple of literal names to strings so any opening name can be looked up.
+  const has = (opening: string) => (fields as readonly string[]).includes(opening);
   const app = createFakeApp();
   app.add(path("p"));
   padReadStorage(path("p")).write({});
 
-  if (opening === "Project query") app.add(path("other"));
+  if (has("Project query")) app.add(path("other"));
   const daemon = app.of(path("p"));
   daemon.handlers["rail.tree"] = () => [workstream("home", { name: "Home" }), mode("mode", "Saved", { name: "Mode" }), agent("a", "idle", "ready", { name: "Original", worktree: { path: "/p/work", adopted: false, base: "main", branch: "work" } })];
   Object.assign(daemon.handlers, todoHandlers({ todos: [todo(1, { title: "Original" }), todo(2, { title: "Other" })] }, () => {}), padHandlers({ pads: [padOf("Original", USER)], history: [] }, () => {}));
@@ -39,15 +52,15 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   daemon.handlers["terminal.list"] = () => [info("term", { owner: path("p"), title: "Shell" })];
   daemon.handlers["terminal.open"] = () => ({ terminal_id: "term" });
 
-  if (opening === "Model query") await saveAppSettings({ engine: "chosen-engine" });
-
-  if (opening === "Font family") {
+  if (has("Font family")) {
     const { draftStorage } = await import("../state/storage");
     await draftStorage("app-settings").edit({ surface: "settings", object: "fontFamily", recipient: null }, { text: "recovered family", saved: "" }, null, "ordinary").retained;
   }
 
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} createEmulator={fakeEmulators().factory} prepareIdle={open => open.showView("terminal-tabs")} />);
   await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
+
+  for (const opening of fields) {
   let field: HTMLInputElement | HTMLTextAreaElement;
 
   if (opening === "Change note") {
@@ -67,12 +80,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   } else if (opening === "Project query") {
     leaderKey("KeyP");
     field = await screen.findByRole("combobox", { name: "Switch Project" });
-  } else if (opening === "Engine query" || opening === "Model query") {
-    window.dispatchEvent(new Event("open-app-settings"));
-    fireEvent.click(await screen.findByRole("tab", { name: "Agents" }));
-    const label = opening === "Engine query" ? "Engine" : "Model";
-    fireEvent.click(await screen.findByRole("button", { name: new RegExp(label) }));
-    field = await screen.findByRole("combobox", { name: label });
   } else if (opening === "Ask prompt") {
     fireEvent.keyDown(document.body, { key: "/", code: "Slash", metaKey: true });
     field = await screen.findByLabelText("Ask", { selector: '[role="textbox"]' });
@@ -206,6 +213,12 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   await settled();
 
   if (field.isConnected) expect(field.value).toBe(text);
+
+  if (field.isConnected) fireEvent.keyDown(field, { key: "Escape", code: "Escape" });
+  flush();
+  await settled();
+  }
+
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });
 

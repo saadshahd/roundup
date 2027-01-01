@@ -10,13 +10,13 @@ async fn ax11230c_todo_assign_takes_a_positional_agent_ref() {
     assert_eq!(code(&output), 0, "{}", err(&output));
     assert_eq!(
         request_of(&mut seen, "todo.assign").await,
-        json!({"id": 7, "owner": "worker"})
+        json!({"id": "7", "owner": "worker"})
     );
     let output = run.rup(&["todo", "assign", "7", "--owner", "me"]).await;
     assert_eq!(code(&output), 0, "{}", err(&output));
     assert_eq!(
         request_of(&mut seen, "todo.assign").await,
-        json!({"id": 7, "owner": "me"})
+        json!({"id": "7", "owner": "me"})
     );
 }
 

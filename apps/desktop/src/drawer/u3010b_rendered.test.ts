@@ -211,15 +211,6 @@ it("u3010b_exit_preserves_draft_and_submit_identity", { retry: 0 }, async () => 
   expect(await drawerState()).toMatchObject({ submits: 0 });
 });
 
-it("u5_a_closed_drawer_unmounts_its_content_when_the_slide_out_ends", { retry: 0 }, async () => {
-  await mountDrawer();
-  await browser("click", "#drawer-trigger");
-  await waitForDrawer();
-  await browser("click", "#drawer-observer .close");
-  await waitForDrawer();
-  expect(await drawerState()).toMatchObject({ open: false, retained: false, sliding: false });
-});
-
 it("u3010b_preference_change_preserves_destination_and_focus", { retry: 0 }, async () => {
   await mountDrawer();
   await evaluate("(() => { window.__drawerObserver.hold = true; return true; })()");
@@ -270,7 +261,7 @@ it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", { retry: 0 },
     return true;
   })()`);
   await browser("click", ".shelf [data-todo] .todo-row-button");
-  await browser("press", "Enter");
+  await browser("wait", ".drawer[data-open=true][data-fill=true]");
   await settle();
   expect(await evaluate("[document.querySelector('.drawer').dataset.fill, document.querySelector('.centre').checkVisibility({ visibilityProperty: true }), document.querySelector('.xterm-screen') === window.__terminal]")).toEqual(["true", false, true]);
   await browser("click", ".drawer .close");

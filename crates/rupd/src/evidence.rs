@@ -101,11 +101,22 @@ impl Daemon {
         if error.code != rpc::code::NOT_FOUND {
             return error;
         }
+        if is_report_key(text) {
+            return RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                format!(
+                    "`{text}` is a report key, not an Agent; `id` takes an Agent name, id or `me`"
+                ),
+            );
+        }
         let Some(message) = text
             .parse::<u32>()
             .ok()
             .and_then(|id| self.holder().ok()?.find(id).ok()?)
         else {
+            if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+                return self.left_the_rail(text, error).await;
+            }
             return error;
         };
         let agent = match self.rail().await {
@@ -116,19 +127,7 @@ impl Daemon {
             Some(node) => format!("use the Agent `{}`, or `me`", node.name),
             None => "use an Agent name or `me`".into(),
         };
-        let owned = text.to_owned();
-        let gone = self
-            .read_index(move |db| {
-                db.query_row(
-                    "SELECT 1 FROM instruction_revisions r WHERE r.agent = ?1 AND NOT EXISTS(SELECT 1 FROM nodes WHERE id = CAST(r.agent AS INTEGER)) LIMIT 1",
-                    [owned],
-                    |_| Ok(()),
-                )
-                .optional()
-            })
-            .await
-            .ok()
-            .flatten();
+        let gone = self.had_an_agent_id(text).await;
         let said = match gone {
             Some(_) => format!(
                 "Agent `{text}` is no longer on the Rail, and `{text}` is also a Message; {hint}"
@@ -136,6 +135,36 @@ impl Daemon {
             None => format!("`{text}` is a Message, but `id` takes an Agent; {hint}"),
         };
         RpcError::new(rpc::code::INVALID_PARAMS, said)
+    }
+
+    async fn had_an_agent_id(&self, text: &str) -> Option<()> {
+        let owned = text.to_owned();
+        self.read_index(move |db| {
+            db.query_row(
+                "SELECT 1 FROM instruction_revisions r WHERE r.agent = ?1 AND NOT EXISTS(SELECT 1 FROM nodes WHERE id = CAST(r.agent AS INTEGER)) LIMIT 1",
+                [owned],
+                |_| Ok(()),
+            )
+            .optional()
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    async fn left_the_rail(&self, text: &str, mut error: RpcError) -> RpcError {
+        if self.had_an_agent_id(text).await.is_none() {
+            return error;
+        }
+        let names = error
+            .message
+            .find("available Agent Rail names")
+            .map(|at| format!("; {}", &error.message[at..]))
+            .unwrap_or_default();
+        error.message = format!(
+            "Agent `{text}` is no longer on the Rail; `id` takes an Agent name, id or `me`{names}"
+        );
+        error
     }
 
     pub(crate) async fn reported_output(
@@ -518,4 +547,12 @@ pub(crate) fn report_delivery(
         (_, None) => "report does not name a submitted instruction; no instruction of this Work order is submitted yet".to_owned(),
     };
     Err(RpcError::conflict(&said))
+}
+
+fn is_report_key(text: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    text.strip_prefix("report-").is_some_and(|rest| {
+        let mut parts = rest.splitn(2, '-');
+        parts.next().is_some_and(digits) && parts.next().is_none_or(digits)
+    })
 }

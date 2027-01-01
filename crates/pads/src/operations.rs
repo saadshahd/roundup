@@ -372,7 +372,22 @@ impl Pads {
         let block = blocks
             .iter()
             .find(|block| block.name == p.block)
-            .ok_or_else(|| Error::not_found(format!("{} in pad {}", p.block, pad.name)))?;
+            .ok_or_else(|| {
+                let listed: Vec<String> = blocks.iter().map(|b| format!("“{}”", b.name)).collect();
+                Error::new(
+                    rpc::code::NOT_FOUND,
+                    format!(
+                        "Pad {} holds no pick block named “{}”; it holds {}",
+                        pad.name,
+                        p.block,
+                        if listed.is_empty() {
+                            "none".to_owned()
+                        } else {
+                            listed.join(", ")
+                        }
+                    ),
+                )
+            })?;
         let index = match p.letter.as_bytes() {
             [letter @ b'A'..=b'Z'] => usize::from(letter - b'A'),
             _ => {
@@ -482,6 +497,8 @@ pub(super) fn get(store: &Store, name: &str) -> Result<Pad, Error> {
         .ok_or_else(|| missing(&store.db, name))
 }
 
+const OTHER_PROJECT: &str = "; this Project only; to read a Pad of another Project use link_read (rup link read) with its roundup://pad/<name>?project=<key> link";
+
 pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
     let names: Vec<String> = match crate::store::list_in(db) {
         Ok(pads) => pads.into_iter().map(|pad| pad.name).collect(),
@@ -496,7 +513,7 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
         .rfind(|a| a.name.to_lowercase() == name.to_lowercase());
     if let Some(a) = archived {
         return Error::not_found(format!(
-            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}",
+            "pad {name}; Pad {} is archived; restore it with pad.restore {{operation: {}}}{OTHER_PROJECT}",
             a.name, a.operation
         ));
     }
@@ -520,6 +537,12 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
                 .map(|n| (words(n).intersection(&wanted).count(), n))
                 .collect();
             ranked.sort_by_key(|(shared, _)| std::cmp::Reverse(*shared));
+            let leader = match (ranked.first(), ranked.get(1)) {
+                (Some((top, lead)), runner) if *top >= 2 && runner.is_none_or(|(n, _)| n < top) => {
+                    format!("; closest by words is {lead}")
+                }
+                _ => String::new(),
+            };
             let listed = ranked
                 .iter()
                 .take(5)
@@ -527,8 +550,8 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
                 .collect::<Vec<_>>()
                 .join(", ");
             match names.len().saturating_sub(5) {
-                0 => format!("; Pads: {listed}"),
-                more => format!("; Pads: {listed}, and {more} more; pad.list shows all"),
+                0 => format!("{leader}; Pads: {listed}"),
+                more => format!("{leader}; Pads: {listed}, and {more} more; pad.list shows all"),
             }
         }
     };
@@ -549,13 +572,18 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
             a.name, a.operation
         )
     });
-    Error::not_found(format!("pad {name}{hint}{restore}"))
+    Error::not_found(format!("pad {name}{hint}{restore}{OTHER_PROJECT}"))
 }
+
+const FILLER: [&str; 13] = [
+    "a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with",
+];
 
 fn words(text: &str) -> std::collections::HashSet<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .map(str::to_lowercase)
+        .filter(|w| !FILLER.contains(&w.as_str()))
         .collect()
 }
 

@@ -39,8 +39,8 @@ fn require_readable(ctx: &Ctx, message: &Message) -> Result<(), Error> {
         return Ok(());
     }
     Err(Error::forbidden(format!(
-        "{} may not read message {}",
-        ctx.actor.id, message.id
+        "{} may not read message {}; it is between {} and {}",
+        ctx.actor.id, message.id, message.from.id, message.to
     )))
 }
 
@@ -70,12 +70,25 @@ fn require_kind(value: &Value) -> Result<(), RpcError> {
 }
 
 fn require_body(value: &Value) -> Result<(), RpcError> {
-    match value.as_object() {
-        Some(fields) if !fields.contains_key("body") => Err(RpcError::from(Error::invalid_params(
-            "missing field `body`; the Message's words go in `body`, not `text` or `message`",
-        ))),
-        _ => Ok(()),
+    const TAKEN: [&str; 5] = ["to", "kind", "body", "replyTo", "urgent"];
+    let Some(fields) = value.as_object() else {
+        return Ok(());
+    };
+    if fields.contains_key("body") {
+        return Ok(());
     }
+    let mut message = String::from(
+        "missing field `body`; the Message's words go in `body` and the Recipient's id in `to`, not `text` or `message`",
+    );
+    let stray: Vec<String> = fields
+        .keys()
+        .filter(|name| !TAKEN.contains(&name.as_str()))
+        .map(|name| format!("`{name}`"))
+        .collect();
+    if !stray.is_empty() {
+        message.push_str(&format!("; this method does not take {}", stray.join(", ")));
+    }
+    Err(RpcError::from(Error::invalid_params(message)))
 }
 
 #[async_trait]

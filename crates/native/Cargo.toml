@@ -57,6 +57,7 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = ["CA
 block2 = "0.6"
 objc2-user-notifications = { version = "0.3", optional = true }
 libc = "0.2"
+mach2 = "0.8"
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2"] }
 
 [lints.rust]

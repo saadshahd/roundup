@@ -27,6 +27,24 @@ async fn scene(run: &Run) -> Scene {
     }
 }
 
+async fn acts_told(run: &Run, scene: &Scene) {
+    let told = async {
+        loop {
+            let tree = run.call("rail.tree", Value::Null).await;
+            let may = |id: &String| {
+                let rows = tree.as_array().unwrap();
+                rows.iter()
+                    .any(|n| n["id"] == id.as_str() && n["can_call_it_a_day"] == true)
+            };
+            if scene.go.iter().chain([&scene.owner]).all(may) && !may(&scene.asking) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    rupd::test_support::within("the acts to reach the Rail", BOUND, told).await;
+}
+
 async fn user_call(run: &Run, preview: bool, agents: &[&str]) -> Value {
     run.call(
         "workstream.clear_finished",
@@ -90,6 +108,8 @@ async fn scl12256a_another_agents_call_is_forbidden() {
 async fn scl12256b_a_preview_names_who_goes_and_who_stays_and_changes_nothing() {
     let run = Run::start().await;
     let s = scene(&run).await;
+    run.settle().await;
+    acts_told(&run, &s).await;
     let before = run.call("rail.tree", Value::Null).await;
     let preview = user_call(&run, true, &names(&s)).await;
     assert_eq!(ids(&preview, "cleared"), s.go);

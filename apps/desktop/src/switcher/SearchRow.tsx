@@ -7,12 +7,12 @@ import { CHORD_ROWS } from "../keys/chords";
 import { KeyChip } from "../keys/KeyChip";
 import type { CapturedAction } from "../keys/registry";
 import { PAD_ICON } from "../shelf/frame";
-import { doorStatus, isDoor } from "../state/doorNode";
+import { doorStatus, isAsleep, isDoor } from "../state/doorNode";
 import { copy } from "./copy";
 import type { Row } from "./entries";
 import { Marked } from "./Marked";
 
-const isEnded = (node: RailNode): boolean => isDoor(node) && node.ended_by !== undefined;
+const isEnded = (node: RailNode): boolean => isDoor(node) && node.ended_by !== undefined && !isAsleep(node);
 
 const wordOf = (row: Row): string => {
   if (row.kind === "gone") return copy.kindAgent;

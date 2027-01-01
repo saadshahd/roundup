@@ -6,17 +6,17 @@ use super::*;
 
 #[async_trait]
 pub trait NoteInbox: Send + Sync {
-    fn has_inbox(&self, _agent: &str) -> bool {
+    async fn has_inbox(&self, _agent: &str) -> bool {
         true
     }
     async fn check(&self, agent: &str) -> Inbox;
-    fn admits(&self, _agent: &str, _from: &Actor) -> bool {
+    async fn admits(&self, _agent: &str, _from: &Actor) -> bool {
         true
     }
     fn fact_is_stale(&self, _door: &str, _body: &str) -> bool {
         false
     }
-    fn submitted(&self, _agent: &str, _from: &Actor) {}
+    async fn submitted(&self, _agent: &str, _from: &Actor) {}
     fn clear_draft(&self, _agent: &str) {}
     fn draft_idle_ms(&self, _agent: &str) -> Option<i64> {
         None
@@ -24,13 +24,20 @@ pub trait NoteInbox: Send + Sync {
     async fn typed(&self) {
         std::future::pending::<()>().await;
     }
-    fn session(&self, _agent: &str) -> Option<String> {
+    async fn session(&self, _agent: &str) -> Option<String> {
         None
     }
     fn content(&self, _agent: &str, entry: &Entry) -> Result<String, Inbox> {
         Ok(entry.content("", ""))
     }
-    fn previous(&self, _agent: &str) -> Result<Option<String>, Inbox> {
+    async fn renderer<'a>(
+        &'a self,
+        agent: &str,
+    ) -> Box<dyn Fn(&Entry) -> Result<String, Inbox> + Send + Sync + 'a> {
+        let agent = agent.to_owned();
+        Box::new(move |entry| self.content(&agent, entry))
+    }
+    async fn previous(&self, _agent: &str) -> Result<Option<String>, Inbox> {
         Ok(None)
     }
     fn open_jobs(
@@ -46,7 +53,7 @@ pub trait NoteInbox: Send + Sync {
     fn lost_children(&self, _agent: &str) -> Vec<(String, String, String)> {
         Vec::new()
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox>;
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox>;
     async fn prompt(&self, _agent: &str, _text: &str) -> Result<(), agents::PromptError> {
         Err(agents::PromptError::Rail(RpcError::internal(
             "typed delivery is not supported",
@@ -58,33 +65,33 @@ pub trait NoteInbox: Send + Sync {
     fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
-    fn take_door_interrupt(&self, _agent: &str) -> bool {
-        false
+    async fn take_preface(&self, _agent: &str) -> Option<&'static str> {
+        None
     }
 }
 
 #[async_trait]
 impl NoteInbox for agents::Agents {
-    fn has_inbox(&self, agent: &str) -> bool {
-        self.has_inbox(agent)
+    async fn has_inbox(&self, agent: &str) -> bool {
+        agents::Agents::has_inbox(self, agent).await
     }
 
     async fn check(&self, agent: &str) -> Inbox {
-        self.inbox_check(agent)
+        self.inbox_check(agent).await
     }
 
     fn fact_is_stale(&self, door: &str, body: &str) -> bool {
         agents::Agents::fact_is_stale(self, door, body)
     }
 
-    fn admits(&self, agent: &str, from: &Actor) -> bool {
-        !self.holds_behind_first_note(agent)
-            && (from.kind == contracts::ActorKind::User || self.input_started(agent))
+    async fn admits(&self, agent: &str, from: &Actor) -> bool {
+        !self.holds_behind_first_note(agent).await
+            && (from.kind == contracts::ActorKind::User || self.input_started(agent).await)
     }
 
-    fn submitted(&self, agent: &str, from: &Actor) {
+    async fn submitted(&self, agent: &str, from: &Actor) {
         if from.kind == contracts::ActorKind::User {
-            self.admit_input(agent);
+            self.admit_input(agent).await;
         }
     }
 
@@ -101,16 +108,19 @@ impl NoteInbox for agents::Agents {
         agents::Agents::user_typed(self).await;
     }
 
-    fn session(&self, agent: &str) -> Option<String> {
-        self.inbox_session(agent)
+    async fn session(&self, agent: &str) -> Option<String> {
+        self.inbox_session(agent).await
     }
 
-    fn content(&self, agent: &str, entry: &Entry) -> Result<String, Inbox> {
-        self.inbox_content(agent, entry)
+    async fn renderer<'a>(
+        &'a self,
+        agent: &str,
+    ) -> Box<dyn Fn(&Entry) -> Result<String, Inbox> + Send + Sync + 'a> {
+        self.inbox_renderer(agent).await
     }
 
-    fn previous(&self, agent: &str) -> Result<Option<String>, Inbox> {
-        self.inbox_previous(agent)
+    async fn previous(&self, agent: &str) -> Result<Option<String>, Inbox> {
+        self.inbox_previous(agent).await
     }
 
     fn open_jobs(
@@ -143,8 +153,8 @@ impl NoteInbox for agents::Agents {
             .collect()
     }
 
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inbox_write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inbox_write(agent, notes).await
     }
 
     async fn prompt(&self, agent: &str, text: &str) -> Result<(), agents::PromptError> {
@@ -159,8 +169,8 @@ impl NoteInbox for agents::Agents {
         agents::Agents::read_stop(self, agent, attempt, payload)
     }
 
-    fn take_door_interrupt(&self, agent: &str) -> bool {
-        agents::Agents::take_door_interrupt(self, agent)
+    async fn take_preface(&self, agent: &str) -> Option<&'static str> {
+        agents::Agents::take_preface(self, agent).await
     }
 }
 
@@ -178,7 +188,26 @@ impl Drop for TypedGuard<'_> {
     }
 }
 
-pub(crate) fn load_typed_queue(
+pub(crate) async fn load_typed_queue(
+    inner: &Inner,
+    agent: &str,
+    at: store::Binding,
+    pick: Pick,
+) -> Result<Vec<Message>, Error> {
+    let batch = typed_batch(inner, agent, at, pick)?;
+    let mut keep = Vec::new();
+    for m in batch {
+        if !failure::admitted(inner, agent, &m).await {
+            failure::hold(inner, &[m.id], Some(failure::AWAITING_INPUT));
+            continue;
+        }
+        failure::hold(inner, &[m.id], None);
+        keep.push(m);
+    }
+    Ok(keep)
+}
+
+fn typed_batch(
     inner: &Inner,
     agent: &str,
     at: store::Binding,
@@ -230,19 +259,8 @@ pub(crate) fn load_typed_queue(
         failure::record(inner, agent, failure::UNCONFIRMED);
     }
     let batch_ids = idle_batch(&fresh);
-    let mut keep = Vec::new();
-    for m in fresh {
-        if !batch_ids.contains(&m.id) {
-            continue;
-        }
-        if !failure::admitted(inner, agent, &m) {
-            failure::hold(inner, &[m.id], Some(failure::AWAITING_INPUT));
-            continue;
-        }
-        failure::hold(inner, &[m.id], None);
-        keep.push(m);
-    }
-    Ok(keep)
+    fresh.retain(|m| batch_ids.contains(&m.id));
+    Ok(fresh)
 }
 
 const HEADER_OPEN: &str = "[from";
@@ -342,7 +360,7 @@ pub(crate) async fn render_typed_batch(
     Ok(Some((empty_ids, pieces)))
 }
 
-pub(crate) fn landed(
+pub(crate) async fn landed(
     inner: &Inner,
     inbox: &dyn NoteInbox,
     agent: &str,
@@ -351,7 +369,7 @@ pub(crate) fn landed(
 ) {
     confirm_ids(inner, agent, ids);
     for note in notes.iter().filter(|note| ids.contains(&note.id)) {
-        inbox.submitted(agent, &note.from);
+        inbox.submitted(agent, &note.from).await;
         if note.from.kind == ActorKind::User {
             failure::rail_changed(inner);
         }
@@ -365,7 +383,7 @@ pub(crate) async fn deliver_typed(
     pick: Pick,
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
-    let notes = load_typed_queue(inner, agent, at, pick)?;
+    let notes = load_typed_queue(inner, agent, at, pick).await?;
     if notes.is_empty() {
         return Ok(());
     }
@@ -423,18 +441,27 @@ pub(crate) async fn deliver_typed(
         let ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
         return unsent(&ids, failure::NO_CHANNEL);
     }
+    let holder = match load_rail_nodes(inner).await {
+        Ok(nodes) => failure::busy_reason(
+            nodes
+                .iter()
+                .find(|node| node.id == agent)
+                .and_then(|node| node.status()),
+        ),
+        Err(_) => failure::RECEIVER_BUSY,
+    };
     let mut handed = 0;
     for (id, text) in &pieces {
         match inbox.hand_over(agent, *id, text).await {
             Handover::Typed => break,
             Handover::Delivered => {
-                landed(inner, inbox.as_ref(), agent, &notes, &[*id]);
+                landed(inner, inbox.as_ref(), agent, &notes, &[*id]).await;
                 handed += 1;
             }
             Handover::Unacked(_) => {
                 failure::typed_unreceipted(inner, agent, at, &[*id]);
                 let rest: Vec<u32> = pieces.iter().skip(handed + 1).map(|(id, _)| *id).collect();
-                unsent(&rest, failure::RECEIVER_BUSY)?;
+                unsent(&rest, holder)?;
                 return Ok(());
             }
         }
@@ -446,18 +473,18 @@ pub(crate) async fn deliver_typed(
     }
     let next_idle: Vec<u32> = pieces.split_off(1).iter().map(|(id, _)| *id).collect();
     if !next_idle.is_empty() {
-        unsent(&next_idle, failure::RECEIVER_BUSY)?;
+        unsent(&next_idle, holder)?;
     }
     let typed_ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
     let text = joined(&pieces);
     match inbox.prompt(agent, &text).await {
         Ok(()) => {
-            landed(inner, inbox.as_ref(), agent, &notes, &typed_ids);
+            landed(inner, inbox.as_ref(), agent, &notes, &typed_ids).await;
             failure::clear(inner, agent, failure::DRAFT_OPEN);
             failure::clear(inner, agent, failure::WRITE_FAILED);
             failure::forget_settled(inner)?;
         }
-        Err(PromptError::Busy { .. }) => unsent(&typed_ids, failure::RECEIVER_BUSY)?,
+        Err(PromptError::Busy { .. }) => unsent(&typed_ids, holder)?,
         Err(PromptError::Wait { wait, .. }) => {
             unsent(&typed_ids, failure::DRAFT_OPEN)?;
             if wait == agents::Wait::Draft {
@@ -499,14 +526,14 @@ mod ay9_tests {
 
     #[async_trait]
     impl NoteInbox for TypedOnlyInbox {
-        fn has_inbox(&self, _: &str) -> bool {
+        async fn has_inbox(&self, _: &str) -> bool {
             false
         }
         async fn check(&self, _: &str) -> Inbox {
             self.checks.fetch_add(1, Ordering::SeqCst);
             Inbox::Missing
         }
-        fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
+        async fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
             Err(Inbox::Missing)
         }
         async fn prompt(&self, agent: &str, text: &str) -> Result<(), PromptError> {
@@ -553,7 +580,7 @@ mod ay9_tests {
             .await
             .unwrap();
         assert_eq!(sent.status, MessageStatus::Pending);
-        assert_eq!(sent.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
+        assert_eq!(sent.waiting.as_deref(), Some(failure::BUSY_WORKING));
         assert_ne!(sent.waiting.as_deref(), Some(failure::INBOX_NOT_READY));
         assert_eq!(inbox.checks.load(Ordering::SeqCst), 0);
         assert!(lock(&inbox.typed).is_empty());
@@ -724,6 +751,10 @@ mod ay14_batch_tests {
 mod ay19_tests;
 
 #[cfg(test)]
+#[path = "note_inbox_ay35_tests.rs"]
+mod ay35_tests;
+
+#[cfg(test)]
 mod cw3_tests {
     use super::ay19_tests::{idle_agy, note};
     use super::*;
@@ -790,68 +821,8 @@ mod cw3_tests {
 }
 
 #[cfg(test)]
-mod dcl1b_tests {
-    use super::ay19_tests::{idle_agy, note};
-    use super::*;
-    use contracts::agent::{Channel, NodeId};
-    use contracts::message::Reason;
-
-    async fn unconfirmed() -> (Messages, Arc<super::ay19_tests::Typist>, Ctx, u32) {
-        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
-        let sent = messages.send(&ctx, note("hello")).await.unwrap();
-        {
-            let store = lock(&messages.inner.store);
-            store.record_flight(sent.id, sent.id).unwrap();
-            assert!(store.resend(sent.id).unwrap());
-            store.record_flight(sent.id, sent.id).unwrap();
-        }
-        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
-        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
-        (messages, typist, ctx, sent.id)
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn dcl1b_a_note_typed_once_and_never_confirmed_names_its_cause_and_is_never_typed_again()
-    {
-        let (messages, typist, _ctx, id) = unconfirmed().await;
-        assert!(lock(&typist.typed).is_empty());
-        assert_eq!(
-            messages.delivery_failure("agy-1"),
-            Some(failure::UNCONFIRMED)
-        );
-        let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
-        let shown = failure::with_waiting(&messages.inner, got).unwrap();
-        assert_eq!(shown.status, MessageStatus::Pending);
-        assert_eq!(shown.waiting.as_deref(), Some(failure::UNCONFIRMED));
-
-        messages.retry_delivery("agy-1").await;
-        assert!(lock(&typist.typed).is_empty());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn dcl1b_mark_done_by_an_agent_drops_the_unsent_notes_and_clears_the_failure() {
-        let (messages, typist, ctx, id) = unconfirmed().await;
-        let agent = Ctx {
-            actor: Actor {
-                kind: ActorKind::Agent,
-                id: "door-1".into(),
-                parent: None,
-            },
-            ..ctx
-        };
-        let dropped = messages
-            .drop_unsent(&agent, NodeId { id: "agy-1".into() })
-            .await
-            .unwrap();
-        assert_eq!(dropped.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
-        assert_eq!(dropped[0].status, MessageStatus::Dropped);
-        assert_eq!(dropped[0].reason, Some(Reason::Removed));
-        assert_eq!(messages.delivery_failure("agy-1"), None);
-
-        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
-        assert!(lock(&typist.typed).is_empty());
-    }
-}
+#[path = "note_inbox_dcl1b_tests.rs"]
+mod dcl1b_tests;
 
 #[cfg(test)]
 #[path = "note_inbox_op_tests.rs"]

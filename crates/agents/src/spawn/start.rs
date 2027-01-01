@@ -110,8 +110,8 @@ impl Agents {
     async fn launch_rows(&self, id: &str) -> Result<(RailNode, Option<String>, bool), RpcError> {
         let target = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(&target)?)?;
                 let machine = rail.get_machine()?;
                 let mcp = rail.get_mcp()?.on;
@@ -123,8 +123,8 @@ impl Agents {
     async fn brief_flags(&self) -> Result<(bool, bool), RpcError> {
         let on = self
             .shared
-            .on_core(here!(), |shared| {
-                Ok::<_, RpcError>(shared.rail().get_mcp()?.on)
+            .on_state(here!(), |state| {
+                Ok::<_, RpcError>(state.rail().get_mcp()?.on)
             })
             .await?;
         let mcp = models::mcp_on(self.shared.mcp_env.as_deref(), on);
@@ -154,10 +154,7 @@ impl Agents {
         let (prompt, machine) = (prompt.map(str::to_owned), node.machine());
         let (model, effort, rup) = (node.model(), node.effort(), self.launcher.rup().to_owned());
         let extra_dirs = Launcher::load_extra_dirs(&self.dir, id)?;
-        let role = match node.kind() {
-            NodeKind::Workstream => Role::Door,
-            _ => Role::Agent,
-        };
+        let role = role_of(node);
         let launching = unlaned().joined(move || {
             if adapter == models::Adapter::Agy {
                 return agy::launch(&agy::Request {
@@ -233,7 +230,16 @@ impl Agents {
         crate::worktree::spawn_trace(id, "exec", exec);
         self.shared.keep_spares_later();
         self.shared.refresh_remote_later();
-        self.shared.watch_channel(id, attempt.as_str());
+        let agy = adapter == models::Adapter::Agy;
+        self.shared
+            .watch_spawned(id, attempt.as_str(), agy.then_some(spawned.id.as_str()));
         Ok(spawned)
+    }
+}
+
+fn role_of(node: &RailNode) -> Role {
+    match node.kind() {
+        NodeKind::Workstream => Role::Door,
+        _ => Role::Agent,
     }
 }

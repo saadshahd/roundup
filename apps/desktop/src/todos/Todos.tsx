@@ -746,7 +746,7 @@ export const Todos = () => {
   };
 
   return (
-    <section data-history-region={shelf ? "shelf" : "todos"} aria-label={copy.todos} tabindex={inScope().length === 0 ? 0 : undefined} class="todos-tab" onContextMenu={todoMenu} ref={section}>
+    <section data-history-region={shelf ? "shelf" : "todos"} aria-label={copy.todos} tabindex={inScope().length === 0 ? 0 : -1} class="todos-tab" onContextMenu={todoMenu} ref={section}>
       <OwnerCommand active={active} selected={() => selection.focused() ?? (selection.selected().length === 1 ? selection.selected()[0] : undefined)} todos={todos} connected={connected} assign={assign} />
       <ScopeAction tab="todos">
         <TodoAuto home={selectedWorkstream} />

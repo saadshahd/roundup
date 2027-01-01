@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
 const HAND_OVER_DEADLINE: Duration = Duration::from_millis(500);
-const PERMISSION_DEADLINE: Duration = Duration::from_secs(3);
+pub(crate) const PERMISSION_DEADLINE: Duration = Duration::from_secs(3);
 
 mod agy_approve;
 mod ci_setup;
@@ -283,13 +283,20 @@ async fn permission_verdict(
     agent_id: &str,
     payload: &Value,
 ) -> Result<contracts::agent::PermissionVerdict, String> {
+    ask_permission_advice(agent_id, agents::cut_payload(payload)).await
+}
+
+pub(crate) async fn ask_permission_advice(
+    agent_id: &str,
+    payload: Value,
+) -> Result<contracts::agent::PermissionVerdict, String> {
     let client = identified(agent_id).await?;
     let reply = client
         .request(
             "agent.permissionAdvice",
             contracts::agent::PermissionParams {
                 id: agent_id.to_owned(),
-                payload: agents::cut_payload(payload),
+                payload,
             },
         )
         .await

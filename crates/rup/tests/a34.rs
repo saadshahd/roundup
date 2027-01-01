@@ -5,7 +5,7 @@ use daemon::start;
 use removal::{agent_in, pad_in, pads, todo_in, todos, workstream};
 use serde_json::{Value, json};
 #[tokio::test]
-async fn a34_done_todos_are_deleted_and_open_ones_move() {
+async fn a34_done_and_open_todos_are_deleted() {
     let project = start(&[]);
     let client = project.client().await;
     let ws = workstream(&client, "w").await;
@@ -19,39 +19,14 @@ async fn a34_done_todos_are_deleted_and_open_ones_move() {
     assert_eq!(
         removal,
         json!({
-            "removed": [{"id": finished.to_string(), "kind": "todo", "name": "finished"}],
-            "kept": [{"id": open.to_string(), "kind": "todo", "name": "open", "reason": "open"}],
+            "removed": [
+                {"id": finished.to_string(), "kind": "todo", "name": "finished"},
+                {"id": open.to_string(), "kind": "todo", "name": "open"},
+            ],
+            "kept": [],
         })
     );
-    let left = todos(&client).await;
-    assert_eq!(left.len(), 1);
-    assert_eq!((left[0].id, left[0].home.clone()), (open, None));
-}
-
-#[tokio::test]
-async fn a34_a_blocker_deleted_leaves_the_kept_todos_list() {
-    let project = start(&[]);
-    let client = project.client().await;
-    let ws = workstream(&client, "w").await;
-    let blocker = todo_in(&client, "blocker", Some(&ws), true).await;
-    let kept = todo_in(&client, "kept", Some(&ws), false).await;
-    client
-        .request(
-            "todo.setBlockers",
-            json!({ "id": kept, "blockers": [blocker] }),
-        )
-        .await
-        .unwrap();
-
-    client
-        .request("rail.remove", json!({ "id": ws }))
-        .await
-        .unwrap();
-
-    let left = todos(&client).await;
-    assert_eq!(left.len(), 1);
-    assert_eq!(left[0].blockers, Vec::<u32>::new());
-    assert!(!left[0].blocked);
+    assert!(todos(&client).await.is_empty());
 }
 
 #[tokio::test]
@@ -272,11 +247,6 @@ async fn a34_a_failed_todo_deletion_rolls_back_earlier_items_and_retries() {
 }
 
 #[tokio::test]
-async fn a34_a_failed_todo_move_rolls_back_earlier_items_and_retries() {
-    failed_storage_removal("project.db", "CREATE TRIGGER a34_fail BEFORE UPDATE OF home ON todos WHEN old.title = 'failure-open' BEGIN SELECT RAISE(FAIL, 'A34 Todo move'); END;").await;
-}
-
-#[tokio::test]
 async fn a34_a_failed_pad_deletion_rolls_back_earlier_items_and_retries() {
     failed_storage_removal("project.db", "CREATE TRIGGER a34_fail BEFORE DELETE ON pads WHEN old.name = 'b-failure' BEGIN SELECT RAISE(FAIL, 'A34 Pad delete'); END;").await;
 }
@@ -405,21 +375,6 @@ async fn failed_worktree_removal(failure: &str) {
         .unwrap();
     let db = rusqlite::Connection::open(project.data_dir().join("project.db")).unwrap();
     let second = &agents[1].1;
-    let late_commit = (failure == "advance").then(|| {
-        git_at(
-            project.dir.path(),
-            &[
-                "commit-tree",
-                "HEAD^{tree}",
-                "-p",
-                "HEAD",
-                "-m",
-                "A34 late commit",
-            ],
-        )
-        .trim()
-        .to_owned()
-    });
     let changed = wrapper_dir.path().join("changed");
     let change_script = wrapper_dir.path().join("change.py");
     if failure == "tree" {
@@ -450,10 +405,6 @@ async fn failed_worktree_removal(failure: &str) {
             "[ \"$1\" = update-ref ] && [ \"$2\" = -d ] && [ \"$3\" = 'refs/heads/{}' ]",
             second.branch
         ),
-        "advance" => format!(
-            "[ \"$1\" = update-ref ] && [ \"$2\" = -d ] && [ \"$3\" = 'refs/heads/{}' ]",
-            second.branch
-        ),
         "judgement" => format!("[ \"$1\" = status ] && [ . -ef '{}' ]", second.path),
         "rail" => {
             db.execute_batch("CREATE TRIGGER a34_fail BEFORE DELETE ON nodes WHEN old.kind = 'workstream' BEGIN SELECT RAISE(FAIL, 'A34 last step'); END;").unwrap();
@@ -461,15 +412,7 @@ async fn failed_worktree_removal(failure: &str) {
         }
         _ => unreachable!(),
     };
-    let reject = if let Some(commit) = &late_commit {
-        format!(
-            "'{}' update-ref 'refs/heads/{}' '{}'; exec '{}' \"$@\"",
-            real_git.trim(),
-            second.branch,
-            commit,
-            real_git.trim()
-        )
-    } else if failure == "tree" {
+    let reject = if failure == "tree" {
         format!(
             "mkdir -p '{}'; printf 'external files\\n' > '{}/external'; python3 '{}'; touch '{}'; exec '{}' \"$@\"",
             agents[0].1.path,
@@ -532,32 +475,7 @@ async fn failed_worktree_removal(failure: &str) {
     );
     assert_eq!(git_at(project.dir.path(), &["branch", "--list"]), branches);
     let actual_worktrees = git_at(project.dir.path(), &["worktree", "list", "--porcelain"]);
-    if let Some(commit) = &late_commit {
-        let original = git_at(project.dir.path(), &["rev-parse", "HEAD"])
-            .trim()
-            .to_owned();
-        let expected = worktrees
-            .split("\n\n")
-            .map(|record| {
-                if record
-                    .lines()
-                    .any(|line| line == format!("branch refs/heads/{}", second.branch))
-                {
-                    record.replace(&original, commit)
-                } else {
-                    record.to_owned()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        assert_eq!(actual_worktrees, expected);
-        assert_eq!(
-            git_at(project.dir.path(), &["rev-parse", &second.branch]).trim(),
-            commit
-        );
-    } else {
-        assert_eq!(actual_worktrees, worktrees);
-    }
+    assert_eq!(actual_worktrees, worktrees);
     for ((_, w), identity) in agents.iter().zip(&identities) {
         let path = std::path::Path::new(&w.path);
         assert_eq!(
@@ -613,34 +531,12 @@ async fn failed_worktree_removal(failure: &str) {
     if failure == "rail" {
         db.execute_batch("DROP TRIGGER a34_fail").unwrap();
     }
-    if late_commit.is_some() {
-        let error = client
-            .request("rail.remove", json!({ "id": ws }))
-            .await
-            .unwrap_err();
-        assert_eq!(error.code, rpc::code::CONFLICT);
-    } else {
-        client
-            .request("rail.remove", json!({ "id": ws }))
-            .await
-            .unwrap();
-    }
+    client
+        .request("rail.remove", json!({ "id": ws }))
+        .await
+        .unwrap();
     let left = client.request("rail.tree", Value::Null).await.unwrap();
-    if let Some(commit) = &late_commit {
-        let kept = left
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == agents[1].0)
-            .unwrap();
-        assert_eq!(kept["parent"], ws);
-        assert!(std::path::Path::new(&second.path).exists());
-        assert_eq!(
-            git_at(project.dir.path(), &["rev-parse", &second.branch]).trim(),
-            commit
-        );
-        assert!(std::path::Path::new(&agents[0].1.path).exists());
-    } else if failure == "tree" {
+    if failure == "tree" {
         assert_eq!(left.as_array().unwrap().len(), 1);
         assert_eq!(left[0]["id"], agents[0].0);
         assert!(left[0]["parent"].is_null());
@@ -694,6 +590,10 @@ async fn n18_removal_commits_all_concerns_once() {
         .request("events.subscribe", Value::Null)
         .await
         .unwrap();
+    while tokio::time::timeout(Duration::from_millis(500), client.next_event())
+        .await
+        .is_ok()
+    {}
     client
         .request("rail.remove", json!({ "id": ws }))
         .await
@@ -717,33 +617,24 @@ async fn n18_removal_commits_all_concerns_once() {
         );
         seen.push(serde_json::to_value(event.data).unwrap());
     }
-    assert_eq!(
-        seen,
-        serde_json::to_value(vec![
-            EventData::RailChanged,
-            EventData::TodoDeleted(contracts::todo::TodoId { id: done }),
-            EventData::TodoUpdated(
-                serde_json::from_value::<contracts::todo::Todo>(
-                    client
-                        .request("todo.get", json!({"id": open}))
-                        .await
-                        .unwrap()
-                )
-                .unwrap()
-                .into()
-            ),
-            EventData::PadDeleted(contracts::pad::PadName {
-                name: "deleted".into()
-            }),
-            EventData::PadDeleted(contracts::pad::PadName {
-                name: "moved".into()
-            }),
-        ])
-        .unwrap()
-        .as_array()
-        .unwrap()
-        .clone()
-    );
+    let mut expected = serde_json::to_value(vec![
+        EventData::RailChanged,
+        EventData::TodoDeleted(contracts::todo::TodoId { id: done }),
+        EventData::TodoDeleted(contracts::todo::TodoId { id: open }),
+        EventData::PadDeleted(contracts::pad::PadName {
+            name: "deleted".into(),
+        }),
+        EventData::PadDeleted(contracts::pad::PadName {
+            name: "moved".into(),
+        }),
+    ])
+    .unwrap()
+    .as_array()
+    .unwrap()
+    .clone();
+    seen.sort_by_key(ToString::to_string);
+    expected.sort_by_key(ToString::to_string);
+    assert_eq!(seen, expected);
     assert!(
         tokio::time::timeout(Duration::from_millis(100), async {
             let event = client.next_event().await;
@@ -770,11 +661,6 @@ async fn n18_removal_commits_all_concerns_once() {
             .collect();
         assert_eq!(writes.len(), 1);
     }
-}
-
-#[tokio::test]
-async fn a34_a_late_branch_advance_is_kept_without_losing_earlier_worktrees() {
-    failed_worktree_removal("advance").await;
 }
 
 #[tokio::test]

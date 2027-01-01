@@ -23,7 +23,7 @@ pub(super) type AdmittedWrite = (
 
 impl Shared {
     pub(super) fn admit(
-        shared: &Shared,
+        state: &crate::core::State<'_>,
         want: &Admission,
     ) -> Result<
         ControlFlow<AdmittedWrite, tokio::sync::watch::Receiver<Option<FirstSteerCompletion>>>,
@@ -33,7 +33,8 @@ impl Shared {
             id: want.id.clone(),
             name: name.to_owned(),
         };
-        let mut runs = shared.runs();
+        let shared = state.shared();
+        let mut runs = state.runs();
         let Some(Slot::Running(run)) = runs.slot_mut(&want.id) else {
             return Err(SteerError::Refused(match runs.slot(&want.id) {
                 Some(Slot::Starting { .. } | Slot::Resuming { .. }) => PromptError::Busy {
@@ -105,7 +106,8 @@ impl Shared {
                 kind,
             }));
         }
-        let ahead = run.first().pending() && want.first.is_none();
+        let ahead =
+            run.first().pending() && run.first().awaiting_first_turn() && want.first.is_none();
         if ahead
             && matches!(kind, Kind::Idle | Kind::Error | Kind::Done)
             && run.first().acknowledged()

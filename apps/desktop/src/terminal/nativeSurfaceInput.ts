@@ -561,25 +561,27 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
     action: "down" | "move" | "up",
     event: PointerEvent,
     clickCountOverride?: number,
-  ): void => {
-    if (!canSendSurfaceInput()) return;
+  ): Promise<void> | undefined => {
+    if (!canSendSurfaceInput()) return undefined;
 
     const point = surfacePoint(deps.surface, event);
     const button = action === "move" ? moveButton(event.buttons) : event.button;
 
-    void deps.sendNativeMouse({
-      terminalId: deps.surfaceId(),
-      action,
-      button,
-      clickCount: clickCountOverride ?? event.detail,
-      x: point.x,
-      y: point.y,
-      ...mouseMods(event),
-      deltaX: null,
-      deltaY: null,
-      precise: null,
-      deltaMode: null,
-    });
+    return (
+      deps.sendNativeMouse({
+        terminalId: deps.surfaceId(),
+        action,
+        button,
+        clickCount: clickCountOverride ?? event.detail,
+        x: point.x,
+        y: point.y,
+        ...mouseMods(event),
+        deltaX: null,
+        deltaY: null,
+        precise: null,
+        deltaMode: null,
+      }) ?? undefined
+    );
   };
 
   const scroll = createNativeScrollCoalescer(deps, canSendSurfaceInput);
@@ -614,30 +616,31 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
   };
 
   let pendingMove: { event: PointerEvent } | null = null;
-  let moveFrame: number | null = null;
+  let moveInFlight = false;
 
   const cancelMove = (): void => {
-    if (moveFrame !== null) {
-      cancelAnimationFrame(moveFrame);
-      moveFrame = null;
-    }
-
     pendingMove = null;
+  };
+
+  const flushMove = (): void => {
+    if (moveInFlight || !pendingMove || deps.isDisposed()) return;
+
+    const next = pendingMove;
+    pendingMove = null;
+    const promise = sendMouse("move", next.event);
+
+    if (!promise) return;
+
+    moveInFlight = true;
+    void promise.finally(() => {
+      moveInFlight = false;
+      flushMove();
+    });
   };
 
   const queueMove = (event: PointerEvent): void => {
     pendingMove = { event };
-
-    if (moveFrame === null) {
-      moveFrame = requestAnimationFrame(() => {
-        moveFrame = null;
-
-        if (pendingMove && !deps.isDisposed()) {
-          sendMouse("move", pendingMove.event);
-          pendingMove = null;
-        }
-      });
-    }
+    flushMove();
   };
 
   makeEventListener(window, "resize", deps.scheduleRectSync);

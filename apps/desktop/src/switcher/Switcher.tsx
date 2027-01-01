@@ -367,7 +367,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     selectOnFocus = true;
     openedFrom = document.activeElement;
     openingFocus = captureFocus(true);
-    setOpening({ selected: rail.selected(), covered: connected.settingsView.open() || focusTarget("rail.region")?.closest("[inert], .window[data-main-area]") != null, actions: captureActions(document.activeElement).filter(action => action.searchable) });
+    setOpening({ selected: rail.selected(), covered: connected.settingsView.open() || focusTarget("rail.region")?.closest("[inert], .window:has([data-main-area])") != null, actions: captureActions(document.activeElement).filter(action => action.searchable) });
     props.onOpen();
     setOpen(true);
     type(query ?? text());

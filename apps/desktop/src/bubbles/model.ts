@@ -28,8 +28,17 @@ export const samePlaces = (a: Record<string, Place>, b: Record<string, Place>): 
   });
 };
 
-export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writable: () => boolean, rail?: { revealTerminal?: ((id: string) => void) | undefined }) => {
-  let latest = store.read();
+const placesAfter = (moves: Renumbering, places: Record<string, Place>): Record<string, Place> => Object.fromEntries(Object.entries(places).flatMap(([id, place]) => {
+  const now = renumbered(moves, id);
+
+  return now === null ? [] : [[now, place]];
+}));
+
+export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writable: () => boolean, rail?: { revealTerminal?: ((id: string) => void) | undefined }, moves: Renumbering = new Map()) => {
+  let latest = placesAfter(moves, store.read());
+
+  if (moves.size > 0) store.write(latest);
+
   const [shownPlaces, showPlaces] = createSignal<Record<string, Place>>(latest, { ownedWrite: true });
 
   const places = (): Record<string, Place> => {
@@ -114,11 +123,7 @@ export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writ
   };
 
   const renumber = (moves: Renumbering): void => {
-    commitPlaces(Object.fromEntries(Object.entries(latest).flatMap(([id, place]) => {
-      const now = renumbered(moves, id);
-
-      return now === null ? [] : [[now, place]];
-    })));
+    commitPlaces(placesAfter(moves, latest));
 
     hold(Object.fromEntries(Object.entries(kept).filter(([, id]) => id === null || !moves.has(id))));
   };

@@ -70,12 +70,8 @@ describe("u3718 a Todo dragged to the Rail", () => {
     await lane.capture("shelf-owner", "new-todo-field");
     await lane.browser("press", "Escape");
   }, 120_000);
-});
 
-it("u3515c_todo_nesting_excludes_self_descendants_and_unchanged_placement", async () => {
-  const lane = await openLane(1512, "dark", "u3515-nesting", false, null);
-
-  try {
+  it("u3515c_todo_nesting_excludes_self_descendants_and_unchanged_placement", async () => {
     await lane.seedTodos(["parent", "child", "grandchild", "sibling"], false, "empty-project");
     const [parent, child, grandchild, sibling] = await lane.order();
     await lane.evaluate(`(async () => {
@@ -114,5 +110,5 @@ it("u3515c_todo_nesting_excludes_self_descendants_and_unchanged_placement", asyn
     expect((await lane.calls()).filter(call => ["todo.setBlockers", "todo.reorder", "todo.assign"].includes(call.method))).toEqual([
       { method: "todo.reorder", params: { id: sibling, before: parent } },
     ]);
-  } finally { await lane.close(); }
-}, 90_000);
+  }, 90_000);
+});

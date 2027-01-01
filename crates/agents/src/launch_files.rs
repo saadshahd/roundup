@@ -21,7 +21,30 @@ pub(crate) fn replace_text(path: &Path, text: &str) -> std::io::Result<()> {
     replace_bytes(path, text.as_bytes(), true)
 }
 
+#[cfg(feature = "test-support")]
+type WriteHook = std::sync::Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
+
+#[cfg(feature = "test-support")]
+static WRITE_HOOK: std::sync::Mutex<Option<WriteHook>> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "test-support")]
+pub fn set_write_hook(hook: Option<WriteHook>) {
+    *WRITE_HOOK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = hook;
+}
+
 fn replace_bytes(path: &Path, bytes: &[u8], durable: bool) -> std::io::Result<()> {
+    #[cfg(feature = "test-support")]
+    {
+        let hook = WRITE_HOOK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(hook) = hook {
+            hook(path)?;
+        }
+    }
     let parent = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)?;
     let mut staged = tempfile::NamedTempFile::new_in(parent)?;

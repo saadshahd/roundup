@@ -17,15 +17,18 @@ const GUARD_PARAMS = {
 	talks: z.undefined(),
 	clear: z.undefined(),
 	reviews: z.strictObject({ review: z.enum(REVIEWS) }),
+	alone: z.undefined(),
+	skipped: z.strictObject({ step: z.string().min(1) }),
+	counted: z.strictObject({ step: z.string().min(1), atLeast: z.int().positive() }),
 } as const;
 
-type MachineReads = { readonly touched: Touched; readonly talks: boolean; readonly clear?: boolean | undefined; readonly review?: string | undefined };
+type MachineReads = { readonly touched: Touched; readonly talks: boolean; readonly clear?: boolean | undefined; readonly review?: string | undefined; readonly alone?: boolean | undefined; readonly skipped?: readonly string[] | undefined; readonly visits?: Readonly<Record<string, number>> | undefined };
 
 const NO_RUN: MachineReads = { touched: noChange, talks: false };
 
 type Guard = (args: { readonly event: { readonly type: string } }, params: Json) => boolean;
 
-const guardsOf = ({ touched, talks, clear, review }: MachineReads) => ({
+const guardsOf = ({ touched, talks, clear, review, alone, skipped, visits }: MachineReads) => ({
 	touches: (_, params) => {
 		const { paths } = GUARD_PARAMS.touches.parse(params);
 
@@ -33,6 +36,13 @@ const guardsOf = ({ touched, talks, clear, review }: MachineReads) => ({
 	},
 	talks: () => talks,
 	clear: () => clear === true,
+	alone: () => alone === true,
+	skipped: (_, params) => skipped?.includes(GUARD_PARAMS.skipped.parse(params).step) === true,
+	counted: (_, params) => {
+		const { step, atLeast } = GUARD_PARAMS.counted.parse(params);
+
+		return (visits?.[step] ?? 0) >= atLeast;
+	},
 	reviews: (_, params) => review !== undefined && GUARD_PARAMS.reviews.parse(params).review === review,
 } satisfies Record<string, Guard>);
 
@@ -40,8 +50,10 @@ const invokedSources = (kind: Kind, fallback: AnyActorLogic, sources: Readonly<R
 	Object.fromEntries(Object.values(kind.machine.states).flatMap(({ invoke }) => (invoke ? [[invoke.src, sources[invoke.src] ?? fallback]] : [])));
 
 export const kindMachine = (kind: Kind, sources: Readonly<Record<string, AnyActorLogic>> = {}, reads: MachineReads = NO_RUN): AnyStateMachine => {
+	const states = Object.fromEntries(Object.entries(kind.machine.states).map(([name, { end, ...node }]) => [name, node]));
+
 	// SAFETY: the zod machine schema is a subset of xstate's MachineJSON, and machineFromJSON validates the rest.
-	return machineFromJSON(kind.machine as Parameters<typeof machineFromJSON>[0], { actors: invokedSources(kind, placeholder, sources), guards: guardsOf(reads) });
+	return machineFromJSON({ ...kind.machine, states } as Parameters<typeof machineFromJSON>[0], { actors: invokedSources(kind, placeholder, sources), guards: guardsOf(reads) });
 };
 
 type StepResult = "done" | "error" | (string & {});
@@ -94,3 +106,7 @@ const DONE_LINE = /^[ \t]*(?:#+[ \t]*|\*\*)?(?:done when|done means|acceptance|d
 export const isClear = (body: string): boolean => BUILD_LINE.test(body) && DONE_LINE.test(body);
 
 export const talksAt = (kind: Kind, state: string): boolean => kind.machine.states[state]?.tags?.includes("talk") === true;
+
+export const typedEnd = (kind: Kind): "merged" | "answer" | undefined => Object.values(kind.machine.states).find((node) => node.end !== undefined)?.end;
+
+export const isTyped = (kind: Kind): boolean => typedEnd(kind) !== undefined;

@@ -197,6 +197,8 @@ pub enum PinCheckKind {
     description = "A8646a: the latest verdict on pin fact number `fact` (1-based). `note` is one or two lines,\npresent for `drifted` and `clashed`."
 )]
 pub struct PinCheck {
+    #[serde(deserialize_with = "fact_number")]
+    #[specta(type = u32)]
     pub fact: u32,
     pub kind: PinCheckKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,6 +210,14 @@ pub struct PinCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = bool)]
     pub fixed: Option<bool>,
+}
+
+fn fact_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = <serde_json::Value as Deserialize>::deserialize(deserializer)?;
+    Ok(value
+        .as_u64()
+        .and_then(|number| u32::try_from(number).ok())
+        .unwrap_or(0))
 }
 
 fn verdicts_required(schema: &mut schemars::Schema) {
@@ -227,6 +237,9 @@ fn verdicts_required(schema: &mut schemars::Schema) {
 pub struct CheckReportParams {
     pub agent: String,
     #[serde(default)]
+    #[schemars(
+        description = "Required. One `{fact, kind, note?}` entry per pin fact you judge, for example `{\"fact\":1,\"kind\":\"held\"}`. An empty list is refused."
+    )]
     pub verdicts: Vec<PinCheck>,
 }
 
@@ -304,7 +317,7 @@ pub struct CreateModeParams {
     pub prompt: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type, JsonSchema)]
 #[schemars(
     description = "LC7: names by kind. As a call's parameter, the extras to add; as the result of `agent.extras`,\nthe names that exist."
 )]
@@ -315,6 +328,57 @@ pub struct Extras {
     pub plugins: Vec<String>,
     #[serde(default)]
     pub mcp: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ExtrasShape {
+    #[serde(default)]
+    skills: Vec<String>,
+    #[serde(default)]
+    plugins: Vec<String>,
+    #[serde(default)]
+    mcp: Vec<String>,
+}
+
+impl<'de> Deserialize<'de> for Extras {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, Visitor, value::MapAccessDeserializer};
+
+        struct ExtrasVisitor;
+
+        fn shape<E: Error>(found: &str) -> E {
+            E::custom(format!(
+                "extras takes an object such as {{\"mcp\":[\"atlassian\"]}}, with skills, plugins and mcp each a list of names, not {found}"
+            ))
+        }
+
+        impl<'de> Visitor<'de> for ExtrasVisitor {
+            type Value = Extras;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an object of skills, plugins and mcp name lists")
+            }
+
+            fn visit_str<E: Error>(self, _: &str) -> Result<Extras, E> {
+                Err(shape("a string"))
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, _: A) -> Result<Extras, A::Error> {
+                Err(shape("a list"))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Extras, A::Error> {
+                let raw = ExtrasShape::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(Extras {
+                    skills: raw.skills,
+                    plugins: raw.plugins,
+                    mcp: raw.mcp,
+                })
+            }
+        }
+
+        deserializer.deserialize_any(ExtrasVisitor)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
@@ -423,13 +487,15 @@ pub struct HandoffParams {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "PU2, PU4: the exited Agent `id` to start afresh from its pickup note, or every such Agent\nunder `scope`, a Workstream's id or `\"project\"`."
+    description = "PU2, PU4: the exited Agent `id` to start afresh from its pickup note, or every such Agent\nunder `scope`, a Workstream's id or `\"project\"`. PU13: with `engine`, a Door `id` starts afresh on that Engine."
 )]
 pub struct PickUpParams {
     #[serde(default)]
     pub id: Option<String>,
     #[serde(default)]
     pub scope: Option<String>,
+    #[serde(default)]
+    pub engine: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

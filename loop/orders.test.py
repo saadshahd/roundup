@@ -87,6 +87,101 @@ class Call(unittest.TestCase):
             self.assertEqual(sleep.call_args.args[0], 42)
 
 
+def at(second):
+    return f'2026-12-31T10:00:{second:02d}Z'
+
+
+def actor(login):
+    """`login` as GraphQL names an actor: an App is a `Bot` without `[bot]`."""
+    return dict(login=login.removesuffix('[bot]'), __typename='Bot' if login.endswith('[bot]') else 'User')
+
+
+def stranger_read(given=('saadshahd',), edits=(), renames=(), **changes):
+    """A stranger's Issue as one `ACCEPTANCE` read gives it: thumbs-ups by `given` at second 10, body `edits` and title
+    `renames` as (login, time)."""
+    return dict(dict(title='Seen title', body=issue()['body'], lastEditedAt=edits[-1][1] if edits else None,
+                     editor=actor(edits[-1][0]) if edits else None,
+                     userContentEdits=dict(pageInfo=dict(hasNextPage=False), nodes=[dict(editedAt=when, editor=actor(who)) for who, when in edits]),
+                     timelineItems=dict(pageInfo=dict(hasPreviousPage=False), nodes=[dict(createdAt=when, actor=actor(who)) for who, when in renames]),
+                     reactions=dict(nodes=[dict(createdAt=at(10), user=dict(login=login)) for login in given])), **changes)
+
+
+def answering(found):
+    """A `gh` that answers a GraphQL query with `found` for each Issue it asks about."""
+    return lambda *args: dict(data=dict(repository={f'i{n}': found for n in re.findall(r'\bi(\d+):issue', args[-1])}))
+
+
+STRANGER = dict(user=dict(login='mallory'), title='Swapped title', body='Swapped body')
+
+
+class Accepted(unittest.TestCase):
+    def state(self, found, **changes):
+        [admitted] = orders.admit([issue(**STRANGER | changes)], answering(found))
+        [row] = orders.classify([admitted], {}, [])
+        return row['state']
+
+    def test_l128_only_the_users_own_thumbs_up_accepts_a_strangers_issue(self):
+        self.assertEqual(self.state(stranger_read()), 'ready')
+        for given in ((), ('github-actions[bot]',), ('claude[bot]',), ('mallory',), ('someone', 'github-actions')):
+            with self.subTest(given=given):
+                self.assertEqual(self.state(stranger_read(given)), 'unspecified')
+                report = stranger_read(given, body=SEND_FEEDBACK_BODY)
+                self.assertEqual(self.state(report, body=SEND_FEEDBACK_BODY), 'unspecified')
+        self.assertEqual(self.state(stranger_read(body=SEND_FEEDBACK_BODY), body=SEND_FEEDBACK_BODY), 'ready')
+
+    def test_l128_an_edit_at_or_after_the_thumbs_up_withdraws_it(self):
+        for kind in ('edits', 'renames'):
+            for who, second, state in (('mallory', 9, 'ready'), ('mallory', 10, 'unspecified'), ('mallory', 11, 'unspecified'),
+                                       ('someone', 11, 'unspecified'), ('saadshahd', 11, 'ready'), ('claude[bot]', 11, 'ready'),
+                                       ('github-actions[bot]', 11, 'ready'), ('claude', 11, 'unspecified')):
+                with self.subTest(kind=kind, who=who, second=second):
+                    self.assertEqual(self.state(stranger_read(**{kind: [(who, at(second))]})), state)
+        self.assertEqual(self.state(stranger_read(edits=[('mallory', at(11)), ('claude[bot]', at(12))])), 'unspecified')
+        self.assertEqual(self.state(stranger_read(lastEditedAt=at(11), editor=None)), 'unspecified')
+
+    def test_l128_an_edit_time_that_cannot_be_read_accepts_nothing(self):
+        missing = stranger_read()
+        del missing['lastEditedAt']
+        more = dict(nodes=[])
+        for found in (missing, None, stranger_read(lastEditedAt='soon'), stranger_read(edits=[('saadshahd', None)]),
+                      stranger_read(renames=[('mallory', 'soon')]), stranger_read(userContentEdits=None), stranger_read(timelineItems=None),
+                      stranger_read(userContentEdits=more | dict(pageInfo=dict(hasNextPage=True))),
+                      stranger_read(timelineItems=more | dict(pageInfo=dict(hasPreviousPage=True)))):
+            with self.subTest(found=found):
+                self.assertEqual(self.state(found), 'unspecified')
+
+    def test_l128_the_run_gets_the_text_of_the_read_that_checked_it(self):
+        [admitted] = orders.admit([issue(**STRANGER)], answering(stranger_read()))
+        self.assertEqual((admitted['title'], admitted['body']), ('Seen title', issue()['body']))
+        row = orders.classify([issue()], {}, [])[0] | dict(state='ready')
+        output = io.StringIO()
+        with patch.object(orders, 'gh', side_effect=lambda *args: answering(stranger_read())(*args) if 'graphql' in args else issue(**STRANGER)), \
+             patch.object(orders, 'current', return_value=row), redirect_stdout(output):
+            orders.task(1)
+        self.assertIn('Title: Seen title\n\n' + issue()['body'], output.getvalue())
+        self.assertNotIn('Swapped', output.getvalue())
+
+    def test_l128_a_repair_run_reads_the_accepted_body(self):
+        found, output = stranger_read(body='Key: U1\nseen'), io.StringIO()
+        row = dict(issue=1, state='blocked', invalid=True)
+        with patch.object(orders, 'gh', side_effect=lambda *args: answering(found)(*args) if 'graphql' in args else issue(**STRANGER)), \
+             patch.object(orders, 'current', return_value=row), redirect_stdout(output):
+            orders.task(1)
+        self.assertIn('Key: U1\nseen\n\nRepair run:', output.getvalue())
+
+    def test_l128_the_queue_builds_an_accepted_strangers_issue(self):
+        def gh(*args):
+            if 'graphql' in args:
+                found = stranger_read() if 'userContentEdits' in args[-1] else dict(comments=dict(nodes=[]))
+                self.assertNotIn('blockedBy', args[-1])
+                return answering(found)(*args)
+            return []
+
+        listed = issue(**STRANGER, issue_dependencies_summary=dict(total_blocked_by=0))
+        with patch.object(orders, 'list_issues', return_value=[listed]), patch.object(orders, 'gh', side_effect=gh):
+            self.assertEqual([row['state'] for row in orders.read_orders()], ['ready'])
+
+
 class Orders(unittest.TestCase):
     def check(self, body):
         return subprocess.run(['python3', ORDERS, 'check', '-'], input=body, text=True, capture_output=True)
@@ -332,7 +427,8 @@ class Orders(unittest.TestCase):
         outside = issue(user=dict(login='stranger'))
         self.assertEqual([r['state'] for r in orders.classify([issue(), dict(outside, number=2)], {}, [])],
                          ['ready', 'unspecified'])
-        with patch.object(orders, 'gh', return_value=outside):
+        unaccepted = answering(stranger_read(()))
+        with patch.object(orders, 'gh', side_effect=lambda *args: unaccepted(*args) if 'graphql' in args else outside):
             with self.assertRaisesRegex(orders.NotReady, 'no longer authorized'):
                 orders.task(1)
 

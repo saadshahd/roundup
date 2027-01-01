@@ -207,7 +207,11 @@ impl messages::NoteInbox for ReplyState {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn write(&self, id: &str, notes: &[agents::claude_code::inbox::Entry]) -> Result<(), Inbox> {
+    async fn write(
+        &self,
+        id: &str,
+        notes: &[agents::claude_code::inbox::Entry],
+    ) -> Result<(), Inbox> {
         self.entries.lock().extend(
             notes
                 .iter()
@@ -219,11 +223,15 @@ impl messages::NoteInbox for ReplyState {
 }
 impl ReplyState {
     pub fn status(&self, id: &str, kind: Kind) {
+        self.status_labelled(id, kind, "");
+    }
+
+    pub fn status_labelled(&self, id: &str, kind: Kind, label: &str) {
         let mut nodes = self.nodes.lock();
         let node = nodes.iter_mut().find(|n| n.id == id).unwrap();
         node.door_mut().unwrap().status = Some(Status {
             kind,
-            label: String::new(),
+            label: label.into(),
             since: 0,
             finished: "0".into(),
             waiting: None,
@@ -257,6 +265,23 @@ pub fn daemon_with_clock(
     assert!(data.is_absolute(), "test data directory must be absolute");
     Daemon::open_stores(project, data, Observers::default(), |own| {
         own.with_launcher_for_test(launcher).with_clock(clock)
+    })
+    .unwrap()
+}
+
+pub fn daemon_with_receipt_bound(
+    project: &Path,
+    data: &Path,
+    launcher: agents::claude_code::Launcher,
+    clock: impl Fn() -> i64 + Send + Sync + 'static,
+    bound: std::time::Duration,
+) -> (Daemon, Watchers) {
+    assert!(data.is_absolute(), "test data directory must be absolute");
+    Daemon::open_stores(project, data, Observers::default(), |own| {
+        own.with_launcher_for_test(launcher)
+            .with_clock(clock)
+            .with_steer_bound(bound)
+            .with_receipt_bound(bound)
     })
     .unwrap()
 }

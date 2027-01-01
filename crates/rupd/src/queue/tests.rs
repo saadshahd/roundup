@@ -450,3 +450,46 @@ async fn a3196_a_done_todo_wakes_the_watcher_and_its_entry_starts() {
     assert!(queue(&daemon).await.entries.is_empty());
     daemon.stop_terminals().await.unwrap();
 }
+
+#[tokio::test]
+async fn a3196b_a_hand_started_door_leaves_the_queue_for_good() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = daemon(project.path());
+    let gate = todo(&daemon, "gate", "").await;
+    let ids = queued(&daemon, &[gate]).await;
+    let mut seen = changes(&daemon);
+    call(&daemon, "rail.startDoor", json!({"id": ids[0]}))
+        .await
+        .unwrap();
+    assert_eq!((queue(&daemon).await.entries.len(), seen()), (0, 1));
+    assert!(daemon.agents.queue_entries().await.unwrap().is_empty());
+    daemon.stop_terminals().await.unwrap();
+}
+
+#[tokio::test]
+async fn a3196_a_started_door_is_out_of_the_queue_before_its_start_returns() {
+    let project = tempfile::tempdir().unwrap();
+    let daemon = daemon(project.path());
+    let go = todo(&daemon, "go", "").await;
+    let ids = queued(&daemon, &[go, go]).await;
+    let seen = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+    let (queuer, log) = (daemon.queuer(), Arc::clone(&seen));
+    let mut start = move |id: String| -> Starting<'static> {
+        let (queuer, log) = (queuer.clone(), Arc::clone(&log));
+        Box::pin(async move {
+            let door = queuer.start_door(&Actor::user(), &id).await?;
+            assert!(door.terminal_id().is_some());
+            let waiting = queuer.state().await?.entries;
+            log.lock()
+                .push(waiting.into_iter().map(|e| e.workstream).collect());
+            Ok(())
+        })
+    };
+    daemon
+        .queuer()
+        .pass(&HashMap::from([(go, true)]), &mut start)
+        .await
+        .unwrap();
+    assert_eq!(*seen.lock(), [vec![ids[1].clone()], Vec::<String>::new()]);
+    daemon.stop_terminals().await.unwrap();
+}

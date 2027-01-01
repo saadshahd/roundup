@@ -54,6 +54,7 @@ pub fn tool_name(method: &str) -> String {
         "agent.setOrder" => "agent_set_order".into(),
         "agent.wait_end" => "agent_wait_end".into(),
         "agent.checkReport" => "agent_check_report".into(),
+        "action.run" => "extension_run".into(),
         other => other.replace('.', "_"),
     }
 }
@@ -368,8 +369,8 @@ async fn p16_shared_pad_access_over_public_seams() {
     }
     project.daemon.abort();
     let _ = project.daemon.await;
-    let socket = project._dir.path().join("reopened.sock");
-    let serving = super::common::serve(project._dir.path(), &socket);
+    let socket = project.dir.path().join("reopened.sock");
+    let serving = super::common::serve(project.dir.path(), &socket);
     let reopened = super::client_as(&socket, contracts::Actor::user()).await;
     let listed = reopened.request("pad.list", Value::Null).await.unwrap();
     for mut pad in retained {
@@ -518,6 +519,24 @@ async fn pa26_the_mcp_tool_pad_read_error_names_the_nearest_pad() {
     assert_eq!(read.is_error, Some(true));
     let raw = read.content[0].as_text().unwrap().text.as_str();
     assert!(raw.contains("nearest is EDP-923 handoff"), "{raw}");
+    let _ = shim.client.cancel().await;
+}
+
+#[tokio::test]
+async fn pa40_the_mcp_tool_pad_read_error_names_link_read() {
+    let project = super::start_daemon();
+    let shim = super::spawn_shim(&project.socket, "maker").await;
+    let read = shim
+        .call("pad_read", serde_json::json!({"name":"ghost"}))
+        .await;
+    assert_eq!(read.is_error, Some(true));
+    let raw = read.content[0].as_text().unwrap().text.as_str();
+    assert!(
+        raw.contains(
+            "; this Project only; to read a Pad of another Project use link_read (rup link read)"
+        ),
+        "{raw}"
+    );
     let _ = shim.client.cancel().await;
 }
 

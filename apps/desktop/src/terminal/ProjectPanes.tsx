@@ -3,7 +3,7 @@ import { createEffect, createRoot, createSignal, For, getOwner, onCleanup, onSet
 import type { JSX } from "@solidjs/web";
 import { projectMessageQueue, ToastQueueContext, type MessageQueue } from "../ink/messageToast";
 import { Pane } from "./Pane";
-import { doorTerminalId } from "../state/doorNode";
+import { shownTerminalId } from "../state/doorNode";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { EmulatorFactory } from "./emulator";
@@ -24,7 +24,7 @@ type Options = {
 };
 
 export const createProjectPanes = (options: Options) => {
-  const [screens, setScreens] = createSignal<ReadonlyMap<string, Screens>>(new Map(), { ownedWrite: true });
+  const [screens, setScreens] = createSignal<ReadonlyMap<ConnectedProject, Screens>>(new Map(), { ownedWrite: true });
 
   const [shown, setShown] = createSignal<string[]>([]);
 
@@ -38,19 +38,19 @@ export const createProjectPanes = (options: Options) => {
     return next.length !== kept.length || next.some((path, index) => path !== kept[index]) ? next : undefined;
   }, next => { if (next) setShown(next); });
 
-  const setScreen = (path: string, shared: Screens | undefined) => setScreens(known => {
+  const setScreen = (open: ConnectedProject, shared: Screens | undefined) => setScreens(known => {
     const next = new Map(known);
 
-    if (shared) next.set(path, shared);
-    else next.delete(path);
+    if (shared) next.set(open, shared);
+    else next.delete(open);
 
     return next;
   });
 
   const focusSelected = (open: ConnectedProject, otherwise: () => void) => {
-    const id = doorTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
+    const id = shownTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
 
-    if (id) screens().get(open.project.path)?.emulatorFor(id).focus();
+    if (id) screens().get(open)?.emulatorFor(id).focus();
     else otherwise();
   };
 
@@ -60,14 +60,14 @@ export const createProjectPanes = (options: Options) => {
     const active = () => options.active() === path;
     const owner = getOwner();
 
-    onCleanup(() => setScreen(path, undefined));
+    onCleanup(() => setScreen(open, undefined));
 
     let host: HTMLDivElement | undefined;
 
     onSettled(() => {
       if (!host) return;
 
-      const watcher = new MutationObserver(() => { if (!host?.hasAttribute("data-inactive")) screens().get(path)?.redraw(); });
+      const watcher = new MutationObserver(() => { if (!host?.hasAttribute("data-inactive")) screens().get(open)?.redraw(); });
 
       watcher.observe(host, { attributes: true, attributeFilter: ["data-inactive"] });
 
@@ -91,7 +91,7 @@ export const createProjectPanes = (options: Options) => {
     return (
       <ConnectedProjectContext value={open}><ToastQueueContext value={projectMessageQueue(options.toasts, open.project.name, active)}>
         <div ref={host} class="pane-host" data-path={path} data-inactive={active() ? undefined : ""} inert={!active()}>
-          <Pane active={active} over={options.over(active)} header={options.header(active)} observeTerminal={active() ? id => options.observeTerminal(path, id) : undefined} notice={open.rail.failure() ?? (active() ? options.notice() : null) ?? open.contractNotice} retryNotice={open.rail.failure() !== null ? () => void open.rail.refresh({ terminals: true }) : undefined} createEmulator={tracked} screensRef={shared => setScreen(path, shared)} openObject={options.openObject} />
+          <Pane active={active} over={options.over(active)} header={options.header(active)} observeTerminal={active() ? id => options.observeTerminal(path, id) : undefined} notice={open.rail.failure() ?? (active() ? options.notice() : null) ?? open.contractNotice} retryNotice={open.rail.failure() !== null ? () => void open.rail.refresh({ terminals: true }) : undefined} createEmulator={tracked} screensRef={shared => setScreen(open, shared)} openObject={options.openObject} />
         </div>
       </ToastQueueContext></ConnectedProjectContext>
     );
@@ -99,7 +99,7 @@ export const createProjectPanes = (options: Options) => {
 
   return {
     view: () => <For each={shown()}>{path => <Show when={options.connectionOf(path)} keyed>{open => pane(open)}</Show>}</For>,
-    screensOf: (path: string): Screens | undefined => screens().get(path),
+    screensOf: (open: ConnectedProject): Screens | undefined => screens().get(open),
     focusSelected,
   };
 };

@@ -70,6 +70,18 @@ impl Daemon {
                 ),
             ));
         }
+        let siblings = describe::siblings(&p.method);
+        if !siblings.is_empty() {
+            return Err(RpcError::new(
+                rpc::code::METHOD_NOT_FOUND,
+                format!(
+                    "method not found: {}; methods of {}: {}",
+                    p.method,
+                    p.method.split_once('.').map_or("", |(noun, _)| noun),
+                    siblings.join(", ")
+                ),
+            ));
+        }
         let hint = describe::closest(&p.method)
             .map_or_else(String::new, |name| format!("; closest: {name}"));
         Err(RpcError::new(

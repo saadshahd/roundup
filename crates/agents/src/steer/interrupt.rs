@@ -9,9 +9,9 @@ impl Shared {
         let name = self.name_of(id).await?;
         let (terminal_id, acked) = {
             let (target, name) = (id.to_owned(), name.clone());
-            self.on_core(here!(), move |shared| {
+            self.on_state(here!(), move |state| {
                 let not_found = || RpcError::not_found(format!("{name} is not running"));
-                let mut runs = shared.runs();
+                let mut runs = state.runs();
                 let Some(Slot::Running(run)) = runs.slot_mut(&target) else {
                     return Err(match runs.slot(&target) {
                         Some(Slot::Starting { .. } | Slot::Resuming { .. }) => RpcError::new(
@@ -50,10 +50,10 @@ impl Shared {
         if written.is_ok() {
             if by_door {
                 let target = id.to_owned();
-                self.on_core(here!(), move |shared| {
-                    if let Some(Slot::Running(run)) = shared.runs().slot_mut(&target) {
-                        run.set_door_interrupted(true);
-                    }
+                self.on_state(here!(), move |state| {
+                    state
+                        .shared()
+                        .owe_preface(&target, agent::Preface::DoorInterrupt);
                 })
                 .await;
             }
@@ -77,11 +77,12 @@ impl Shared {
                 }
             }
             Ok(()) => {
-                if self.await_interrupt(id, &terminal_id, acked).await {
-                    return Ok(());
-                }
+                let trace = match self.await_interrupt(id, &terminal_id, acked).await {
+                    Ok(()) => return Ok(()),
+                    Err(trace) => trace,
+                };
                 let name = self.name_of(id).await?;
-                let why = self.interrupt_refusal(id, &terminal_id).await;
+                let why = self.interrupt_refusal(id, &terminal_id, &trace).await;
                 log::warn!(
                     "agents: {id}: the title did not change after the interrupt; {why}; {}",
                     self.screen_tail(&terminal_id)
@@ -91,8 +92,8 @@ impl Shared {
             }
         };
         let target = id.to_owned();
-        self.on_core(here!(), move |shared| {
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&target) {
+        self.on_state(here!(), move |state| {
+            if let Some(Slot::Running(run)) = state.runs().slot_mut(&target) {
                 run.take_interrupt();
             }
         })

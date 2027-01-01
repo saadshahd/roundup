@@ -71,3 +71,25 @@ it("u7156a_a_pointer_resting_on_the_button_over_the_strip_starts_no_peek", () =>
   expect(peek).toHaveBeenCalledTimes(1);
   handle.remove();
 });
+
+it("u6224_a_pressed_button_peeks_nothing", () => {
+  const peek = mounted();
+
+  document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", buttons: 1, clientX: 20, clientY: 300 }));
+  vi.advanceTimersByTime(PEEK_DWELL * 2);
+  expect(peek).not.toHaveBeenCalled();
+});
+
+it.each(["pointerdown", "keydown", "dragenter"])("u6224_a_%s_inside_the_peek_is_use", (type) => {
+  const bench = document.body.appendChild(document.createElement("aside"));
+  const promote = vi.fn();
+
+  createRoot((stop) => {
+    dispose = stop;
+    createEdgePeek({ edge: "trailing", region: () => bench, state: { peeking: () => true, peek: () => {}, unpeek: () => {} }, promote });
+  });
+
+  bench.dispatchEvent(new Event(type, { bubbles: true }));
+  expect(promote.mock.calls).toEqual([[bench]]);
+  bench.remove();
+});

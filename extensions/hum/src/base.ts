@@ -45,3 +45,19 @@ export const pushBase = async (project: string, base: string): Promise<void> => 
 
 	if (at === "alone" || at === "ahead") await orReason(git(project, "push", "origin", base), "the remote refused the push");
 };
+
+export const bringBase = async (worktree: string, base: string): Promise<{ readonly conflicts: readonly string[] }> => {
+	await orReason(git(worktree, "fetch", "origin", base), "the remote did not answer");
+
+	try {
+		await git(worktree, "-c", "user.name=hum", "-c", "user.email=hum@roundup.invalid", "merge", "--no-edit", `refs/remotes/origin/${base}`);
+
+		return { conflicts: [] };
+	} catch {
+		const left = (await git(worktree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter((path) => path !== "");
+
+		if (left.length === 0) throw new Error(`the base could not be brought into the branch`);
+
+		return { conflicts: left };
+	}
+};

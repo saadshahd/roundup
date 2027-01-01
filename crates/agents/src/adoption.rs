@@ -12,7 +12,7 @@ impl Agents {
         let mut taken: Vec<PathBuf> = Vec::new();
         let nodes = self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await?;
         for node in nodes {
             let Some(worktree) = node.worktree() else {
@@ -78,9 +78,17 @@ impl Agents {
             },
         )
         .map_err(RpcError::internal)?;
-        let request = self.spawn_request(ctx, spawn)?;
+        let request = self.spawn_request(ctx, spawn).await?;
         self.note_start(&request)?;
-        let (id, attempt) = self.insert_spawned(&mut self.shared.rail(), &request)?;
+        let (request, inserted) = self
+            .shared
+            .on_state(here!(), move |state| {
+                let inserted = Self::insert_spawned(state.shared(), &mut state.rail(), &request);
+                (request, inserted)
+            })
+            .await;
+        let (id, attempt) = inserted?;
+        let request = Box::pin(self.write_files(&id, &attempt, request)).await?;
         let record = contracts::agent::Worktree {
             path: checked.path.to_string_lossy().into_owned(),
             branch: checked.branch.clone(),
@@ -91,10 +99,8 @@ impl Agents {
         let (stored, location) = (record.clone(), checked.location.clone());
         let recorded = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
-                    .rail()
-                    .set_worktree(agent, &stored, location.as_ref())
+            .on_state(here!(), move |state| {
+                state.rail().set_worktree(agent, &stored, location.as_ref())
             })
             .await;
         ctx.emit(EventData::RailChanged);
@@ -125,11 +131,11 @@ impl Agents {
             let forgotten = id.clone();
             let removed = self
                 .shared
-                .on_core(here!(), move |shared| {
-                    let mut rail = shared.rail();
-                    let mut runs = shared.runs();
+                .on_state(here!(), move |state| {
+                    let mut rail = state.rail();
+                    let mut runs = state.runs();
                     runs.forget(&forgotten);
-                    shared.events.observed.notify_waiters();
+                    state.shared().events.observed.notify_waiters();
                     rail.remove(agent)
                 })
                 .await;

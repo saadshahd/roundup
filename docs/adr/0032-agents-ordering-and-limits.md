@@ -284,7 +284,7 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - Project git reads for spares run off the async threads and are cut off, so a hung git never holds Daemon shutdown.
 - Remote refs are refreshed on change signals (Project open, turn-on, spawn, push), never on a timer, and an unanswered remote leaves the refs as they were.
 - A prepared directory is enrolled only by explicit configuration and stays enrolled while an Agent uses it; if parking it on undo is refused, the reservation stays.
-- Extra folders a spawn names must resolve, symlinks included, under the temporary folder or the caller's home, with no `..`.
+- Extra folders a spawn names must resolve, symlinks included, under the temporary folder, the caller's home or the user's own Claude Code scratch folder (`/tmp/claude-<uid>`, SD8), with no `..`.
 
 ### Spots
 

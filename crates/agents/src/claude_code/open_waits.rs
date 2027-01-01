@@ -144,7 +144,8 @@ impl Waits {
         match event {
             "SessionStart" | "SessionEnd" => self.close(),
             "UserPromptSubmit" | "Stop" | "StopFailure" => {
-                self.dialogs.retain(|dialog| !dialog.of_the_main_thread());
+                self.dialogs
+                    .retain(|dialog| !dialog.of_the_main_thread() && dialog.agent() != by);
             }
             "Interrupt" if by.is_none() => {
                 self.dialogs.retain(|dialog| !dialog.of_the_main_thread());

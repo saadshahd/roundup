@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use provenance::now_ms;
 
 impl Agents {
@@ -139,16 +140,8 @@ impl Agents {
                 log::warn!("agents: {}: {}; kept", node.id, error.message);
             }
         }
-        let mut runs = HashMap::new();
-        for (id, kept) in rail.kept_facts()? {
-            match crate::agent::Facts::restored(&kept) {
-                Ok(facts) => {
-                    let slot = crate::agent::Slot::Gone;
-                    runs.insert(id, crate::agent::Agent { slot, facts });
-                }
-                Err(err) => log::warn!("agents: {id}: kept facts unreadable: {err}"),
-            }
-        }
+        let rail_reader = rail::Rail::open_reader(&db)?;
+        let runs = crate::kept_runs::kept_runs(&rail)?;
         let core = crate::core::Core::start(cfg!(test).then_some(crate::core::SLOW))
             .map_err(|error| OpenError::from(format!("start the core thread: {error}")))?;
         let agents = Self {
@@ -170,6 +163,7 @@ impl Agents {
                     lost: Default::default(),
                     continuing: Default::default(),
                     terminals_known: Default::default(),
+                    launch_stops: Default::default(),
                 },
                 terminals,
                 clock: Arc::new(|| now_ms().max(0)),
@@ -180,7 +174,12 @@ impl Agents {
                 mcp_env: std::env::var_os("ROUNDUP_MCP"),
                 channel_wait: std::env::var_os("ROUNDUP_CHANNEL_WAIT").is_none_or(|v| v != "off"),
                 drafts: Default::default(),
-                rail_view: rail_view::State::new(now_ms().max(0), dir.to_owned(), launcher.clone()),
+                rail_view: rail_view::State::new(
+                    now_ms().max(0),
+                    dir.to_owned(),
+                    launcher.clone(),
+                    rail_reader,
+                ),
                 me: me.clone(),
                 resume_effect: None,
                 spares: Default::default(),
@@ -189,6 +188,7 @@ impl Agents {
                 owned_reads: Default::default(),
                 steer_bound: events::bound_from_env("ROUNDUP_STEER_BOUND_MS", STEER_BOUND),
                 receipt_bound: events::bound_from_env("ROUNDUP_RECEIPT_BOUND_MS", RECEIPT_BOUND),
+                resume_ack_cap: None,
                 first_prompt_bound: events::bound_from_env(
                     "ROUNDUP_FIRST_PROMPT_BOUND_MS",
                     crate::FIRST_PROMPT_BOUND,
@@ -199,6 +199,7 @@ impl Agents {
                 steer: crate::SteerSettings {
                     before_steer: None,
                     interrupt_bound: interrupt_bound_from_env(),
+                    read_delay: Duration::ZERO,
                 },
                 events: events::State::new(
                     channel_deadline_from_env(),
@@ -211,6 +212,7 @@ impl Agents {
             launcher,
             forked,
             misconfigured: false,
+            choose_gate: Default::default(),
         };
         agents.shared.start_sweeping();
         Ok(agents)
@@ -336,79 +338,49 @@ impl Agents {
         self.configure(|shared| shared.ready_bound = bound)
     }
 
-    /// A caller of the inbox may hold a lock the Rail's holder waits on, so the Rail is only
-    /// tried for a bounded while; an Agent whose Machine could not be read is reached here.
-    fn rail_for_inbox(&self) -> Option<std::sync::MutexGuard<'_, crate::rail::Rail>> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(100);
-        while std::time::Instant::now() < deadline {
-            match self.shared.rail.try_lock() {
-                Ok(guard) => return Some(guard),
-                Err(std::sync::TryLockError::Poisoned(err)) => return Some(err.into_inner()),
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::yield_now();
-                }
-            }
-        }
-        None
-    }
-
-    /// MC83: the Launcher that reaches Agent `id`'s inbox, on its Machine when it has one.
-    fn inbox_launcher(&self, id: &str) -> std::borrow::Cow<'_, claude_code::Launcher> {
-        let machine = crate::rail::agent_id(id).ok().and_then(|node| {
-            let g = self.rail_for_inbox()?;
-            g.machine(node)
-        });
-        match machine {
-            Some(machine) => std::borrow::Cow::Owned(self.launcher.on_machine(
-                Some(&machine),
-                Arc::clone(&self.shared.terminals),
-                self.shared.rail().get_machine().ok().flatten().as_deref(),
-            )),
-            None => std::borrow::Cow::Borrowed(&self.launcher),
-        }
-    }
-
     /// B51, B3563c, AY9: whether Agent `id`'s Engine delivers Messages through an inbox.
-    pub fn has_inbox(&self, id: &str) -> bool {
-        crate::rail::agent_id(id)
-            .and_then(|agent| self.shared.rail().node(agent))
-            .ok()
-            .and_then(|node| models::adapter(node.engine().as_deref()).ok())
-            .is_none_or(models::Adapter::has_inbox)
+    pub async fn has_inbox(&self, id: &str) -> bool {
+        let Ok(agent) = crate::rail::agent_id(id) else {
+            return true;
+        };
+        self.shared
+            .on_state(here!(), move |state| {
+                state
+                    .rail()
+                    .node(agent)
+                    .ok()
+                    .and_then(|node| models::adapter(node.engine().as_deref()).ok())
+                    .is_none_or(models::Adapter::has_inbox)
+            })
+            .await
     }
 
     /// B51: check Agent `id`'s Claude inbox and keep the outcome as its Rail fact `inbox`.
-    pub fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
-        let state = if self.awaiting_channel(id) {
+    pub async fn inbox_check(&self, id: &str) -> contracts::agent::Inbox {
+        let key = id.to_owned();
+        let awaiting = self
+            .shared
+            .on_state(here!(), move |state| state.shared().awaiting_channel(&key))
+            .await;
+        let state = if awaiting {
             contracts::agent::Inbox::Missing
         } else {
-            self.inbox_launcher(id).inbox_check(id)
+            self.inbox_launcher_on_core(id).await.inbox_check(id)
         };
         self.shared.keep_inbox(id, state);
         state
     }
 
-    /// E6, B51: a Door takes Messages once its `rup mcp` is up, or the Channel deadline passed;
-    /// a note it takes before then can ask for a tool Claude Code has not connected yet.
-    pub(crate) fn awaiting_channel(&self, id: &str) -> bool {
-        let mcp = self
-            .shared
-            .rail()
-            .get_mcp()
-            .is_ok_and(|mcp| models::mcp_on(self.shared.mcp_env.as_deref(), mcp.on));
-        if !mcp || !self.is_door_now(id) {
-            return false;
-        }
-        self.shared.channel_pending(id)
-    }
-
     /// B5763b: the receiving peer session used for durable inbox comparison.
-    pub fn inbox_session(&self, id: &str) -> Option<String> {
-        self.inbox_launcher(id).inbox_session(id)
+    pub async fn inbox_session(&self, id: &str) -> Option<String> {
+        self.inbox_launcher_on_core(id).await.inbox_session(id)
     }
 
     /// B5763c: recover the current peer's last admitted entry when durable history is absent.
-    pub fn inbox_previous(&self, id: &str) -> Result<Option<String>, contracts::agent::Inbox> {
+    pub async fn inbox_previous(
+        &self,
+        id: &str,
+    ) -> Result<Option<String>, contracts::agent::Inbox> {
         let path = self
             .shared
             .events
@@ -419,84 +391,120 @@ impl Agents {
             .get(id)
             .map(|(path, _)| path.clone());
         match path {
-            Some(path) => self.inbox_launcher(id).inbox_previous(id, &path),
+            Some(path) => self
+                .inbox_launcher_on_core(id)
+                .await
+                .inbox_previous(id, &path),
             None => Ok(None),
         }
     }
 
-    /// B5763b: the exact content the current receiving permission mode will write.
-    pub fn inbox_content(
+    /// B5763b: renders the exact content the current receiving permission mode will write.
+    pub async fn inbox_renderer(
         &self,
         id: &str,
-        note: &claude_code::inbox::Entry,
-    ) -> Result<String, contracts::agent::Inbox> {
-        let launcher = self.inbox_launcher(id);
-        let yolo = matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.yolo());
-        launcher.inbox_content(id, note, yolo)
+    ) -> Box<
+        dyn Fn(&claude_code::inbox::Entry) -> Result<String, contracts::agent::Inbox> + Send + Sync,
+    > {
+        let launcher = self.inbox_launcher_on_core(id).await.into_owned();
+        let key = id.to_owned();
+        let yolo = self
+            .shared
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&key), Some(Slot::Running(run)) if run.yolo())
+            })
+            .await;
+        let id = id.to_owned();
+        Box::new(move |note| launcher.inbox_content(&id, note, yolo))
     }
 
     /// B50: write notes to Agent `id`'s Claude inbox; a failure is the state they stay pending under,
     /// and is the Rail fact too.
-    pub fn inbox_write(
+    pub async fn inbox_write(
         &self,
         id: &str,
         notes: &[claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
-        let launcher = self.inbox_launcher(id);
-        let mut runs = self.shared.runs();
-        let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
+        let launcher = self.inbox_launcher_on_core(id).await.into_owned();
+        let key = id.to_owned();
+        let notes = notes.to_vec();
         let read_to = self.shared.events.inbox.read_to(id);
-        let written = crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo)
-            .inspect_err(|state| {
-                self.shared.keep_inbox(id, *state);
-            })?;
         self.shared
-            .record_first_note(runs.slot_mut(id), written, &launcher);
-        let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
-            .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
-            .flatten();
-        drop(runs);
-        // TS1: a delivered Message is the next prompt, and the vendor fires no prompt Signal for it.
-        if let Some(attempt) = attempt
-            && let Err(err) =
-                self.shared
-                    .observe(Actor::daemon(), id, &attempt, crate::Observation::Delivered)
-        {
-            log::warn!("agents: could not read {id}'s Message delivery as a turn start: {err}");
-        }
+            .on_state(here!(), move |state| {
+                let id = key.as_str();
+                let (shared, mut runs) = (state.shared(), state.runs());
+                if runs.slot(id).is_some_and(Slot::closing) {
+                    return Err(contracts::agent::Inbox::Missing);
+                }
+                let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
+                let written =
+                    crate::steer::inbox_write_lined(&launcher, &mut runs, id, &notes, yolo)
+                        .inspect_err(|inbox| {
+                            shared.keep_inbox(id, *inbox);
+                        })?;
+                shared.record_first_note(runs.slot_mut(id), written, &launcher);
+                let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
+                    .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
+                    .flatten();
+                drop(runs);
+                // TS1: a delivered Message is the next prompt, and the vendor fires no prompt Signal for it.
+                if let Some(attempt) = attempt
+                    && let Err(err) =
+                        shared.observe(Actor::daemon(), id, &attempt, crate::Observation::Delivered)
+                {
+                    log::warn!(
+                        "agents: could not read {id}'s Message delivery as a turn start: {err}"
+                    );
+                }
+                Ok(())
+            })
+            .await?;
         // Claude Code may have taken the entries up before they were in flight.
         self.shared.events.inbox.rescan(id, read_to);
         Ok(())
     }
 
     /// A5556: whether this Attempt has received explicit input.
-    pub fn input_started(&self, id: &str) -> bool {
-        matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.input_started())
+    pub async fn input_started(&self, id: &str) -> bool {
+        let key = id.to_owned();
+        self.shared
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&key), Some(Slot::Running(run)) if run.input_started())
+            })
+            .await
     }
 
     /// Admit pending automatic Messages after explicit input, using the existing status lane.
-    pub fn admit_input(&self, id: &str) {
-        let mut runs = self.shared.runs();
-        if let Some(Slot::Running(run)) = runs.slot_mut(id)
-            && !run.input_started()
-        {
-            // The `submitted` seam cannot carry an error: a failed save is logged and the input
-            // is not admitted, so nothing treats it as started.
-            if let Err(err) = self.shared.save_input_started(id, run.attempt()) {
-                log::warn!("agents: could not persist explicit inbox input for {id}: {err}");
-                return;
-            }
-            run.start_input();
-            let Some(status) = run.view().status.as_ref().cloned() else {
-                return;
-            };
-            match run.status_event(id, status) {
-                Ok(event) => self.shared.announce(Actor::daemon(), event),
-                Err(err) => {
-                    log::warn!("agents: could not announce {id}'s admitted input: {err}");
+    pub async fn admit_input(&self, id: &str) {
+        let key = id.to_owned();
+        self.shared
+            .on_state(here!(), move |state| {
+                let id = key.as_str();
+                let (shared, mut runs) = (state.shared(), state.runs());
+                if let Some(Slot::Running(run)) = runs.slot_mut(id)
+                    && !run.input_started()
+                {
+                    // The `submitted` seam cannot carry an error: a failed save is logged and the input
+                    // is not admitted, so nothing treats it as started.
+                    if let Err(err) = shared.save_input_started(id, run.attempt()) {
+                        log::warn!(
+                            "agents: could not persist explicit inbox input for {id}: {err}"
+                        );
+                        return;
+                    }
+                    run.start_input();
+                    let Some(status) = run.view().status.as_ref().cloned() else {
+                        return;
+                    };
+                    match run.status_event(id, status) {
+                        Ok(event) => shared.announce(Actor::daemon(), event),
+                        Err(err) => {
+                            log::warn!("agents: could not announce {id}'s admitted input: {err}");
+                        }
+                    }
                 }
-            }
-        }
+            })
+            .await;
     }
 
     /// H13: wait `bound` instead of `INTERRUPT_BOUND` for an Interrupt's title. Call it before
@@ -504,6 +512,11 @@ impl Agents {
     #[must_use]
     pub fn with_interrupt_bound(self, bound: Duration) -> Self {
         self.configure(|shared| shared.steer.interrupt_bound = bound)
+    }
+
+    #[must_use]
+    pub fn with_read_delay(self, delay: Duration) -> Self {
+        self.configure(|shared| shared.steer.read_delay = delay)
     }
 
     /// B6: observe or refuse a Steer immediately before its physical Terminal write.
@@ -525,462 +538,4 @@ impl Agents {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
-    use crate::agent::Runs;
-    use crate::{ending, events, rail_view};
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
-    use async_trait::async_trait;
-    use contracts::agent::NodeKind;
-    use contracts::terminal::TitleEvent;
-    use contracts::{Actor, EventData, Kind};
-    use rpc::Bus;
-    use serde_json::json;
-    use terminal::Terminals;
-    use tokio::sync::broadcast;
-    use tokio::task::JoinHandle;
-    use tokio::time::Instant;
-
-    use crate::{Clock, KillsTerminals, Observation, Run, Shared, Slot, rail, watch, worktree};
-
-    pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
-    /// Spelled out, not `STAR_HOLD`, so a changed hold fails these tests.
-    pub(crate) const HOLD: Duration = Duration::from_millis(200);
-    /// Agent `1`, watched over a stand-in for its Terminal's events, on tokio's clock, which these
-    /// tests pause.
-    pub(crate) struct Watched {
-        pub(crate) _dir: tempfile::TempDir,
-        pub(crate) shared: Arc<Shared>,
-        pub(crate) terminal: broadcast::Sender<Arc<EventData>>,
-        pub(crate) events: rpc::Live,
-        pub(crate) watcher: JoinHandle<()>,
-    }
-
-    impl Watched {
-        pub(crate) fn start() -> Self {
-            let begun = Instant::now();
-            let clock: Clock = Arc::new(move || begun.elapsed().as_millis() as i64);
-            let adapter_clock = Arc::clone(&clock);
-            let (dir, bus, shared) = shared_over_temp_dir(clock);
-            let run = Run::fixture(adapter_clock, false);
-            shared.runs().put("1", Slot::Running(run));
-            let (terminal, terminal_events) = broadcast::channel(16);
-            let events = bus.subscribe();
-            let watcher = tokio::spawn(watch(
-                Arc::clone(&shared),
-                "1".into(),
-                contracts::agent::Ordinal::parse("1").unwrap(),
-                terminal_events,
-            ));
-            Self {
-                _dir: dir,
-                shared,
-                terminal,
-                events,
-                watcher,
-            }
-        }
-
-        pub(crate) fn named() -> Self {
-            let watched = Self::start();
-            watched.watcher.abort();
-            let db = rusqlite::Connection::open(watched._dir.path().join("agents.db")).unwrap();
-            db.execute(
-                "INSERT INTO nodes (id,kind,name,ord) VALUES (7013,'agent','sad',0)",
-                [],
-            )
-            .unwrap();
-            let run = watched.shared.runs().forget("1").unwrap();
-            watched
-                .shared
-                .runs()
-                .insert(crate::id::AgentId::parse("7013").unwrap(), run);
-            watched
-        }
-
-        /// `named()`'s Agent past `SessionStart` and mid-turn, so a prompt to it is Busy.
-        pub(crate) fn working(self) -> Self {
-            let payload = json!({"hook_event_name": "UserPromptSubmit"});
-            self.shared
-                .observe(Actor::daemon(), "7013", "1", Observation::Signal(payload))
-                .unwrap();
-            self
-        }
-
-        pub(crate) fn signal(&self, event: &str) {
-            let payload = json!({"hook_event_name": event, "tool_name": "Bash"});
-            self.shared
-                .observe(Actor::daemon(), "1", "1", Observation::Signal(payload))
-                .unwrap();
-        }
-
-        pub(crate) fn send(&self, data: EventData) {
-            self.terminal.send(Arc::new(data)).unwrap();
-        }
-
-        pub(crate) fn star(&self) {
-            self.send(EventData::TerminalTitle(TitleEvent {
-                id: "1".into(),
-                title: "\u{2733} Claude Code".into(),
-            }));
-        }
-
-        /// The Kind of the next `agent.status`.
-        pub(crate) async fn next_kind(&mut self) -> Kind {
-            loop {
-                let event = tokio::time::timeout(PATIENCE, self.events.recv())
-                    .await
-                    .expect("an agent.status in time")
-                    .unwrap();
-                if let EventData::AgentStatus(status) = event.data {
-                    return status.status.kind;
-                }
-            }
-        }
-
-        /// Whether an `agent.status` is waiting.
-        pub(crate) fn has_news(&mut self) -> bool {
-            std::iter::from_fn(|| self.events.try_recv().ok())
-                .any(|event| matches!(event.data, EventData::AgentStatus(_)))
-        }
-    }
-    pub(crate) struct FailingKill;
-
-    #[async_trait]
-    impl KillsTerminals for FailingKill {
-        async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
-            Err(rpc::RpcError::internal("the kill failed"))
-        }
-    }
-
-    pub(crate) struct FlakyKill(std::sync::atomic::AtomicBool);
-
-    #[async_trait]
-    impl KillsTerminals for FlakyKill {
-        async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
-            if self.0.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                Ok(())
-            } else {
-                Err(rpc::RpcError::internal("the kill failed"))
-            }
-        }
-    }
-
-    pub(crate) fn owner_agents(shared: Arc<Shared>, dir: &std::path::Path) -> crate::Agents {
-        crate::Agents {
-            shared,
-            dir: dir.to_owned(),
-            launcher: crate::Launcher::new(
-                "unused",
-                dir.join("claude.json"),
-                dir.join("rup"),
-                None,
-            ),
-            forked: false,
-            misconfigured: false,
-        }
-    }
-
-    /// A `Shared` wired to a fresh temp-dir Rail and Terminals, paired with the `Bus` it was built
-    /// from so a caller can subscribe to the same events.
-    pub(crate) fn shared_over_temp_dir(clock: Clock) -> (tempfile::TempDir, Bus, Arc<Shared>) {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new();
-        let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
-        let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-        let shared = Arc::new(Shared {
-            core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
-            github: crate::github_fold::GithubFold::default(),
-            git: worktree::Git::from_env(),
-            project_dir: dir.path().to_owned(),
-            rail: Mutex::new(rail),
-            runs: Mutex::new(HashMap::new()),
-            door_lifecycle: tokio::sync::RwLock::new(()),
-            bus: bus.clone(),
-            ci_stops: Default::default(),
-            decide: Default::default(),
-            ci_commands: Default::default(),
-            advice: Default::default(),
-            ending: ending::State {
-                kill: Arc::clone(&terminals) as Arc<dyn crate::KillsTerminals>,
-                lost: Default::default(),
-                continuing: Default::default(),
-                terminals_known: Default::default(),
-            },
-            terminals,
-            clock,
-            shell: "/bin/sh".into(),
-            mcp_env: None,
-            channel_wait: true,
-            drafts: Default::default(),
-            rail_view: rail_view::State::new(
-                0,
-                dir.path().to_owned(),
-                crate::Launcher::new(
-                    "claude",
-                    dir.path().join("claude.json"),
-                    dir.path().join("rup"),
-                    None,
-                ),
-            ),
-            me: std::sync::Weak::new(),
-            resume_effect: None,
-            spares: Default::default(),
-            worktree_holds: Default::default(),
-            signals: Default::default(),
-            owned_reads: Default::default(),
-            steer_bound: crate::STEER_BOUND,
-            receipt_bound: crate::RECEIPT_BOUND,
-            first_prompt_bound: crate::FIRST_PROMPT_BOUND,
-            order_pause: crate::ORDER_PAUSE,
-            ready_bound: crate::MODE_READY_BOUND,
-            note_repeat: crate::first_prompt::NOTE_REPEAT,
-            steer: crate::SteerSettings {
-                before_steer: None,
-                interrupt_bound: crate::INTERRUPT_BOUND,
-            },
-            events: events::State::new(
-                crate::CHANNEL_DEADLINE,
-                Arc::new(crate::stop_judge::Absent),
-            ),
-            scan: crate::Scan::new(crate::SCAN_INTERVAL),
-            wiring: crate::Quiet::default().shared(),
-        });
-        (dir, bus, shared)
-    }
-
-    /// MC83: Agents routes an Agent's inbox to its Machine, and a local Agent's to this Mac.
-    #[test]
-    fn mc83_agents_reaches_a_machine_agents_inbox_on_its_machine() {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new();
-        let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
-        let launcher = crate::Launcher::new(
-            "claude",
-            dir.path().join("claude.json"),
-            dir.path().join("rup"),
-            None,
-        );
-        let agents = crate::Agents::open_with(
-            dir.path(),
-            bus,
-            terminals,
-            launcher,
-            worktree::Git::from_env(),
-            crate::Quiet::default().shared(),
-        )
-        .unwrap();
-        let db = rusqlite::Connection::open(dir.path().join("agents.db")).unwrap();
-        db.execute(
-            "INSERT INTO nodes (id,kind,name,ord,machine) VALUES (31,'agent','far',0,'m')",
-            [],
-        )
-        .unwrap();
-        db.execute(
-            "INSERT INTO nodes (id,kind,name,ord) VALUES (32,'agent','near',1)",
-            [],
-        )
-        .unwrap();
-        assert!(matches!(
-            agents.inbox_launcher("31"),
-            std::borrow::Cow::Owned(_)
-        ));
-        assert!(matches!(
-            agents.inbox_launcher("32"),
-            std::borrow::Cow::Borrowed(_)
-        ));
-    }
-
-    /// Fail real Rail writes immediately; SQLite lock waiting is not the behavior under test.
-    pub(crate) fn refuse_rail_writes(dir: &std::path::Path) -> rusqlite::Connection {
-        let db = rusqlite::Connection::open(dir.join("agents.db")).unwrap();
-        db.execute_batch("CREATE TRIGGER fail_write BEFORE UPDATE ON nodes BEGIN SELECT RAISE(ABORT,'write refused'); END;").unwrap();
-        db
-    }
-
-    /// `Shared` wired like `shared_over_temp_dir`, but every kill fails.
-    pub(crate) fn shared_with_a_failing_kill() -> Arc<Shared> {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new();
-        let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-        Arc::new(Shared {
-            core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
-            github: crate::github_fold::GithubFold::default(),
-            git: worktree::Git::from_env(),
-            project_dir: dir.path().to_owned(),
-            rail: Mutex::new(rail),
-            runs: Mutex::new(HashMap::new()),
-            door_lifecycle: tokio::sync::RwLock::new(()),
-            bus: bus.clone(),
-            terminals: Arc::new(Terminals::open(dir.path(), bus).unwrap()),
-            ci_stops: Default::default(),
-            decide: Default::default(),
-            ci_commands: Default::default(),
-            advice: Default::default(),
-            ending: ending::State {
-                kill: Arc::new(FailingKill),
-                lost: Default::default(),
-                continuing: Default::default(),
-                terminals_known: Default::default(),
-            },
-            clock: Arc::new(|| 0),
-            shell: "/bin/sh".into(),
-            mcp_env: None,
-            channel_wait: true,
-            drafts: Default::default(),
-            rail_view: rail_view::State::new(
-                0,
-                dir.path().to_owned(),
-                crate::Launcher::new(
-                    "claude",
-                    dir.path().join("claude.json"),
-                    dir.path().join("rup"),
-                    None,
-                ),
-            ),
-            me: std::sync::Weak::new(),
-            resume_effect: None,
-            spares: Default::default(),
-            worktree_holds: Default::default(),
-            signals: Default::default(),
-            owned_reads: Default::default(),
-            steer_bound: crate::STEER_BOUND,
-            receipt_bound: crate::RECEIPT_BOUND,
-            first_prompt_bound: crate::FIRST_PROMPT_BOUND,
-            order_pause: crate::ORDER_PAUSE,
-            ready_bound: crate::MODE_READY_BOUND,
-            note_repeat: crate::first_prompt::NOTE_REPEAT,
-            steer: crate::SteerSettings {
-                before_steer: None,
-                interrupt_bound: crate::INTERRUPT_BOUND,
-            },
-            events: events::State::new(
-                crate::CHANNEL_DEADLINE,
-                Arc::new(crate::stop_judge::Absent),
-            ),
-            scan: crate::Scan::new(crate::SCAN_INTERVAL),
-            wiring: crate::Quiet::default().shared(),
-        })
-    }
-
-    /// A Running Agent node, with no watcher: the tests here drive `stop`/`remove` directly, so
-    /// nothing reaps its Terminal's events.
-    pub(crate) fn running_agent(shared: &Shared, parent: Option<&str>) -> String {
-        let id = shared
-            .rail()
-            .insert(NodeKind::Agent, "a", parent, Some("1"))
-            .unwrap()
-            .base
-            .id;
-        shared
-            .runs()
-            .put(&id, Slot::Running(Run::fixture(Arc::new(|| 0), true)));
-        id
-    }
-
-    pub(crate) fn with_git(shared: Arc<Shared>, git: worktree::Git) -> Arc<Shared> {
-        let Ok(mut shared) = Arc::try_unwrap(shared) else {
-            panic!("a second holder of Shared");
-        };
-        shared.git = git;
-        Arc::new_cyclic(|me| {
-            shared.me = me.clone();
-            shared
-        })
-    }
-
-    /// `shared`, with the stop judge's model replaced and the handle a spawned judge needs to fold
-    /// its answer back in. The caller holds the only `Arc`.
-    pub(crate) fn with_stop_model(
-        shared: Arc<Shared>,
-        model: impl crate::StopModel + 'static,
-    ) -> Arc<Shared> {
-        let Ok(mut shared) = Arc::try_unwrap(shared) else {
-            panic!("a second holder of Shared");
-        };
-        shared.events.stop_model = Arc::new(model);
-        Arc::new_cyclic(|me| {
-            shared.me = me.clone();
-            shared
-        })
-    }
-
-    /// A plain Agent node with a Terminal, with no watcher, for a test that drives `remove` directly.
-    pub(crate) fn terminal_node(shared: &Shared, parent: Option<&str>) -> String {
-        shared
-            .rail()
-            .insert(NodeKind::Agent, "t", parent, Some("1"))
-            .unwrap()
-            .base
-            .id
-    }
-
-    /// `Shared` wired like `shared_with_a_failing_kill`, but its kill succeeds from the second
-    /// call on, so a retried `remove` can succeed.
-    pub(crate) fn shared_with_a_flaky_kill() -> (tempfile::TempDir, Arc<Shared>) {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new();
-        let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-        let shared = Arc::new(Shared {
-            core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
-            github: crate::github_fold::GithubFold::default(),
-            git: worktree::Git::from_env(),
-            project_dir: dir.path().to_owned(),
-            rail: Mutex::new(rail),
-            runs: Mutex::new(HashMap::new()),
-            door_lifecycle: tokio::sync::RwLock::new(()),
-            bus: bus.clone(),
-            terminals: Arc::new(Terminals::open(dir.path(), bus).unwrap()),
-            ci_stops: Default::default(),
-            decide: Default::default(),
-            ci_commands: Default::default(),
-            advice: Default::default(),
-            ending: ending::State {
-                kill: Arc::new(FlakyKill(std::sync::atomic::AtomicBool::new(false))),
-                lost: Default::default(),
-                continuing: Default::default(),
-                terminals_known: Default::default(),
-            },
-            clock: Arc::new(|| 0),
-            shell: "/bin/sh".into(),
-            mcp_env: None,
-            channel_wait: true,
-            drafts: Default::default(),
-            rail_view: rail_view::State::new(
-                0,
-                dir.path().to_owned(),
-                crate::Launcher::new(
-                    "claude",
-                    dir.path().join("claude.json"),
-                    dir.path().join("rup"),
-                    None,
-                ),
-            ),
-            me: std::sync::Weak::new(),
-            resume_effect: None,
-            spares: Default::default(),
-            worktree_holds: Default::default(),
-            signals: Default::default(),
-            owned_reads: Default::default(),
-            steer_bound: crate::STEER_BOUND,
-            receipt_bound: crate::RECEIPT_BOUND,
-            first_prompt_bound: crate::FIRST_PROMPT_BOUND,
-            order_pause: crate::ORDER_PAUSE,
-            ready_bound: crate::MODE_READY_BOUND,
-            note_repeat: crate::first_prompt::NOTE_REPEAT,
-            steer: crate::SteerSettings {
-                before_steer: None,
-                interrupt_bound: crate::INTERRUPT_BOUND,
-            },
-            events: events::State::new(
-                crate::CHANNEL_DEADLINE,
-                Arc::new(crate::stop_judge::Absent),
-            ),
-            scan: crate::Scan::new(crate::SCAN_INTERVAL),
-            wiring: crate::Quiet::default().shared(),
-        });
-        (dir, shared)
-    }
-}
+pub(super) mod tests;

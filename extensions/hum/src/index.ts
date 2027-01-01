@@ -1,25 +1,40 @@
+import { type Accepted, createTypes } from "./types.ts";
+import type { Choose } from "../../../packages/contracts/generated/choose/Choose";
+import type { ChooseParams } from "../../../packages/contracts/generated/choose/ChooseParams";
+import type { HistoryAsk } from "../../../packages/contracts/generated/history/HistoryAsk";
+import type { HistoryRead } from "../../../packages/contracts/generated/history/HistoryRead";
+import { giveWay, type Reads } from "./audit/read.ts";
 import type { StallCause } from "../../../packages/contracts/generated/extension_stall/StallCause";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { createRuns, type Host, type Library, type ReadyChange, type Report, type StepSpawn, type TodoText, type CiStart } from "./run.ts";
 import type { Saved } from "./saved.ts";
+import type { PrReport } from "../../../packages/contracts/generated/extension_pr/PrReport";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { labelsFor } from "./labels.ts";
 import { runCheck } from "./checks.ts";
-import { pushBase, syncBase } from "./base.ts";
+import { bringBase, pushBase, syncBase } from "./base.ts";
 import { readChange } from "./change.ts";
 import * as z from "zod";
 import { LandArgs, landOnRunner } from "./ci-land.ts";
 import { HumConfig, Kind } from "./schema.ts";
 import { watchLibrary } from "./library.ts";
+import { askIssues, filedMark } from "./issue-end.ts";
 import { createIntake, pollEvery, type Gh, type Intake } from "./intake.ts";
+import { createLearn, type Learn, type Looked } from "./learn.ts";
 import { createSetup, RECORD } from "./setup.ts";
+import { readGithub } from "./audit/github.ts";
+import { createPage } from "./setup-page.ts";
+import { audit } from "./audit/index.ts";
+import type { Audit } from "./audit/types.ts";
 import shipped from "../defaults/hum.json" with { type: "json" };
 
 const SettingArgs = z.object({ value: z.string() });
+
+type Found = { readonly found: Audit };
 
 type Dollar = {
 	readonly todos: {
@@ -28,11 +43,13 @@ type Dollar = {
 		comments(p: { id: number }): Promise<readonly { author: { id: string }; body: string }[]>;
 		ask(p: { id: number; text: string; choices: readonly string[] }): Promise<object>;
 		answer(p: { id: number; text: string }): Promise<object>;
+		delete(p: { operation: string; ids: number[] }): Promise<object>;
 		complete(p: { id: number }): Promise<object>;
+		setBlockers(p: { id: number; blockers: number[] }): Promise<object>;
 		comment(p: { id: number; body: string }): Promise<object>;
 		assign(p: { id: number; owner: { kind: "user" | "ext"; id: string; parent: null } }): Promise<object>;
 		create(p: { title: string; body: string; blockers: number[] }): Promise<{ id: number }>;
-		update(p: { id: number; title: null; body: null; pr: number }): Promise<object>;
+		update(p: { id: number; title: null; body: null; pr: number; pr_closes?: boolean }): Promise<object>;
 	};
 	readonly daemon: { ping(): Promise<{ project: string }> };
 	readonly project: { get(): Promise<{ worktrees: { on: boolean; check: string | null } }> };
@@ -44,26 +61,28 @@ type Dollar = {
 		setVisibility?(p: { id: string; visibility: "internal" }): Promise<object>;
 		stop?(p: { id: string }): Promise<object>;
 	};
-	readonly store: { get(p: { key: string }): Promise<Saved | Intake | true | null>; set(p: { key: string; value: Saved | Intake | true | null }): Promise<object> };
+	readonly store: { get(p: { key: string }): Promise<Saved | Intake | Accepted | Found | LookedRecord | true | null>; set(p: { key: string; value: Saved | Intake | Accepted | Found | LookedRecord | true | null }): Promise<object> };
 	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; parent?: string | null; status?: { kind: string } | null; ended_by?: string }[]> };
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
+	readonly history?: { read(p: { before?: number | undefined; since?: number | undefined; todo?: number | undefined; limit: number }): Promise<HistoryRead> };
+	readonly models?: { choose(p: ChooseParams): Promise<Choose>; list?(): Promise<{ readonly engines: readonly { readonly id: string; readonly label: string; readonly models: readonly { readonly id: string; readonly label: string }[] }[] }> };
 	readonly github: {
 		prCreate(p: { head: string; base: string; title: string; body: string; labels: readonly string[] }): Promise<{ number: number; missingLabels: readonly string[] }>;
-		branchRules(p: { branch: string }): Promise<{ requiresPr: boolean }>;
+		branchRules(p: { branch: string }): Promise<{ requiresPr: boolean; requiredChecks?: readonly string[] }>;
 		prAutoMerge(p: { number: number }): Promise<object>;
 	};
 };
 
-type TodoFrame = { readonly id: number; readonly event: string; readonly answer?: string | null; readonly ready?: ReadyChange };
+type TodoFrame = { readonly id: number; readonly event: string; readonly answer?: string | null; readonly ready?: ReadyChange; readonly pr?: PrReport | null };
 
 type CiStepArgs = { readonly todo: { readonly id: number }; readonly step: string; readonly branch: string; readonly answer?: string };
 
 type Hello = { readonly granted: readonly string[] };
 
-type StepEndedArgs = { readonly event: string; readonly agent: string; readonly check?: string };
+type StepEndedArgs = { readonly event: string; readonly agent?: string; readonly check?: string; readonly note?: string; readonly issue?: string; readonly file?: string };
 
-type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number }; readonly inputs?: Readonly<Record<string, string>> };
+type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number; readonly type?: string; readonly value?: string; readonly step?: string; readonly group?: string }; readonly inputs?: Readonly<Record<string, string>> };
 
 type AskFrame = { readonly text: string; readonly item?: string | null };
 
@@ -161,6 +180,16 @@ const runAt = async (command: string, cwd: string, commit: string) => {
 
 const INTAKE = "intake";
 
+const HAD_TODO = "had-todo";
+
+const FOUND = "audit-result";
+
+const LOOKED = "looked";
+
+type LookedRecord = { readonly looked: Looked };
+
+const TALLY = "tally";
+
 const run = promisify(execFile);
 
 const ghIn = (cwd: string): Gh => async (args) => (await run("gh", [...args], { cwd })).stdout;
@@ -171,13 +200,34 @@ const runKey = (id: number): string => `run:${id}`;
 
 export type Mirror = { readonly asked: (id: number, text: string, choices: readonly string[]) => Promise<void>; readonly closes: (id: number) => Promise<string | undefined> };
 
-export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
+export const auditReads = ($: Dollar): Reads => {
+	const { history, models } = $;
+
+	if (history === undefined || models === undefined) throw new Error("history and models are not granted");
+
+	return {
+		asks: (params) => history.read(params),
+		choose: (params) => models.choose(params),
+		gh: async (args) => ghIn((await $.daemon.ping()).project)(args),
+		reviewCheck: shipped.reviewCheck,
+		giveWay,
+	};
+};
+
+export const hostOf = (on: On, $: Dollar, mirror?: Mirror, over: (panel: Panel) => Promise<Panel> = async (panel) => panel, learn?: Learn): Host => {
 	const project = async (): Promise<string> => (await $.daemon.ping()).project;
 
 	const load = async (id: number): Promise<Saved | undefined> => {
 		const kept = await $.store.get({ key: runKey(id) });
 
-		return kept === true || kept === null || "links" in kept ? undefined : kept;
+		return kept === true || kept === null || "links" in kept || "types" in kept || "examples" in kept || "found" in kept || "looked" in kept ? undefined : kept;
+	};
+
+	const doneWith = async (keeps: (saved: Saved) => boolean): Promise<number[]> => {
+		const done = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && todo.done);
+		const kept = await Promise.all(done.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
+
+		return kept.filter(({ saved }) => saved !== undefined && keeps(saved)).map(({ id }) => id);
 	};
 
 	return {
@@ -185,12 +235,8 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	order: async () => (await $.todos.list()).map((todo) => todo.id),
 	owned: async () => (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done).map((todo) => todo.id),
 	load,
-	landed: async () => {
-		const done = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && todo.done);
-		const kept = await Promise.all(done.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
-
-		return kept.filter(({ saved }) => saved?.landed === true).map(({ id }) => id);
-	},
+	landed: async () => doneWith((saved) => saved.landed === true),
+	unreviewed: async () => doneWith((saved) => saved.unreviewed === true),
 	asking: async () => {
 		const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === "you" && !todo.done);
 		const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await load(todo.id) })));
@@ -203,6 +249,33 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 
 		return kept.filter(({ saved }) => saved?.stopped === true).map(({ id }) => id);
 	},
+	tally: {
+		read: async () => {
+			const kept = await $.store.get({ key: TALLY });
+
+			return kept !== null && kept !== true && "tally" in kept && kept.tally !== undefined ? kept.tally : {};
+		},
+		write: async (tally) => void (await $.store.set({ key: TALLY, value: { tally } })),
+	},
+	past: async () => {
+		const kept = await $.store.get({ key: FOUND });
+
+		return kept !== null && kept !== true && "found" in kept ? kept.found : undefined;
+	},
+	prLink: async (number) => {
+		let found: RegExpExecArray | null = null;
+
+		try {
+			found = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(["remote", "get-url", "origin"], await project()).trim());
+		} catch {
+			return undefined;
+		}
+
+
+		return found === null ? undefined : `https://github.com/${found[1]}/pull/${number}`;
+	},
+	learn: learn === undefined ? undefined : async (id, run, name) => learn.ended(id, run, name, (await $.todos.get({ id })).title),
+	remove: async (id) => void (await $.todos.delete({ operation: `hum-delete-${id}`, ids: [id] })),
 	save: async (id, record) => {
 		await $.store.set({ key: runKey(id), value: record ?? null });
 	},
@@ -218,18 +291,18 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	repro: async (branch) => {
 		const cwd = worktreeOf(await project(), branch);
 		const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-		const base = git("merge-base", "HEAD", "origin/HEAD");
+		const base = git("merge-base", "HEAD", baseBranch(await project()));
 		const paths = git("diff", "--name-only", base, "HEAD").split("\n").filter((path) => path !== "");
 
 		return { commit: git("rev-parse", "HEAD"), files: contentIds(cwd, paths) };
 	},
-	changes: async (branch) => readChange(worktreeOf(await project(), branch), shipped),
+	changes: async (branch) => readChange(worktreeOf(await project(), branch), shipped, baseBranch(await project())),
 	blobs: async (branch, paths) => contentIds(worktreeOf(await project(), branch), paths),
 	commit: async (branch, message) => commitAll(worktreeOf(await project(), branch), message),
 	spawn: async (params) => $.agents.spawn({ cwd: await project(), ...params }),
 	show: async (panel) => {
 		try {
-			await on.show(panel);
+			await on.show(await over(panel));
 		} catch (error) {
 			console.error("hum could not draw its panel", error);
 		}
@@ -255,6 +328,10 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 		own: async (id) => {
 			await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } });
 		},
+		block: async (id, blockers) => {
+			await $.todos.setBlockers({ id, blockers: [...blockers] });
+		},
+		list: async () => new Map((await $.todos.list()).map((todo) => [todo.id, { done: todo.done, mine: todo.owner?.id === SELF }])),
 	},
 	openPr: async (change) => {
 		const folder = await project();
@@ -266,6 +343,10 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	armAutoMerge: async (number) => {
 		await $.github.prAutoMerge({ number });
 	},
+	disarmAutoMerge: async (number) => void (await ghIn(await project())(["pr", "merge", String(number), "--disable-auto"])),
+	draftPr: async (number) => void (await ghIn(await project())(["pr", "ready", String(number), "--undo"])),
+	readyPr: async (number) => void (await ghIn(await project())(["pr", "ready", String(number)])),
+	closePr: async (number) => void (await ghIn(await project())(["pr", "close", String(number)])),
 	land: async (agent) => {
 		try {
 			await $.agents.land({ id: agent });
@@ -277,16 +358,56 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	},
 	base: async () => baseBranch(await project()),
 	requiresPr: async (base) => (await $.github.branchRules({ branch: base })).requiresPr,
+	choose: $.models === undefined ? undefined : (params) => $.models?.choose(params) ?? Promise.reject(new Error("models are not granted")),
+	needsApproval: async (base) => {
+		const rules = z.array(z.object({ type: z.string(), parameters: z.object({ required_approving_review_count: z.number().optional() }).optional() })).parse(JSON.parse(await ghIn(await project())(["api", "repos/{owner}/{repo}/rules/branches/" + base])));
+
+		return rules.some((rule) => rule.type === "pull_request" && (rule.parameters?.required_approving_review_count ?? 0) > 0);
+	},
+	prState: async (number) => {
+		const seen = z.object({ state: z.string() }).parse(JSON.parse(await ghIn(await project())(["pr", "view", String(number), "--json", "state"])));
+
+		return seen.state === "MERGED" ? "merged" : seen.state === "CLOSED" ? "closed" : "open";
+	},
+	requiredChecks: async (base) => (await $.github.branchRules({ branch: base })).requiredChecks ?? [],
+	draftPath: async (branch) => {
+		const cwd = worktreeOf(await project(), branch);
+		const rel = git(["rev-parse", "--git-path", "hum"], cwd);
+
+		if (rel === "") return undefined;
+
+		const dir = isAbsolute(rel) ? rel : join(cwd, rel);
+
+		mkdirSync(dir, { recursive: true });
+
+		return join(dir, "draft.html");
+	},
+	draftExists: async (path) => existsSync(path),
 	syncBase: async (base) => syncBase(await project(), base),
 	pushBase: async (base) => pushBase(await project(), base),
 	unlanded: async (branch) => {
 		return unlandedFiles(worktreeOf(await project(), branch));
 	},
-	push: async (branch) => {
-		git(["push", "--force-with-lease", "origin", `${branch}:refs/heads/${branch}`], worktreeOf(await project(), branch));
+	publish: async (branch, as) => {
+		const folder = await project();
+
+		git(["branch", "-f", as, branch], folder);
+		git(["push", "origin", `${as}:refs/heads/${as}`], folder);
 	},
-	linkPr: async (id, number) => {
-		await $.todos.update({ id, title: null, body: null, pr: number });
+	push: async (branch) => {
+		git(["push", "origin", `${branch}:refs/heads/${branch}`], worktreeOf(await project(), branch));
+	},
+	head: async (branch) => git(["rev-parse", branch], await project()) || undefined,
+	bring: async (branch, base) => bringBase(worktreeOf(await project(), branch), base),
+	issues: async (numbers) => askIssues(ghIn(await project()), numbers),
+	issueFiled: async (todo) => {
+		const listed = z.array(z.object({ number: z.number() })).parse(JSON.parse(await ghIn(await project())(["issue", "list", "--state", "all", "--search", `"${filedMark(todo)}" in:body`, "--json", "number", "--limit", "1"])));
+
+		return listed[0]?.number;
+	},
+	linkPr: async (id, number, closes = true) => {
+		if (closes) await $.todos.update({ id, title: null, body: null, pr: number });
+		else await $.todos.update({ id, title: null, body: null, pr: number, pr_closes: false });
 	},
 	patchId: async (branch) => {
 		const folder = await project();
@@ -339,9 +460,112 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 	let current: Promise<Awaited<ReturnType<typeof createRuns>>> | undefined;
 
+	const types = createTypes($.store);
+
+	const learn = createLearn({
+		load: async () => {
+			const kept = await $.store.get({ key: LOOKED });
+
+			return kept !== null && kept !== true && "looked" in kept ? kept.looked : { cases: {}, out: {}, ended: 0 };
+		},
+		save: async (looked) => void (await $.store.set({ key: LOOKED, value: { looked } })),
+		types: async () => Promise.all((await types.all()).map(async (type) => ({ type, version: (await types.newest(type.name))?.version ?? 0 }))),
+		marks: async (todo) => (await $.history?.read({ limit: 1, todo }))?.asks[0],
+		outside: async (since) => {
+			const asks: HistoryAsk[] = [];
+			let before: number | undefined;
+
+			for (;;) {
+				const page = await $.history?.read({ limit: 200, since, before });
+
+				if (page === undefined || page.asks.length === 0) return asks;
+
+				asks.push(...page.asks);
+				before = page.asks[page.asks.length - 1]?.start;
+			}
+		},
+		github: async (prs, issues) => readGithub(ghIn((await $.daemon.ping()).project), shipped.reviewCheck, prs, issues),
+		add: async (type) => {
+			await types.save(type);
+			reload();
+		},
+		undo: async (name) => {
+			const done = await types.undo(name);
+
+			reload();
+
+			return done;
+		},
+		inFlight: async (name) => {
+			const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done);
+			const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await $.store.get({ key: runKey(todo.id) }) })));
+			const own = kept.filter(({ saved }) => saved !== null && saved !== true && "run" in saved && saved.run?.kind === name);
+
+			return Promise.all(own.map(async ({ id }) => (await $.todos.get({ id })).title));
+		},
+		tooLittle: async () => {
+			const kept = await $.store.get({ key: FOUND });
+
+			return kept !== null && kept !== true && "found" in kept && kept.found.tooLittle;
+		},
+		now: Date.now,
+	});
+
+	const page = createPage({
+		allowed: $.history !== undefined && $.models !== undefined,
+		sorter: async () => ((await $.history?.read({ limit: 1 }))?.engines.some((one) => one.engine === "agy" && one.sessions > 0) === true ? "agy" : undefined),
+		read: (watch) => audit({ ...auditReads($), ...watch }),
+		keep: async (found) => void (await $.store.set({ key: FOUND, value: { found } }), await learn.stamp()),
+		learn,
+		kept: async () => {
+			const kept = await $.store.get({ key: FOUND });
+
+			return kept !== null && kept !== true && "found" in kept ? kept.found : undefined;
+		},
+		save: async (type, examples) => {
+			await types.save(type, examples);
+			reload();
+		},
+		types: () => types.all(),
+		offers: async () => (await $.models?.list?.())?.engines ?? [],
+		inFlight: async (name) => {
+			const mine = (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done);
+			const kept = await Promise.all(mine.map(async (todo) => ({ id: todo.id, saved: await $.store.get({ key: runKey(todo.id) }) })));
+			const own = kept.filter(({ saved }) => saved !== null && saved !== true && "run" in saved && saved.run?.kind === name);
+
+			return Promise.all(own.map(async ({ id }) => (await $.todos.get({ id })).title));
+		},
+		own: async () => {
+			const dir = join((await $.daemon.ping()).project, ".hum", "kinds");
+
+			return existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(".json")).map((file) => basename(file, ".json")) : [];
+		},
+		undo: async (name) => {
+			const done = await types.undo(name);
+
+			reload();
+
+			return done;
+		},
+		hadTodo: async () => (await $.store.get({ key: HAD_TODO })) === true || (await $.todos.list()).some((todo) => todo.owner?.id === SELF),
+		runsOn: async () => (await $.settings.get()).runsOn,
+		show: async (panel) => {
+			try {
+				await on.show(panel);
+			} catch (error) {
+				console.error("hum could not draw its panel", error);
+			}
+		},
+	});
+
+	const had = async (): Promise<void> => {
+		await $.store.set({ key: HAD_TODO, value: true });
+		page.given();
+	};
+
 	const boot = async () => {
 		const project = (await $.daemon.ping()).project;
-		const watch = watchLibrary(project);
+		const watch = watchLibrary(project, await types.learned());
 
 		const live = { ...watch.read() };
 
@@ -377,7 +601,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			},
 		});
 
-		const runs = createRuns(hostOf(on, $, mirror), live);
+		const runs = createRuns(hostOf(on, $, mirror, page.over, learn), live);
 
 		await runs.restore().catch((error: Error) => console.error("hum restore:", error));
 
@@ -392,12 +616,12 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			throw error;
 		}));
 
-	restored().catch((error: Error) => console.error("hum start:", error));
+	restored().then(page.draw).catch((error: Error) => console.error("hum start:", error));
 
 	const setup = createSetup({
 		recorded: async () => (await $.store.get({ key: RECORD })) != null,
 		record: async () => void (await $.store.set({ key: RECORD, value: true })),
-		spawn: async ({ prompt, name }) => $.agents.spawn({ cwd: (await $.daemon.ping()).project, prompt, name, visibility: "shown" }),
+		spawn: async ({ prompt, name }) => $.agents.spawn({ cwd: (await $.daemon.ping()).project, prompt, name, model: "sonnet", visibility: "shown" }),
 	});
 
 	on("action", { name: "hum.setup", label: "Set hum up" }, async () => {
@@ -429,19 +653,24 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			await restored();
 			reload();
 			await (await restored()).sweep();
+			await (await restored()).late();
 			await intake?.poll();
 			await intake?.read();
 		});
 	}
 
 	on("todo", async (_dollar, frame) => {
-		if (frame.event === "owned") await (await restored()).owned(frame.id);
+		if (frame.event === "owned") {
+			await had();
+			await (await restored()).owned(frame.id);
+		}
 		else if (frame.event === "unblocked") await (await restored()).unblocked(frame.id);
 		else if (frame.event === "ready" && frame.ready !== undefined) await (await restored()).ready(frame.ready);
 		else if (frame.event === "answered" && frame.answer != null) {
 			await (await restored()).answered(frame.id, { text: frame.answer });
 			await intake?.answered(frame.id, frame.answer);
 		}
+		else if (frame.event === "pr" && frame.pr != null) await (await restored()).pr(frame.id, frame.pr);
 		else if (frame.event === "taken" || frame.event === "lapsed") await (await restored()).dropped(frame.id);
 	});
 
@@ -453,12 +682,25 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		const { id } = await $.todos.create({ title: name, body: "", blockers: [] });
 
 		await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } });
+		await had();
 	};
 
 	on("click", async (_dollar, frame) => {
+		if (await page.click(frame)) return;
+
 		if (frame.action === "hum.add") await give(frame.inputs?.title ?? "");
 		else if (frame.action === "hum.stop" && frame.args.todo !== undefined) await (await restored()).halted(frame.args.todo);
 		else if (frame.action === "hum.give-back" && frame.args.todo !== undefined) await (await restored()).returned(frame.args.todo);
+		else if (frame.action === "hum.skip" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).skipAsk(frame.args.todo, frame.args.step);
+		else if (frame.action === "hum.skip-do" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).skipDo(frame.args.todo, frame.args.step, frame.inputs?.why ?? "");
+		else if (frame.action === "hum.skip-cancel" && frame.args.todo !== undefined) await (await restored()).skipCancel(frame.args.todo);
+		else if (frame.action === "hum.put-back" && frame.args.todo !== undefined && frame.args.step !== undefined) await (await restored()).putBack(frame.args.todo, frame.args.step);
+		else if (frame.action === "hum.pick-type" && frame.args.todo !== undefined) await (await restored()).answered(frame.args.todo, { choice: frame.args.type ?? frame.inputs?.[`pick-${frame.args.todo}`] ?? "" });
+		else if (frame.action === "hum.delete-ask" && frame.args.todo !== undefined) await (await restored()).deleteAsk(frame.args.todo);
+		else if (frame.action === "hum.delete-cancel" && frame.args.todo !== undefined) await (await restored()).deleteCancel(frame.args.todo);
+		else if (frame.action === "hum.delete-do" && frame.args.todo !== undefined) await (await restored()).deleteDo(frame.args.todo);
+		else if (frame.action === "hum.older" && frame.args.group !== undefined) await (await restored()).older(frame.args.group);
+		else if (frame.action === "hum.newest" && frame.args.group !== undefined) await (await restored()).newest(frame.args.group);
 		else if (frame.action === "hum.clear" && frame.args.todo !== undefined) await (await restored()).cleared(frame.args.todo);
 	});
 

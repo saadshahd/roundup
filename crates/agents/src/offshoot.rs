@@ -12,7 +12,7 @@ impl Agents {
         let key = id.to_owned();
         let stopped = self
             .shared
-            .on_core(here!(), move |shared| match shared.runs().slot(&key) {
+            .on_state(here!(), move |state| match state.runs().slot(&key) {
                 None | Some(Slot::Gone) => true,
                 Some(Slot::Running(run)) => run.ended(),
                 Some(_) => false,
@@ -24,8 +24,8 @@ impl Agents {
         let key = id.to_owned();
         let (conversation, cwd, new) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let mut rail = state.rail();
                 let source = rail.node(crate::rail::agent_id(&key)?)?;
                 if source.kind() != NodeKind::Agent {
                     return Err(RpcError::conflict(format!("{key} is not an Agent")));
@@ -73,7 +73,6 @@ impl Agents {
                     conversation: Some((&conversation, &cwd)),
                     fork: true,
                     prompt: None,
-                    tells_own_stop: true,
                     publication: RailPublication::Immediate,
                     mode: None,
                     permission_mode: None,
@@ -87,11 +86,11 @@ impl Agents {
                 if err.code != rpc::code::UNKNOWN_OUTCOME {
                     let key = new.id.clone();
                     self.shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                            let mut rail = shared.rail();
-                            let mut runs = shared.runs();
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
+                            let mut rail = state.rail();
+                            let mut runs = state.runs();
                             runs.forget(&key);
-                            shared.events.observed.notify_waiters();
+                            state.shared().events.observed.notify_waiters();
                             report_undo(
                                 "remove the failed offshoot from the Rail",
                                 rail.remove(crate::rail::agent_id(&key)?),

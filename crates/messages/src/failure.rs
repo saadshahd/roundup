@@ -9,6 +9,8 @@ const SHOWN_AFTER_MISSES: u32 = 4;
 pub(crate) const READ_RETRY_MS: i64 = 5_000;
 const SHOWN_WRITE_FAILS: u32 = 4;
 const DRAFT_QUIET_MS: i64 = 60_000;
+pub(crate) const IDLE_UNWRITTEN_AFTER_MS: i64 = 60_000;
+const IDLE_RETRY_MS: i64 = 5_000;
 
 pub(crate) const UNREADABLE: &str = "transcript unreadable";
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
@@ -16,6 +18,31 @@ pub(crate) const AWAITING_INPUT: &str =
     "held until the user's first input in this Attempt; only the user's input releases it";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
+pub(crate) const BUSY_WORKING: &str = "the receiver is busy (working); written when it is idle";
+const BUSY_REASONS: [&str; 5] = [
+    RECEIVER_BUSY,
+    BUSY_WORKING,
+    "the receiver is busy (needs-you); written when it is idle",
+    "the receiver is busy (blocked); written when it is idle",
+    "the receiver is busy (starting); written when it is idle",
+];
+
+pub(crate) fn busy_reason(status: Option<&contracts::Status>) -> &'static str {
+    match status.map(|s| (s.kind, s.label.as_str())) {
+        Some((contracts::Kind::Working, "starting")) => BUSY_REASONS[4],
+        Some((contracts::Kind::Working, _)) => BUSY_REASONS[1],
+        Some((contracts::Kind::NeedsYou, _)) => BUSY_REASONS[2],
+        Some((contracts::Kind::Blocked, _)) => BUSY_REASONS[3],
+        _ => RECEIVER_BUSY,
+    }
+}
+
+fn is_busy_reason(reason: Option<&str>) -> bool {
+    reason.is_some_and(|reason| BUSY_REASONS.contains(&reason))
+}
+
+pub(crate) const IDLE_UNWRITTEN: &str =
+    "the receiver is idle but this note was not written; retrying";
 pub(crate) const DRAFT_OPEN: &str = "waiting on your draft in the receiver's Terminal";
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
@@ -163,9 +190,12 @@ pub(crate) fn wrote(inner: &Inner, agent: &str) {
 }
 
 pub(crate) fn write_failed(inner: &Inner, agent: &str) {
-    let mut failures = lock(&inner.failures);
-    *failures.write_fails.entry(agent.to_owned()).or_insert(0) += 1;
-    failures.cause.insert(agent.to_owned(), WRITE_FAILED);
+    {
+        let mut failures = lock(&inner.failures);
+        *failures.write_fails.entry(agent.to_owned()).or_insert(0) += 1;
+        failures.cause.insert(agent.to_owned(), WRITE_FAILED);
+    }
+    rail_changed(inner);
 }
 
 pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
@@ -177,6 +207,12 @@ pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32)
     held
 }
 
+pub(crate) enum Restored {
+    Absent,
+    Typed,
+    Written,
+}
+
 pub(crate) fn restore(
     inner: &Inner,
     store: &store::Store,
@@ -184,22 +220,25 @@ pub(crate) fn restore(
     at: store::Binding,
     id: u32,
     restored: &mut crate::runtime::IdSet,
-) -> Result<bool, Error> {
+) -> Result<Restored, Error> {
     if lock(&inner.inbox_written).contains_key(&id) || !store.written_in_live(agent, id, at)? {
-        return Ok(false);
+        return Ok(Restored::Absent);
+    }
+    if store.typed_by_hand(id)? {
+        typed_unreceipted(inner, agent, at, &[id]);
+        return Ok(Restored::Typed);
     }
     restored.insert(id);
     lock(&inner.inbox_written).insert(id, at.0);
     wrote(inner, agent);
-    typed_unreceipted(inner, agent, at, &[id]);
-    Ok(true)
+    Ok(Restored::Written)
 }
 
-pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
-    inner
-        .inbox
-        .get()
-        .is_none_or(|inbox| inbox.admits(agent, &message.from))
+pub(crate) async fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
+    match inner.inbox.get() {
+        Some(inbox) => inbox.admits(agent, &message.from).await,
+        None => true,
+    }
 }
 
 pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, ids: &[u32]) {
@@ -230,6 +269,14 @@ pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
         .typed
         .get(agent)
         .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
+}
+
+pub(crate) fn may_arrive(inner: &Inner, agent: &str, id: u32) -> bool {
+    let unsettled = matches!(
+        lock(&inner.failures).cause.get(agent),
+        Some(&(UNCONFIRMED | UNREADABLE))
+    );
+    !unsettled || awaits_receipt(inner, agent, id)
 }
 
 pub(crate) fn has_receipt_record(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
@@ -376,6 +423,14 @@ pub(crate) fn saw(
     event
 }
 
+fn wait_of(failures: &Failures, agent: &str, stuck: bool) -> i64 {
+    if stuck {
+        IDLE_RETRY_MS
+    } else {
+        failures.wait_ms(agent)
+    }
+}
+
 async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     let changes = inner.rail_changes.load(std::sync::atomic::Ordering::SeqCst);
     let stamp = lock(&inner.store).pending_stamp()?;
@@ -398,17 +453,18 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     let mut any_eligible = false;
     let mut next: Option<i64> = None;
     for agent in waiting {
-        let parked = lock(&inner.store)
-            .list_pending_to(&agent)?
-            .iter()
-            .all(|m| !admitted(inner, &agent, m));
+        let pending = lock(&inner.store).list_pending_to(&agent)?;
+        let mut parked = true;
+        for m in &pending {
+            if admitted(inner, &agent, m).await {
+                parked = false;
+                break;
+            }
+        }
         let eligible = !parked
-            && nodes.iter().any(|node| {
-                node.id == agent
-                    && !delivery::ended(node)
-                    && node.status_revision().is_some()
-                    && node.status().is_some_and(delivery::ready)
-            });
+            && nodes
+                .iter()
+                .any(|node| node.id == agent && delivery::takes_now(node));
         any_eligible |= eligible;
         let stored = lock(&inner.store)
             .list_pending_to(&agent)?
@@ -416,6 +472,14 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
             .map(|m| m.at)
             .min()
             .unwrap_or(now);
+        let oldest = stored;
+        let stuck = eligible && now - oldest >= IDLE_UNWRITTEN_AFTER_MS && {
+            let waiting = lock(&inner.waiting);
+            pending.iter().any(|m| {
+                let reason = waiting.get(&m.id).map(AsRef::<str>::as_ref);
+                is_busy_reason(reason) || reason == Some(IDLE_UNWRITTEN)
+            })
+        };
         let due = {
             let mut failures = lock(&inner.failures);
             let seen = !failures.seen.insert(agent.clone());
@@ -425,7 +489,7 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
                 } else {
                     stored.min(now)
                 });
-                if now - since >= failures.wait_ms(&agent) {
+                if now - since >= wait_of(&failures, &agent, stuck) {
                     failures.since.insert(agent.clone(), now);
                     if failures.written.contains(&agent) {
                         let misses = failures.misses.entry(agent.clone()).or_insert(0);
@@ -446,12 +510,25 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
         if due {
             delivery::deliver_pending(inner, &agent).await;
         }
+        if stuck {
+            let ids: Vec<u32> = {
+                let waiting = lock(&inner.waiting);
+                pending
+                    .iter()
+                    .map(|m| m.id)
+                    .filter(|id| is_busy_reason(waiting.get(id).map(AsRef::<str>::as_ref)))
+                    .collect()
+            };
+            hold(inner, &ids, Some(IDLE_UNWRITTEN));
+        } else if eligible {
+            let at = oldest.saturating_add(IDLE_UNWRITTEN_AFTER_MS);
+            next = Some(next.map_or(at, |n| n.min(at)));
+        }
         if eligible {
             let failures = lock(&inner.failures);
-            let at = failures
-                .since
-                .get(&agent)
-                .map_or(now, |since| since.saturating_add(failures.wait_ms(&agent)));
+            let at = failures.since.get(&agent).map_or(now, |since| {
+                since.saturating_add(wait_of(&failures, &agent, stuck))
+            });
             next = Some(next.map_or(at, |n| n.min(at)));
         }
     }
@@ -486,7 +563,7 @@ impl Messages {
             at,
             &crate::pushes::Payload::Note,
         )?;
-        store.record_flight(message.id, message.id)?;
+        store.record_flight(message.id, store::TYPED_BY_HAND)?;
         typed_unreceipted(&self.inner, agent, at, &[message.id]);
         Ok(message.id)
     }

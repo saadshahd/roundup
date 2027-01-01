@@ -32,14 +32,14 @@ export const lineAnnotations = (value: FileComparison | undefined, notes: readon
 
 const annotating = new WeakSet<object>();
 
-export const annotate = (view: VirtualizedFileDiff<Annotated>, lines: readonly DiffLineAnnotation<Annotated>[], at: LineSelection) => {
+export const annotate = (view: VirtualizedFileDiff<Annotated>, lines: readonly DiffLineAnnotation<Annotated>[], at: LineSelection | undefined) => {
   if (lines.length > 0 || annotating.has(view)) view.render({ lineAnnotations: [...lines] });
 
   if (lines.length > 0) annotating.add(view);
 
   for (const { side, lineNumber, metadata } of lines) if (side === "additions") { view.revealLine(metadata.start); view.revealLine(lineNumber); }
 
-  view.setSelectedLines({ side: sideName(at.side), start: at.start, end: at.end });
+  if (at) view.setSelectedLines({ side: sideName(at.side), start: at.start, end: at.end });
 };
 
 export const gatheredNotes = (value: FileComparison | undefined, notes: readonly LineNote[]) => value ? notes.filter(note => note.comparison.newPath === value.newPath && !shown(note, value)) : [];
@@ -177,6 +177,8 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
   const { VirtualizedFileDiff, Virtualizer, processFile, preloadHighlighter, getFiletypeFromFileName } = await (library ??= import("@pierre/diffs").then(module => {
     module.registerCustomTheme("github-light", () => import("@pierre/highlights/themes/github-light"), "zed");
     module.registerCustomTheme("github-dark-default", () => import("@pierre/highlights/themes/github-dark-default"), "zed");
+    module.setCustomExtension("blood", "rust");
+    module.setCustomExtension("rt", "rust");
 
     return module;
   }));

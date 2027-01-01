@@ -168,10 +168,11 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     if tool == SHELL {
         return Writes::shell(event, BEFORE, AFTER);
     }
-    if event != Some(AFTER)
-        || !WRITERS.contains(&tool)
-        || text(payload, "status") != Some("completed")
-    {
+    if !WRITERS.contains(&tool) {
+        return Writes::default();
+    }
+    let before = event == Some(BEFORE);
+    if !before && (event != Some(AFTER) || text(payload, "status") != Some("completed")) {
         return Writes::default();
     }
     let named = text(payload, "path").into_iter();
@@ -181,7 +182,8 @@ pub(crate) fn writes(payload: &Value) -> Writes {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str);
-    Writes::files(named.chain(files), text(payload, "directory"))
+    let written = Writes::files(named.chain(files), text(payload, "directory"));
+    if before { written.ahead() } else { written }
 }
 
 pub(crate) fn cut(payload: &Value) -> Value {

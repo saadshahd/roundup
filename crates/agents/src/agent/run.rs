@@ -8,11 +8,14 @@ use rpc::RpcError;
 use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
-use super::states::{DoorInterrupt, Naming, Resume, SideChannel};
+use super::states::{Naming, Resume, SideChannel};
 use crate::first_prompt::FirstNote;
 use crate::models::Adapter;
+use crate::rail::KeptEnd;
 use crate::{AgentAdapter, Observation, View};
 use crate::{Clock, FirstSteerCompletion, SteerWait};
+
+pub const ASLEEP: &str = "asleep";
 
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Slot {
@@ -34,7 +37,7 @@ pub(crate) enum Slot {
         starred: bool,
         terminal_id: Option<String>,
         parked: VecDeque<(Actor, Value)>,
-        done: tokio::sync::oneshot::Sender<Result<(), RpcError>>,
+        done: crate::resume::Done,
     },
     Running(Run),
     ResumeCleanup {
@@ -56,6 +59,21 @@ impl Slot {
             | Self::ResumeCleanup { attempt, .. } => attempt.as_str(),
             Self::Running(run) => run.attempt(),
             Self::Closing | Self::Gone => "",
+        }
+    }
+
+    pub(crate) fn kept_terminal(&self) -> Option<String> {
+        match self {
+            Self::Running(run) => run.asleep().map(|_| run.terminal_id().to_owned()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn slot_end(&self) -> Option<Option<EndedBy>> {
+        match self {
+            Self::Running(run) => Some(run.ended_by()),
+            Self::Gone => None,
+            _ => Some(None),
         }
     }
 
@@ -169,18 +187,6 @@ impl FirstSteer {
         }
     }
 
-    fn reattached() -> Self {
-        Self {
-            prompt: None,
-            pending: false,
-            completion: None,
-            lapsed: false,
-            turn_ended: false,
-            note: FirstNote::Off,
-            progress: Some(Progress::Acknowledged),
-        }
-    }
-
     #[cfg(test)]
     fn none() -> Self {
         Self {
@@ -241,6 +247,10 @@ impl FirstSteer {
                 ))
     }
 
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.awaiting_first_turn() || !self.turn_ended && self.note.on_its_way()
+    }
+
     pub(crate) fn acknowledged(&self) -> bool {
         self.progress == Some(Progress::Acknowledged)
     }
@@ -289,6 +299,14 @@ impl Fold {
     }
 }
 
+pub(crate) fn first_turn_status(mut status: Status, awaiting: bool) -> Status {
+    if status.kind == Kind::Idle && awaiting {
+        status.kind = Kind::Working;
+        status.label = "working".into();
+    }
+    status
+}
+
 pub(crate) struct Run {
     launch: Launch,
     input_started: bool,
@@ -304,7 +322,6 @@ pub(crate) struct Run {
     starred: bool,
     steer: Option<SteerWait>,
     interrupt: Option<oneshot::Sender<()>>,
-    door_interrupt: DoorInterrupt,
     named: Naming,
     terminal_id: String,
     end_hint: Option<(EndedBy, Option<String>)>,
@@ -344,7 +361,6 @@ impl Run {
             starred: false,
             steer: None,
             interrupt: None,
-            door_interrupt: DoorInterrupt::Absent,
             named: if named { Naming::Settled } else { Naming::Open },
             terminal_id,
             end_hint: None,
@@ -433,13 +449,14 @@ impl Run {
         terminal_id: String,
         cwd: String,
         input_started: bool,
+        launch_unreceived: bool,
     ) -> Self {
         Self::new(
             fold,
             attempt,
             terminal_id,
             cwd,
-            FirstSteer::reattached(),
+            FirstSteer::delivered_at_launch(launch_unreceived),
             input_started,
             false,
             true,
@@ -458,6 +475,10 @@ impl Run {
             true,
             named,
         )
+    }
+
+    pub(crate) fn renumber(&mut self, attempt: Ordinal) {
+        self.attempt = attempt;
     }
 
     pub(crate) fn attempt(&self) -> &str {
@@ -508,6 +529,9 @@ impl Run {
     }
 
     pub(crate) fn observe(&mut self, observation: Observation) -> (Option<Status>, bool) {
+        if self.asleep().is_some() {
+            return (None, false);
+        }
         if matches!(observation, Observation::Signal(_)) {
             self.signals += 1;
         }
@@ -533,20 +557,53 @@ impl Run {
                 EndedBy::UserStop => "stopped by you",
                 EndedBy::Guard if end.cause.is_none() => "ended by the memory guard",
                 EndedBy::Guard => "ended by roundup",
-                EndedBy::Idle => "ended by idleness",
                 EndedBy::AppQuit => "ended by an App quit",
                 EndedBy::DaemonRestart => "ended by a Daemon restart",
-                EndedBy::AgentExit | EndedBy::HostDied => "not sent by roundup",
+                EndedBy::AgentExit | EndedBy::HostDied | EndedBy::Asleep | EndedBy::Unknown => {
+                    "not sent by roundup"
+                }
             };
             let label = format!("exited by signal: {by}");
-            debug_assert!(
-                end.ended_by != EndedBy::Idle || label == contracts::agent::IDLE_END_LABEL
-            );
             for shown in status.iter_mut().chain(self.fold.view.status.as_mut()) {
                 shown.label.clone_from(&label);
             }
         }
         (status, completion)
+    }
+
+    pub(crate) fn fall_asleep(&mut self, at: i64) -> Option<Status> {
+        if self.end.is_some() || self.end_hint.is_some() {
+            return None;
+        }
+        let view = &mut self.fold.view;
+        let status = view.status.as_mut()?;
+        status.label = ASLEEP.into();
+        status.since = at;
+        let status = status.clone();
+        view.quiet_since = None;
+        view.next_due = None;
+        self.end = Some(RunEnd {
+            ended_by: EndedBy::Asleep,
+            exit_code: None,
+            cause: None,
+        });
+        self.finish_waits();
+        Some(status)
+    }
+
+    pub(crate) fn asleep(&self) -> Option<&Status> {
+        self.end
+            .as_ref()
+            .filter(|end| end.ended_by == EndedBy::Asleep)?;
+        self.view().status.as_ref()
+    }
+
+    pub(crate) fn kept_end(&self) -> Option<KeptEnd> {
+        Some(KeptEnd {
+            attempt: self.attempt.to_string(),
+            end: self.end.clone()?,
+            status: self.asleep().cloned(),
+        })
     }
 
     pub(crate) fn note_end(&mut self, by: EndedBy, cause: Option<String>) {
@@ -559,21 +616,6 @@ impl Run {
 
     pub(crate) fn relaunching(&self) -> bool {
         self.relaunching
-    }
-
-    pub(crate) fn relaunch_status(&self, finished: impl ToString) -> Status {
-        let since = self.view().status.as_ref().map_or(0, |status| status.since);
-        Status {
-            kind: Kind::Working,
-            label: "starting".into(),
-            since,
-            finished: finished.to_string(),
-            waiting: None,
-        }
-    }
-
-    pub(crate) fn end(&self) -> Option<&RunEnd> {
-        self.end.as_ref()
     }
 
     fn hinted_end(&self, code: Option<i32>) -> Option<RunEnd> {
@@ -635,8 +677,14 @@ impl Run {
         true
     }
 
-    pub(crate) fn release_closing(&mut self, ended: bool) {
+    pub(crate) fn release_closing(&mut self, ended: bool) -> Option<Status> {
         self.life = self.life.release(ended);
+        if self.ended() || self.asleep().is_none() {
+            return None;
+        }
+        self.end = None;
+        self.fold.observe(Observation::Tick);
+        self.view().status.clone()
     }
 
     pub(crate) fn finish_closing(&mut self) {
@@ -754,18 +802,6 @@ impl Run {
             .is_some_and(|waiting| !waiting.is_closed())
     }
 
-    pub(crate) fn set_door_interrupted(&mut self, on: bool) {
-        self.door_interrupt = if on {
-            DoorInterrupt::Pending
-        } else {
-            DoorInterrupt::Absent
-        };
-    }
-
-    pub(crate) fn door_interrupted(&self) -> bool {
-        self.door_interrupt == DoorInterrupt::Pending
-    }
-
     pub(crate) fn take_interrupt(&mut self) -> Option<oneshot::Sender<()>> {
         self.interrupt.take()
     }
@@ -808,12 +844,12 @@ impl Run {
                 .is_some_and(|status| status.kind == Kind::Idle)
     }
 
-    pub(crate) fn until_first_turn(&self, mut status: Status) -> Status {
-        if status.kind == Kind::Idle && !self.ended() && self.first.awaiting_first_turn() {
-            status.kind = Kind::Working;
-            status.label = "working".into();
-        }
-        status
+    pub(crate) fn awaiting_first_turn(&self) -> bool {
+        !self.ended() && self.asleep().is_none() && self.first.awaiting_first_turn()
+    }
+
+    pub(crate) fn until_first_turn(&self, status: Status) -> Status {
+        first_turn_status(status, self.awaiting_first_turn())
     }
 
     pub(crate) fn status_event(&mut self, id: &str, status: Status) -> Result<EventData, RpcError> {

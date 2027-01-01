@@ -54,6 +54,24 @@ pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
     crate::auto_route::Reading::unknown(1.0)
 }
 
+pub(crate) fn unlisted_provider(model: &str, offered: &[&str]) -> Option<String> {
+    let (provider, _) = model.split_once('/')?;
+    let mut providers: Vec<&str> = Vec::new();
+    for id in offered {
+        let listed = id.split_once('/').map_or(*id, |(listed, _)| listed);
+        if listed == provider {
+            return None;
+        }
+        if !providers.contains(&listed) {
+            providers.push(listed);
+        }
+    }
+    Some(format!(
+        "provider {provider:?} lists no Model; providers listed: {}",
+        providers.join(", ")
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::model_listing::Offer;

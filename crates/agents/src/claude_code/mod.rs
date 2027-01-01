@@ -3,19 +3,20 @@ mod conversation;
 pub mod cut;
 mod discovery;
 pub mod extras;
+pub mod history;
 mod holders;
 pub use holders::Holder;
 mod hook;
 pub(crate) use hook::see;
 pub(crate) mod decide;
+mod group_names;
 mod guess;
 pub mod inbox;
 mod launch;
 mod launch_files;
 mod launch_lean;
 mod models;
-mod note;
-mod one_shot;
+pub(crate) mod one_shot;
 mod open_waits;
 pub(crate) mod overview_cache;
 mod placement;
@@ -26,8 +27,8 @@ pub mod start_settings;
 pub mod submit;
 pub mod toolcall;
 pub use decide::{DecideSlot, Decider, Point, Provider, Toggles, log_beside};
+pub use group_names::{Call as GroupNamesCall, first_name as first_group_name};
 pub use guess::Call as GuessCall;
-pub use note::{Call as NoteCall, Parts as NoteParts};
 pub use placement::Call as PlacementCall;
 pub use regenerate::{BOUND as REGENERATE_BOUND, Call as RegenerateCall};
 pub use stop::Call as StopCall;
@@ -60,7 +61,7 @@ mod sign_in;
 pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,
 };
-pub(crate) use limit::read_limits;
+pub(crate) use limit::{OPUS, group_of, read_limits};
 pub(crate) use models::quota_headroom;
 pub use models::{
     LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
@@ -515,7 +516,9 @@ impl ClaudeCode {
                 self.prompted = true;
             }
             Some("SessionStart" | "Stop") => self.prompted = false,
-            Some("StopFailure") if !std::mem::take(&mut self.prompted) => return None,
+            Some("StopFailure") if !(std::mem::take(&mut self.prompted) || self.delivered) => {
+                return None;
+            }
             Some("SessionEnd") if self.prompted && payload["reason"].as_str() == Some("other") => {
                 return None;
             }
@@ -665,7 +668,10 @@ impl ClaudeCode {
     }
 
     fn delivered(&mut self) -> Option<Status> {
-        let at_prompt = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle)
+        let at_prompt = self
+            .status
+            .as_ref()
+            .is_some_and(|s| matches!(s.kind, Kind::Idle | Kind::Error))
             || self.waits.is_only_a_closing_question();
         if self.ending != Ending::Running || !at_prompt {
             return None;

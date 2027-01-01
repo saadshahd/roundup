@@ -3,4 +3,6 @@ export type Note = {
 	time: number,
 	agent: string,
 	text: string,
+	engine?: string,
+	model?: string,
 };

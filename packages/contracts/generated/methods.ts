@@ -94,6 +94,8 @@ import type { LibraryParams as board_LibraryParams } from "./board/LibraryParams
 import type { Presence as board_Presence } from "./board/Presence";
 import type { PresenceParams as board_PresenceParams } from "./board/PresenceParams";
 import type { ReadParams as board_ReadParams } from "./board/ReadParams";
+import type { Choose as choose_Choose } from "./choose/Choose";
+import type { ChooseParams as choose_ChooseParams } from "./choose/ChooseParams";
 import type { AttestParams as common_AttestParams } from "./AttestParams";
 import type { BusyRow as common_BusyRow } from "./BusyRow";
 import type { HistoryParams as common_HistoryParams } from "./HistoryParams";
@@ -155,6 +157,8 @@ import type { PrCreateParams as github_PrCreateParams } from "./github/PrCreateP
 import type { PrCreated as github_PrCreated } from "./github/PrCreated";
 import type { SetBodyParams as github_SetBodyParams } from "./github/SetBodyParams";
 import type { Program as guard_Program } from "./guard/Program";
+import type { HistoryRead as history_HistoryRead } from "./history/HistoryRead";
+import type { HistoryReadParams as history_HistoryReadParams } from "./history/HistoryReadParams";
 import type { LinkContent as link_LinkContent } from "./link/LinkContent";
 import type { LinkUrl as link_LinkUrl } from "./link/LinkUrl";
 import type { ShortcutFileExport as link_ShortcutFileExport } from "./link/ShortcutFileExport";
@@ -355,7 +359,6 @@ export type RpcMethods = {
   "rail.move": { params: agent_MoveParams; result: null };
   "rail.rename": { params: agent_RenameParams; result: agent_RailNode };
   "rail.regenerateName": { params: agent_RegenerateNameParams; result: agent_RailNode };
-  "rail.startDoor": { params: agent_StartDoorParams; result: agent_RailNode };
   "agent.printedCommands": { params: agent_NodeId; result: agent_PrintedCommands };
   "agent.runPrinted": { params: agent_RunPrintedParams; result: terminal_Opened };
   "agent.run": { params: agent_RunParams; result: terminal_Opened };
@@ -535,6 +538,8 @@ export type RpcMethods = {
   "github.prReady": { params: github_Number; result: github_Pr };
   "github.prAutoMerge": { params: github_Number; result: github_Pr };
   "github.prCreate": { params: github_PrCreateParams; result: github_PrCreated };
+  "models.choose": { params: choose_ChooseParams; result: choose_Choose };
+  "history.read": { params: history_HistoryReadParams; result: history_HistoryRead };
   "github.branchRules": { params: github_BranchParams; result: github_BranchRules };
   "feedback.send": { params: feedback_SendParams; result: feedback_Filed };
   "feedback.draft": { params: feedback_DraftParams; result: feedback_Drafted };
@@ -592,6 +597,7 @@ export type RpcMethods = {
   "agent.restartMode": { params: agent_ModeRestartParams; result: agent_RailNode };
   "agent.callItADay": { params: agent_CallItADayParams; result: agent_CalledItADay };
   "agent.pickUp": { params: agent_PickUpParams; result: agent_PickUpResult };
+  "rail.startDoor": { params: agent_StartDoorParams; result: agent_RailNode };
   "agent.handoff": { params: agent_HandoffParams; result: agent_RailNode };
   "todo.startWorkstream": { params: workstream_StartWorkstreamParams; result: agent_RailNode };
   "workstream.queue": { params: null; result: workstream_QueueState };

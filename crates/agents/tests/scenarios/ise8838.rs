@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agents::{IDLE_END_AFTER, IdleWatch};
+use agents::{IdleWatch, QUIET_TIMES};
 use contracts::EventData;
 use contracts::agent::EndedBy;
 use rpc::RpcError;
@@ -15,15 +15,12 @@ fn reported(attempt: String) -> impl Fn(&str) -> Result<Vec<String>, RpcError> {
     move |_| Ok(vec![attempt.clone()])
 }
 
-fn alive(pid: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        !stat
-            .rsplit(')')
-            .next()
-            .unwrap_or("")
-            .trim_start()
-            .starts_with('Z')
-    })
+pub(crate) fn alive(pid: &str) -> bool {
+    let state = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output();
+    let state = String::from_utf8(state.unwrap().stdout).unwrap();
+    !state.trim().is_empty() && !state.starts_with('Z')
 }
 
 pub(crate) async fn idle_job(f: &Fixture, role: &str) -> (String, String) {
@@ -57,27 +54,27 @@ pub(crate) async fn idle_job(f: &Fixture, role: &str) -> (String, String) {
     (id, pid)
 }
 
-async fn pass(f: &Fixture, watch: &mut IdleWatch, id: &str, at: Instant) -> Vec<String> {
+pub(crate) async fn pass(f: &Fixture, watch: &mut IdleWatch, id: &str, at: Instant) -> Vec<String> {
     let attempt = f.attempt(id).await;
     f.agents
-        .end_idle_jobs(watch, at, reported(attempt))
+        .sleep_quiet_agents(watch, at, reported(attempt), |_| async { Ok(false) })
         .await
         .unwrap()
 }
 
 #[tokio::test]
 async fn ise8838a_a_reported_idle_job_ends_after_ten_minutes() {
-    let mut f = Fixture::running("echo $$ > pid; sleep 300");
+    let mut f = Fixture::running("printf '❯ '; echo $$ > pid; sleep 300");
     let (id, pid) = idle_job(&f, "job").await;
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
 
     assert!(pass(&f, &mut watch, &id, t0).await.is_empty());
-    let just_short = t0 + IDLE_END_AFTER - Duration::from_secs(1);
+    let just_short = t0 + QUIET_TIMES.reported_job - Duration::from_secs(1);
     assert!(pass(&f, &mut watch, &id, just_short).await.is_empty());
     assert!(alive(&pid));
 
     assert_eq!(
-        pass(&f, &mut watch, &id, t0 + IDLE_END_AFTER).await,
+        pass(&f, &mut watch, &id, t0 + QUIET_TIMES.reported_job).await,
         std::slice::from_ref(&id)
     );
     until_holds("the session process ends", || !alive(&pid)).await;
@@ -89,12 +86,12 @@ async fn ise8838a_a_reported_idle_job_ends_after_ten_minutes() {
             break end;
         }
     };
-    assert_eq!(end.ended_by, EndedBy::Idle);
+    assert_eq!(end.ended_by, EndedBy::Asleep);
 }
 
 #[tokio::test]
 async fn sw11629b_a_background_task_makes_the_row_and_digest_working_and_holds_the_idle_end() {
-    let f = Fixture::running("echo $$ > pid; sleep 300");
+    let f = Fixture::running("printf '❯ '; echo $$ > pid; sleep 300");
     let (id, pid) = idle_job(&f, "job").await;
     let attempt = f.attempt(&id).await;
     let signal = |event: &'static str| {
@@ -118,69 +115,43 @@ async fn sw11629b_a_background_task_makes_the_row_and_digest_working_and_holds_t
     signal("Stop").await;
     assert_eq!(kind().await, contracts::Kind::Working);
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
-    for at in [t0, t0 + IDLE_END_AFTER * 2] {
+    for at in [t0, t0 + QUIET_TIMES.reported_job * 2] {
         assert!(pass(&f, &mut watch, &id, at).await.is_empty());
     }
     assert!(alive(&pid));
 
     signal("SubagentStop").await;
     assert_eq!(kind().await, contracts::Kind::Idle);
-    let t1 = t0 + IDLE_END_AFTER * 2;
+    let t1 = t0 + QUIET_TIMES.reported_job * 2;
     assert!(pass(&f, &mut watch, &id, t1).await.is_empty());
     assert_eq!(
-        pass(&f, &mut watch, &id, t1 + IDLE_END_AFTER).await,
+        pass(&f, &mut watch, &id, t1 + QUIET_TIMES.reported_job).await,
         std::slice::from_ref(&id)
     );
-}
-
-#[tokio::test]
-async fn ise8838a_an_open_job_is_never_ended() {
-    let f = Fixture::running("echo $$ > pid; sleep 300");
-    let (_, pid) = idle_job(&f, "job").await;
-    let (mut watch, t0) = (IdleWatch::default(), Instant::now());
-    let unreported = |_: &str| Ok(Vec::new());
-    for at in [t0, t0 + IDLE_END_AFTER * 2] {
-        let ended = f.agents.end_idle_jobs(&mut watch, at, unreported).await;
-        assert!(ended.unwrap().is_empty());
-    }
-    assert!(alive(&pid));
 }
 
 #[tokio::test]
 async fn ise8838b_a_session_in_use_is_kept() {
     let t0 = Instant::now();
 
-    let f = Fixture::running("echo $$ > pid; sleep 300");
-    let (consult, pid) = idle_job(&f, "consult").await;
-    let mut watch = IdleWatch::default();
-    pass(&f, &mut watch, &consult, t0).await;
-    pass(
-        &f,
-        &mut watch,
-        &consult,
-        t0 + IDLE_END_AFTER + Duration::from_secs(1),
-    )
-    .await;
-    assert!(alive(&pid), "(a) a consult");
-
-    let f = Fixture::running("echo $$ > pid; sleep 300");
+    let f = Fixture::running("stty -echo; printf '❯ '; echo $$ > pid; sleep 300");
     let (job, pid) = idle_job(&f, "job").await;
     let terminal = f.tree().await.into_iter().find(|n| n.id == job).unwrap();
     let terminal = terminal.terminal_id().unwrap().to_owned();
     let (mut watch, earlier) = (IdleWatch::default(), t0 - Duration::from_secs(540));
     pass(&f, &mut watch, &job, earlier).await;
     f.terminals.write_user(&terminal, b"x").await.unwrap();
-    let after = earlier + IDLE_END_AFTER + Duration::from_secs(1);
+    let after = earlier + QUIET_TIMES.reported_job + Duration::from_secs(1);
     assert!(pass(&f, &mut watch, &job, after).await.is_empty());
-    assert!(alive(&pid), "(c) typed into 9 minutes ago");
-    let later = Instant::now() + IDLE_END_AFTER + Duration::from_secs(1);
+    assert!(alive(&pid), "(a) typed into 9 minutes ago");
+    let later = Instant::now() + QUIET_TIMES.reported_job + Duration::from_secs(1);
     assert_eq!(
         pass(&f, &mut watch, &job, later).await,
         std::slice::from_ref(&job),
         "typing only defers"
     );
 
-    let f = Fixture::running("echo $$ > pid; sleep 300");
+    let f = Fixture::running("printf '❯ '; echo $$ > pid; sleep 300");
     let (job, pid) = idle_job(&f, "job").await;
     let attempt = f.attempt(&job).await;
     f.call(
@@ -191,8 +162,8 @@ async fn ise8838b_a_session_in_use_is_kept() {
     .unwrap();
     let mut watch = IdleWatch::default();
     pass(&f, &mut watch, &job, t0).await;
-    pass(&f, &mut watch, &job, t0 + IDLE_END_AFTER * 2).await;
-    assert!(alive(&pid), "(d) a working Job");
+    pass(&f, &mut watch, &job, t0 + QUIET_TIMES.reported_job * 2).await;
+    assert!(alive(&pid), "(b) a working Job");
 
     let f = Fixture::running("echo $$ > pid; printf '│ > half a sentence'; sleep 300");
     let (job, pid) = idle_job(&f, "job").await;
@@ -206,17 +177,17 @@ async fn ise8838b_a_session_in_use_is_kept() {
     .await;
     let mut watch = IdleWatch::default();
     pass(&f, &mut watch, &job, t0).await;
-    pass(&f, &mut watch, &job, t0 + IDLE_END_AFTER * 2).await;
-    assert!(alive(&pid), "(d) unsent input in the prompt");
+    pass(&f, &mut watch, &job, t0 + QUIET_TIMES.reported_job * 2).await;
+    assert!(alive(&pid), "(b) unsent input in the prompt");
 }
 
 #[tokio::test]
 async fn ise8838c_an_idle_ended_job_resumes_the_same_conversation() {
-    let f = Fixture::running("echo \"$PWD $@\" >> argv.txt; echo $$ > pid; sleep 300");
+    let f = Fixture::running("printf '❯ '; echo \"$PWD $@\" >> argv.txt; echo $$ > pid; sleep 300");
     let (id, _) = idle_job(&f, "job").await;
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
     pass(&f, &mut watch, &id, t0).await;
-    pass(&f, &mut watch, &id, t0 + IDLE_END_AFTER).await;
+    pass(&f, &mut watch, &id, t0 + QUIET_TIMES.reported_job).await;
 
     let tree = f.tree().await;
     let node = tree.iter().find(|n| n.id == id).unwrap();
@@ -252,7 +223,7 @@ async fn ise8838c_an_idle_ended_job_resumes_the_same_conversation() {
     assert_eq!(cwd(second), cwd(launches[1]));
 }
 
-async fn owned_terminal(f: &Fixture, job: &str) -> (String, String) {
+pub(crate) async fn owned_terminal(f: &Fixture, job: &str) -> (String, String) {
     let opened = f
         .terminals
         .spawn_owned(
@@ -283,38 +254,61 @@ async fn owned_terminal(f: &Fixture, job: &str) -> (String, String) {
 
 #[tokio::test]
 async fn ise8838e_an_ended_agent_closes_the_terminals_it_owns() {
-    let f = Fixture::running("echo $$ > pid; sleep 300");
+    let f = Fixture::running("printf '❯ '; echo $$ > pid; sleep 300");
     let (job, _) = idle_job(&f, "job").await;
     let (_, owned) = owned_terminal(&f, &job).await;
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
     pass(&f, &mut watch, &job, t0).await;
-    pass(&f, &mut watch, &job, t0 + IDLE_END_AFTER).await;
+    pass(&f, &mut watch, &job, t0 + QUIET_TIMES.reported_job).await;
     until_holds("the owned Terminal's program ends", || !alive(&owned)).await;
 }
 
 #[tokio::test]
 async fn ise8838e_a_terminal_the_user_typed_into_stays() {
-    let f = Fixture::running("echo $$ > pid; sleep 300");
+    let f = Fixture::running("printf '❯ '; echo $$ > pid; sleep 300");
     let (job, pid) = idle_job(&f, "job").await;
     let (terminal, owned) = owned_terminal(&f, &job).await;
     f.terminals.write_user(&terminal, b"x").await.unwrap();
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
     pass(&f, &mut watch, &job, t0).await;
-    pass(&f, &mut watch, &job, t0 + IDLE_END_AFTER).await;
+    pass(&f, &mut watch, &job, t0 + QUIET_TIMES.reported_job).await;
     until_holds("the session ends", || !alive(&pid)).await;
     assert!(alive(&owned), "the typed-into Terminal stays");
 }
 
 #[tokio::test]
+async fn ise8838d_an_idle_end_is_still_named_after_the_daemon_restarts() {
+    let mut f = Fixture::running("printf '❯ '; echo $$ > pid; sleep 300");
+    let (id, _) = idle_job(&f, "job").await;
+    let (mut watch, t0) = (IdleWatch::default(), Instant::now());
+    pass(&f, &mut watch, &id, t0).await;
+    pass(&f, &mut watch, &id, t0 + QUIET_TIMES.reported_job).await;
+    crate::a8473e::end_of(&mut f, &id).await;
+
+    let tree = f.reopen().tree().await;
+    let node = tree.iter().find(|n| n.id == id).unwrap();
+    assert_eq!(node.door().unwrap().ended_by, Some(EndedBy::Asleep));
+}
+
+#[tokio::test]
+async fn ise8838e_an_agent_that_exits_by_itself_closes_the_terminals_it_owns() {
+    let f = Fixture::running("echo $$ > pid; until [ -e quit ]; do sleep 0.02; done");
+    let (job, _) = idle_job(&f, "job").await;
+    let (_, owned) = owned_terminal(&f, &job).await;
+    std::fs::write(f.dir.path().join("quit"), "").unwrap();
+    until_holds("the owned Terminal closes", || !alive(&owned)).await;
+}
+
+#[tokio::test]
 async fn ise8870a_a_user_prompt_to_an_idle_ended_job_resumes_it() {
     let f = Fixture::running(
-        "echo \"$PWD $@\" >> argv.txt; echo $$ > pid; stty raw -echo; \
+        "printf '❯ '; echo \"$PWD $@\" >> argv.txt; echo $$ > pid; stty raw -echo; \
          printf '\\033]0;\\342\\234\\263 Claude Code\\007'; exec cat >> typed",
     );
     let (id, _) = idle_job(&f, "job").await;
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
     pass(&f, &mut watch, &id, t0).await;
-    pass(&f, &mut watch, &id, t0 + IDLE_END_AFTER).await;
+    pass(&f, &mut watch, &id, t0 + QUIET_TIMES.reported_job).await;
     let tree = f.tree().await;
     let before = tree.len();
     let old = tree.iter().find(|n| n.id == id).unwrap().attempt().unwrap();

@@ -21,8 +21,8 @@ use async_trait::async_trait;
 use contracts::agent::{
     ChangedFiles, Channel, ChannelEvent, CreateWorkstreamParams, ExtrasAddParams, KeptItem,
     KeptReason, Landed, MoveParams, NodeId, NodeKind, Order, PromptParams, RailNode, Removal,
-    RemovalKind, RemoveScope, RemovedItem, RenameParams, RunParams, SetOrderParams, SignalOutcome,
-    SignalParams, SpawnParams, StartDoorParams, Stray, StrayEvent, WorktreeState,
+    RemovalKind, RemovedItem, RenameParams, RunParams, SetOrderParams, SignalOutcome, SignalParams,
+    SpawnParams, StartDoorParams, Stray, StrayEvent, WorktreeState,
 };
 use contracts::project::{Mcp, PrepareParams, ProjectModels, ProjectSettings, Worktrees};
 use contracts::terminal::{OpenParams, Opened, SpawnParams as TerminalSpawn};
@@ -49,22 +49,29 @@ pub mod waits;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
 pub use rail::CiLink;
 pub(crate) mod agy;
+pub mod choose;
 pub(crate) mod codex;
 mod convert;
 pub mod file_stream;
 pub mod guard;
+pub mod history;
 mod hooks;
+pub use agy::history::AgyHistory;
 pub use agy::{
     Authority as AgyAuthority, Rules as AgyRules, Settlement as AgySettlement,
-    decision as agy_decision, deny as agy_deny,
+    decision as agy_decision, deny as agy_deny, permission_payload as agy_permission_payload,
+    quota_exhausted as agy_quota_exhausted,
 };
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
+#[cfg(feature = "test-support")]
+pub use launch_files::set_write_hook;
 mod limits;
 mod locks;
 mod log_tail;
 pub use locks::{LockUse, Locks};
+mod auto_candidates;
 pub mod github_wait;
 pub mod keychain;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
@@ -102,12 +109,14 @@ mod servers;
 mod sleep;
 mod stop_judge;
 mod stop_log;
+pub use agent::ASLEEP;
 pub use claude_code::{STALL_MS, STALLED};
+pub use sleep::wait_for_clock;
 pub use stop_judge::{StopModel, stop_asks};
 pub mod machine_move;
 pub mod worktree;
 
-use agent::{Agent, Facts, Fold, Run, Runs, Slot};
+use agent::{Agent, Fold, Run, Runs, Slot};
 use claude_code::{LaunchFacts, Launcher};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -261,6 +270,7 @@ struct Shared {
     scan: Scan,
     steer_bound: Duration,
     receipt_bound: Duration,
+    resume_ack_cap: Option<Duration>,
     first_prompt_bound: Duration,
     order_pause: Duration,
     ready_bound: Duration,
@@ -435,6 +445,7 @@ pub enum FirstSteerCompletion {
 }
 
 const REGISTERED: &str = "a watched Agent is registered";
+#[derive(Clone, Copy)]
 pub enum Steer<'a> {
     Instruction(&'a str),
     User(&'a str),
@@ -454,6 +465,7 @@ pub struct Agents {
     launcher: Launcher,
     forked: bool,
     misconfigured: bool,
+    choose_gate: choose::Gate,
 }
 
 impl Agents {
@@ -494,13 +506,17 @@ mod fact_stale;
 mod feedback_draft;
 pub use feedback_draft::call_input;
 mod handoff;
+#[cfg(test)]
+mod handoff_brief_tests;
 mod tool_git;
 pub use handoff::{
-    NO_NOTE, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+    Brief, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, brief_text, note_ask, note_cut,
+    switch_prompt,
 };
 mod import_work;
 mod jobs;
-pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
+mod kept_runs;
+pub use jobs::{IdleWatch, JobStop, OpenJob, QUIET_TIMES, QuietTimes, TYPED_RECENTLY};
 pub use owners::LostChild;
 mod clear;
 pub use clear::ClearFacts;
@@ -528,22 +544,26 @@ mod resume;
 mod resume_fresh;
 mod retry_stop;
 mod session_commands;
+mod shown_status;
 mod spare;
 mod spawn;
+mod spawn_files;
 mod spots;
 mod steer;
-pub use steer::DOOR_INTERRUPT_LINE;
 mod steer_error;
 mod steer_wait;
 mod stop_handover;
 mod terminal_guards;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod engines;
+mod inbox_reach;
 mod store;
 mod wiring;
 mod worktree_hold;
 mod worktree_wiring;
 pub use spare::RunsSetup;
+mod rest;
+pub use rest::Rest;
 #[cfg(any(test, feature = "test-support"))]
 pub use wiring::Quiet;
 pub use wiring::{Delivery, Naming, Wiring};
@@ -579,12 +599,17 @@ struct PromptRecord {
 struct SteerSettings {
     before_steer: Option<SteerEffect>,
     interrupt_bound: Duration,
+    read_delay: Duration,
 }
 
 #[cfg(test)]
 use store::tests;
 
 impl Agents {
+    pub async fn group_names(&self, full: &str) -> Result<Vec<String>, String> {
+        self.launcher.group_names_call().names(full).await
+    }
+
     pub fn claude_program(&self) -> Option<PathBuf> {
         self.launcher.program()
     }
@@ -605,8 +630,17 @@ impl Agents {
         }
     }
 
-    pub fn saved_conversation(&self, id: &str) -> Result<Option<(String, Vec<u8>)>, RpcError> {
-        let saved = self.shared.rail().conversation(rail::agent_id(id)?)?;
+    pub async fn saved_conversation(
+        &self,
+        id: &str,
+    ) -> Result<Option<(String, Vec<u8>)>, RpcError> {
+        let wire = id.to_owned();
+        let saved = self
+            .shared
+            .on_state(core::here!(), move |state| -> Result<_, RpcError> {
+                Ok(state.rail().conversation(rail::agent_id(&wire)?)?)
+            })
+            .await?;
         saved
             .map(|(session, cwd)| {
                 let records = self
@@ -652,6 +686,63 @@ impl Agents {
         })
     }
 
+    pub async fn rest_for_test(&self, id: &str) -> Option<Rest> {
+        let id = id.to_owned();
+        self.shared
+            .on_state(core::here!(), move |state| {
+                let node = rail::agent_id(&id)
+                    .ok()
+                    .and_then(|agent| state.rail().node(agent).ok())?;
+                let runs = state.runs();
+                let agent = runs.agent(&id)?;
+                let Slot::Running(run) = &agent.slot else {
+                    return None;
+                };
+                state.shared().rest(&node, run, &agent.facts)
+            })
+            .await
+    }
+
+    pub async fn sleep_from_for_test(&self, id: &str, rest: Rest) -> Result<(), RpcError> {
+        self.shared.put_to_sleep(id, rest).await
+    }
+
+    async fn until_empty_prompt_for_test(&self, id: &str) -> Result<(), RpcError> {
+        let gone = || RpcError::conflict(format!("{id} shows no empty prompt line"));
+        let terminal = match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.terminal_id().to_owned(),
+            _ => return Err(gone()),
+        };
+        let mut output = self.shared.terminals.subscribe_output(&terminal)?;
+        while !self.shared.at_empty_prompt(&terminal) {
+            tokio::time::timeout(Duration::from_secs(10), output.next())
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(gone)?;
+        }
+        Ok(())
+    }
+
+    pub async fn sleep_for_test(&self, id: &str) -> Result<(), RpcError> {
+        self.until_empty_prompt_for_test(id).await?;
+        let rest = self
+            .rest_for_test(id)
+            .await
+            .ok_or_else(|| RpcError::conflict(format!("{id} is not at rest")))?;
+        self.sleep_from_for_test(id, rest).await
+    }
+
+    pub async fn listen_for_test(
+        &self,
+        id: &str,
+        read: Arc<Mutex<Vec<String>>>,
+    ) -> std::io::Result<()> {
+        self.inbox_launcher_on_core(id)
+            .await
+            .listen_for_test(id, read)
+    }
+
     pub fn drop_hooks_for_test(&self, id: &str) {
         if let Some(Slot::Running(run)) = self.shared.runs().slot_mut(id) {
             let clock = Arc::clone(&self.shared.clock);
@@ -685,10 +776,6 @@ impl Agents {
                 Observation::Delivered,
             )
             .map(drop)
-    }
-
-    pub fn save_owner_for_test(&self, id: &str, terminal_id: &str) -> Result<(), RpcError> {
-        self.save_owner(id, terminal_id, rpc::socket_path().ok())
     }
 
     pub fn set_status_for_test(&self, id: &str, status: Status) {

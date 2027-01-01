@@ -85,21 +85,26 @@ async fn failed_resume() -> (Fixture, String, rpc::RpcError) {
 }
 
 #[tokio::test]
-async fn srr10252a_a_row_seen_during_a_resume_is_still_there_after_it_fails() {
-    let (f, id, _) = failed_resume().await;
-    let tree = f.tree().await;
-    let node = tree.iter().find(|n| n.id == id).unwrap();
-    assert!(node.can_resume());
-    assert!(node.has_conversation());
-}
-
-#[tokio::test]
-async fn srr10252b_a_failed_resume_names_its_cause_and_keeps_the_row() {
+async fn srr10252a_b_a_failed_resume_names_its_cause_and_keeps_the_row() {
     let (f, id, err) = failed_resume().await;
-    assert_eq!(err.code, rpc::code::CONFLICT, "{err}");
+    assert_eq!(
+        err.code,
+        rpc::code::CONFLICT,
+        "the failure names its cause: {err}"
+    );
     let missing = f
         .call("agent.prompt", json!({"id": "99999", "text": "x"}))
         .await;
-    assert_eq!(missing.unwrap_err().code, rpc::code::NOT_FOUND);
-    assert!(f.tree().await.iter().any(|n| n.id == id));
+    assert_eq!(
+        missing.unwrap_err().code,
+        rpc::code::NOT_FOUND,
+        "only a missing row is not found"
+    );
+    let tree = f.tree().await;
+    let node = tree
+        .iter()
+        .find(|n| n.id == id)
+        .expect("the row seen during the resume is still there after it fails");
+    assert!(node.can_resume(), "the row can still resume");
+    assert!(node.has_conversation(), "the row keeps its conversation");
 }

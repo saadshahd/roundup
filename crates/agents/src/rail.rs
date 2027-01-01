@@ -3,6 +3,7 @@
 //! an Agent sits under a Workstream or under the Agent that started it, to any depth.
 
 mod alert;
+mod changes;
 mod closed;
 pub(crate) mod error;
 mod feedback;
@@ -13,17 +14,19 @@ mod queue;
 mod removal;
 mod report_hint;
 pub(crate) use report_hint::hint_reserve;
+mod reader;
 mod route;
 mod row;
 mod settings;
 mod view;
 mod worktree_record;
 use crate::id::AgentId;
+pub(crate) use changes::{Keeper, Written};
 use error::StoreError;
 pub(crate) use feedback::Kept;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
 pub use row::CiLink;
-pub(crate) use row::NewAgent;
+pub(crate) use row::{KeptEnd, NewAgent};
 pub(crate) use settings::merge_worktrees_in;
 use view::load_nodes;
 
@@ -224,17 +227,31 @@ impl Rail {
         Ok(json.as_deref().map(serde_json::from_str).transpose()?)
     }
 
-    /// RS8854: keep the cause `id`'s Attempt `attempt` ended with.
-    pub fn record_run_end(
-        &mut self,
-        id: AgentId,
-        attempt: &str,
-        end: &contracts::agent::RunEnd,
-    ) -> Result<(), StoreError> {
-        let stored = serde_json::json!({"attempt": attempt, "end": end});
+    /// RS8854: keep the cause `id`'s Attempt ended with.
+    pub fn record_run_end(&mut self, id: AgentId, end: &KeptEnd) -> Result<(), StoreError> {
         self.db.execute(
             "UPDATE nodes SET run_end = ? WHERE id = ?",
-            params![stored.to_string(), id.get()],
+            params![serde_json::to_string(end)?, id.get()],
+        )?;
+        Ok(())
+    }
+
+    pub fn carry_run_end(
+        &mut self,
+        id: AgentId,
+        attempt: &contracts::agent::Ordinal,
+    ) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET run_end = json_set(run_end, '$.attempt', ?) WHERE id = ?",
+            params![attempt.as_str(), id.get()],
+        )?;
+        Ok(())
+    }
+
+    pub fn forget_run_end(&mut self, id: AgentId) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET run_end = NULL WHERE id = ?",
+            params![id.get()],
         )?;
         Ok(())
     }
@@ -248,12 +265,7 @@ impl Rail {
             params![id.get()],
             |row| row.get(0),
         )?;
-        #[derive(serde::Deserialize)]
-        struct Kept {
-            attempt: String,
-            end: contracts::agent::RunEnd,
-        }
-        let kept: Option<Kept> = json.as_deref().map(serde_json::from_str).transpose()?;
+        let kept: Option<KeptEnd> = json.as_deref().map(serde_json::from_str).transpose()?;
         Ok(kept
             .filter(|kept| {
                 node.attempt()
@@ -370,6 +382,36 @@ impl Rail {
         ).optional()?)
     }
 
+    pub(super) fn first_instruction_text(
+        &self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<Option<String>, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(None);
+        };
+        Ok(Some(self.db.query_row(
+            "SELECT text FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?))
+    }
+
+    pub(super) fn first_instruction_unreceived(
+        &self,
+        agent: AgentId,
+        attempt: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(delivery) = self.first_instruction(agent, attempt)? else {
+            return Ok(false);
+        };
+        Ok(self.db.query_row(
+            "SELECT state IN ('prepared','uncertain') FROM instruction_deliveries WHERE id=?",
+            [delivery],
+            |row| row.get(0),
+        )?)
+    }
+
     pub(super) fn submit_first_note(
         &mut self,
         agent: AgentId,
@@ -478,13 +520,15 @@ impl Rail {
     /// text, for a reopen to write again.
     pub(super) fn retrying_first_instructions(
         &self,
-    ) -> Result<Vec<(String, String, String)>, StoreError> {
+    ) -> Result<Vec<(String, String, String, String)>, StoreError> {
         let mut query = self.db.prepare(
-            "SELECT r.agent,d.attempt,d.text FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.first=1 AND d.state='prepared' AND d.message IS NULL AND d.tries>0 ORDER BY d.id",
+            "SELECT CAST(d.id AS TEXT),r.agent,d.attempt,d.text FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+             WHERE d.first=1 AND d.state='prepared' AND d.message IS NULL AND d.stored IS NULL ORDER BY d.id",
         )?;
         let rows = query
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -779,6 +823,14 @@ impl Rail {
         Ok(self.db.query_row(
             "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='nodes'), 0)",
             [],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn has(&self, id: AgentId) -> Result<bool, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?)",
+            [id.get()],
             |row| row.get(0),
         )?)
     }

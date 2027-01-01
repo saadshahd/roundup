@@ -5,7 +5,7 @@ import type { AgentLoad } from "@contracts/project/AgentLoad";
 import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
 
 import { sizeText } from "../resources/format";
-import { clockTime, copy as sharedCopy, type CopyValue } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, type CopyValue, word } from "../sharedCopy";
 
 const work = "Work";
 
@@ -71,7 +71,6 @@ const doorStopReasons = new Map(Object.entries({
   "exited by signal: stopped by you": "You stopped it.",
   "exited by signal: ended by the memory guard": "The memory guard ended it: this Mac was low on memory.",
   "exited by signal: ended by roundup": "Roundup ended it.",
-  "exited by signal: ended by idleness": "It sat idle for ten minutes.",
   "exited by signal: ended by an App quit": "The App quit and ended it.",
   "exited by signal: ended by a Daemon restart": "The Daemon restarted and ended it.",
   "exited by signal: not sent by roundup": doorCrashed,
@@ -128,7 +127,7 @@ export const copy = {
   unsentDiscarding: sharedCopy.discarding,
   unsentCopy: (from: string) => `Copy the Message from ${from}`,
   create: sharedCopy.create,
-  engine: sharedCopy.engine,
+  engine: "Engine",
   engineDefault: sharedCopy.automatic,
   engineUnavailable: "Unavailable",
   alerts: sharedCopy.alerts,
@@ -214,7 +213,6 @@ export const copy = {
   removeProcessLoss: (name: string) => `Stop the running program for ${name}. Its live Terminal input cannot be restored.`,
   remove: sharedCopy.remove,
   shareMenu: "Share…",
-  removeThis: "Remove this",
   removeAll: "Remove all",
   copied: sharedCopy.copied,
   task: work,
@@ -236,7 +234,7 @@ export const copy = {
   agentsHead: "AGENTS",
   workstreamsHead: "WORKSTREAMS",
   rail: sharedCopy.rail,
-  foldLabel: (row: { count: number; group: "internal" | "idle" | "settled" }) => `${row.count} ${row.group}`,
+  foldLabel: (row: { count: number; group: "internal" | "idle" | "settled" | "finished" }) => `${row.count} ${row.group}`,
   askingTheDoor: "Asking…",
   addWorkstreamWord: sharedCopy.addWorkstreamWord,
   name: sharedCopy.name,
@@ -266,6 +264,7 @@ export const copy = {
   overloadEnds: (at: number) => clockTime.format(at),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
+  groupHolds: (n: number) => `${n} ${n === 1 ? word.agent : sharedCopy.agents}`,
   retryDoor: sharedCopy.retryDoor,
   startDoor: sharedCopy.startDoor,
   rowActions: "Row actions",
@@ -278,6 +277,7 @@ export const copy = {
   moveToMenu: "Move to",
   aWorkstream: "A Workstream…",
   settingsMenu: sharedCopy.settings,
+  extensionSettings: "Settings…",
   alertsAt: (level: string) => `Alerts: ${level}`,
   phoneAccess: "Phone access",
   skipPermissions: "Skip permissions (YOLO)",
@@ -380,14 +380,15 @@ export const copy = {
   doneTodoCount: (count: number) => `${count} done ${removalPlurals.select(count) === "one" ? sharedCopy.todo : sharedCopy.todos}`,
   openTodoCount: (count: number) => `${count} open ${removalPlurals.select(count) === "one" ? sharedCopy.todo : sharedCopy.todos}`,
   removalPadCount: (count: number) => `${count} ${removalPlurals.select(count) === "one" ? sharedCopy.pad : sharedCopy.pads}`,
-  staysRemoveThis: (items: string) => `Stays: ${items}`,
   listUnread: (list: "todo" | "pad") => `${list === "todo" ? sharedCopy.todos : sharedCopy.pads} could not be read.`,
   goes: (value1: CopyValue) => `Goes: ${value1}`,
   needsYou: sharedCopy.needsYou,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
   andMore: sharedCopy.andMore,
-  endedByIdleness: "Ended by idleness",
+  asleep: "Asleep",
+  asleepFor: (age: string) => sharedCopy.dotted(copy.asleep, age),
+  waking: sharedCopy.waking,
   unreadResult: "Unread result",
   stopQuestion: (name: string) => `Stop ${name}?`,
   restartQuestion: (name: string) => `Restart ${name}?`,

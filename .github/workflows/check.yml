@@ -74,7 +74,7 @@ jobs:
       - name: B4522 migration filename boundaries
         run: bash .github/ci/migrations.sh
       - name: C9 artifact checker boundaries
-        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }'
+        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py && python3 tools/release/soak.test.py; }'
       - name: L82 merge of main with no model
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py'
       - if: github.event_name == 'pull_request'
@@ -281,6 +281,12 @@ jobs:
             node --test .github/actions/setup/cache.test.mjs
             node --test .github/actions/setup/lane-budget.test.mjs
           fi
+      - name: CI8179 check workflow gates
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/ loop/affected.py; then
+            node --test .github/workflows/check.test.mjs
+          fi
       - name: E14 observer regression
         if: ${{ !cancelled() }}
         run: |
@@ -289,6 +295,24 @@ jobs:
             python3 tools/e14/observe.test.py
           fi
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
+
+  sim:
+    needs: plan
+    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read, checks: write }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with: { machete: 'false', node: 'false' }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - run: cargo build --locked -p sim-shim -p rupd -p rup
+      - { run: python3 loop/app-data.py cargo nextest run --locked -p sim, env: { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E } }
+      - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'sim' } }
 
   cache:
     needs: plan
@@ -790,7 +814,7 @@ jobs:
       - run: python3 loop/cache-sweep.py
 
   lanes:
-    needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
+    needs: [plan, first, rust, contracts, observers, sim, cache, cache-sweep, mac-clippy, mac-detached-caller, mac, bundle-build, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:

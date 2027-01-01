@@ -9,10 +9,12 @@ use serde_json::json;
 use super::*;
 
 mod a35_tests;
+mod asl_tests;
 mod ax11230_tests;
 mod b11446_tests;
 mod b11635_tests;
 mod b11734_tests;
+mod b13318_tests;
 mod b9999_tests;
 mod b_fault_tests;
 mod b_hop_tests;
@@ -115,7 +117,7 @@ impl NoteInbox for FakeInbox {
         *self.state.lock().unwrap()
     }
 
-    fn write(
+    async fn write(
         &self,
         agent: &str,
         notes: &[agents::claude_code::inbox::Entry],
@@ -153,12 +155,12 @@ impl NoteInbox for GatedInbox {
         self.inbox.check(agent).await
     }
 
-    fn write(
+    async fn write(
         &self,
         agent: &str,
         notes: &[agents::claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
-        self.inbox.write(agent, notes)
+        self.inbox.write(agent, notes).await
     }
 }
 

@@ -32,8 +32,13 @@ impl NoteRepeat {
 }
 
 impl Agents {
-    pub fn holds_behind_first_note(&self, id: &str) -> bool {
-        matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if run.first().note.holds_others())
+    pub async fn holds_behind_first_note(&self, id: &str) -> bool {
+        let key = id.to_owned();
+        self.shared
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&key), Some(Slot::Running(run)) if run.first().note.holds_others())
+            })
+            .await
     }
 
     pub fn observe_stall(&self, observer: StallObserver) {
@@ -80,6 +85,10 @@ impl FirstNote {
 
     pub(crate) fn holds_others(&self) -> bool {
         matches!(self, Self::Unstarted(_))
+    }
+
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.wants() || self.holds_others()
     }
 
     fn written_out(&self) -> bool {
@@ -158,31 +167,32 @@ impl Shared {
                 "no receipt within {} s of the spawn",
                 shared.first_prompt_bound.as_secs_f64()
             );
-            let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
-            let expired = shared
-                .on_core(here!(), move |shared| {
-                    crate::rail::agent_id(&key).and_then(|agent| {
-                        shared
-                            .rail()
-                            .expire_first_instruction(agent, &mark, &reason)
+            let expired = loop {
+                let (key, mark, reason) = (id.clone(), attempt.clone(), cause.clone());
+                let expired = shared
+                    .on_state(here!(), move |state| {
+                        crate::rail::agent_id(&key).and_then(|agent| {
+                            state.rail().expire_first_instruction(agent, &mark, &reason)
+                        })
                     })
-                })
-                .await;
-            match expired {
-                Ok(true) => {
-                    log::warn!("agents: prompt not delivered to {id}: {cause}");
-                    shared.lapse_unstarted(&id, &attempt).await;
+                    .await;
+                match expired {
+                    Ok(expired) => break expired,
+                    Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
                 }
-                Ok(false) => {}
-                Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
+                shared.pause_between_tries().await;
+            };
+            if expired {
+                log::warn!("agents: prompt not delivered to {id}: {cause}");
+                shared.lapse_unstarted(&id, &attempt).await;
             }
         });
     }
 
     async fn stopped_by_door(self: &Arc<Self>, id: &str, attempt: &str) -> bool {
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            matches!(shared.runs().slot(&id), Some(Slot::Running(run))
+        self.on_state(here!(), move |state| {
+            matches!(state.runs().slot(&id), Some(Slot::Running(run))
                 if run.attempt() == attempt
                     && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Done && s.label == "stopped"))
         })
@@ -191,7 +201,7 @@ impl Shared {
 
     async fn asking_before_start(self: &Arc<Self>, id: &str, attempt: &str) -> bool {
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| match shared.runs().slot(&id) {
+        self.on_state(here!(), move |state| match state.runs().slot(&id) {
             Some(Slot::Running(run)) => {
                 run.attempt() == attempt
                     && !run.ended()
@@ -216,7 +226,7 @@ impl Shared {
     async fn lapse_unstarted(self: &Arc<Self>, id: &str, attempt: &str) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
         let silent = self
-            .on_core(here!(), move |shared| match shared.runs().slot_mut(&key) {
+            .on_state(here!(), move |state| match state.runs().slot_mut(&key) {
                 Some(Slot::Running(run)) if run.attempt() == mark => {
                     let noted = run.first().note.written_out();
                     run.first_mut().note = FirstNote::Off;
@@ -233,14 +243,20 @@ impl Shared {
             return;
         }
         self.tell_stall(id, StallCause::NeverStarted);
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
+        if let Err(err) = self
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Silent)
+            .await
+        {
             log::warn!("agents: {id} kept its starting Status past the bound: {err}");
         }
         self.events.observed.notify_waiters();
     }
 
-    pub(super) fn rearm_first_prompt_bounds(&self) {
-        let prepared = match self.rail().prepared_first_instructions() {
+    pub(super) async fn rearm_first_prompt_bounds(self: &Arc<Self>) {
+        let prepared = match self
+            .on_state(here!(), |state| state.rail().prepared_first_instructions())
+            .await
+        {
             Ok(prepared) => prepared,
             Err(err) => {
                 log::warn!("agents: delivery bounds not re-armed: {err}");
@@ -254,8 +270,8 @@ impl Shared {
 
     pub(super) async fn settle_first_prompt(self: &Arc<Self>, id: &str, attempt: &str) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&key)
+        self.on_state(here!(), move |state| {
+            if let Some(Slot::Running(run)) = state.runs().slot_mut(&key)
                 && run.attempt() == mark
             {
                 run.first_mut().settle();
@@ -312,8 +328,8 @@ impl Shared {
         set: impl FnOnce(&mut FirstNote) + Send + 'static,
     ) {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
-        self.on_core(here!(), move |shared| {
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&key)
+        self.on_state(here!(), move |state| {
+            if let Some(Slot::Running(run)) = state.runs().slot_mut(&key)
                 && run.attempt() == mark
             {
                 set(&mut run.first_mut().note);
@@ -334,8 +350,8 @@ impl Shared {
             tick.tick().await;
             let key = delivery.to_owned();
             let unstarted = self
-                .on_core(here!(), move |shared| {
-                    shared.rail().instruction_prepared(&key)
+                .on_state(here!(), move |state| {
+                    state.rail().instruction_prepared(&key)
                 })
                 .await
                 .unwrap_or_else(|err| {
@@ -362,15 +378,15 @@ impl Shared {
         let (key, mark) = (id.to_owned(), attempt.to_owned());
         let repeat = self.note_repeat;
         let due = self
-            .on_core(here!(), move |shared| {
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut runs = state.runs();
                 let Some(Slot::Running(run)) = runs.slot_mut(&key) else {
                     return Err(ControlFlow::Break(()));
                 };
                 if run.attempt() != mark || run.ended() {
                     return Err(ControlFlow::Break(()));
                 }
-                let now = (shared.clock)();
+                let now = (state.shared().clock)();
                 let note = &mut run.first_mut().note;
                 match note {
                     FirstNote::Unwritten(_) if unstarted => {
@@ -402,7 +418,10 @@ impl Shared {
         {
             log::warn!("agents: the note of {id} was not written again: {state:?}");
         }
-        if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Delivered) {
+        if let Err(err) = self
+            .observe_on_core(Actor::daemon(), id, attempt, Observation::Delivered)
+            .await
+        {
             log::warn!("agents: {id} kept its Status behind its first note: {err}");
         }
         self.events.inbox.rescan(id, read_to);

@@ -25,7 +25,7 @@ impl Agents {
             None => {
                 let key = p.id.clone();
                 self.shared
-                    .on_core(here!(), move |shared| match shared.runs().slot(&key) {
+                    .on_state(here!(), move |state| match state.runs().slot(&key) {
                         Some(Slot::Running(run)) => Some(PathBuf::from(run.cwd())),
                         _ => None,
                     })
@@ -50,11 +50,11 @@ impl Agents {
             .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))??;
         let id = p.id;
         self.shared
-            .on_core(here!(), move |shared| {
-                if let Some(facts) = shared.runs().facts_mut(&id) {
+            .on_state(here!(), move |state| {
+                if let Some(facts) = state.runs().facts_mut(&id) {
                     facts.post(source, placed);
                 }
-                shared.keep_facts(&id);
+                state.keep_facts(&id);
             })
             .await;
         Ok(())
@@ -68,8 +68,8 @@ impl Agents {
         let key = id.to_owned();
         let posted = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .runs()
                     .agent(&key)
                     .map(|agent| agent.facts.posted())
@@ -98,7 +98,7 @@ impl Agents {
     }
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     pub(crate) fn keep_facts(&self, id: &str) {
         if !self.runs().agent(id).is_some_and(|a| a.facts.unsaved()) {
             return;

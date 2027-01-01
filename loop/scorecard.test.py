@@ -137,7 +137,7 @@ class Scorecard(unittest.TestCase):
 
     def test_l124_the_builder_steps_add_a_row_for_each_kind_of_run(self):
         comments, measured = Comments(), 'builder aaaaaaa sonnet-5-5 10'
-        open_pr = dict(number=7, state='OPEN', headRefOid=HEAD, headRefName='build/U1', isDraft=False, isCrossRepository=False,
+        open_pr = dict(number=7, state='OPEN', headRefOid=HEAD, headRefName='build/U1', isDraft=False, isCrossRepository=False, author=dict(login='app/claude'),
                        body='')
         with patch.object(orders, 'marked', comments.marked), patch.object(orders, 'call', comments.call), \
                 patch.object(orders, 'gh', return_value=[dict(open_pr, isDraft=True)]), patch.object(builder, 'view', return_value=open_pr), \

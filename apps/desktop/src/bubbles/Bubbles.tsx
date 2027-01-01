@@ -1,4 +1,4 @@
-import { doorTerminalId } from "../state/doorNode";
+import { shownTerminalId } from "../state/doorNode";
 import { closeFocused as closeBubble, bubbleElement, focusedId, focusItem as focusBubble, onBubbleFocus as trackBubbleFocus, hasTerminalFocus } from "./focus";
 import { outcomeOf } from "../app/seam";
 import { captureFocus, focusTarget, provideFocusTarget } from "../keys/focus";
@@ -36,7 +36,7 @@ import {
 } from "./places";
 import type { Place, Extent } from "./places";
 import { renumbered } from "../state/renumber";
-import { followRenumber } from "./followRenumber";
+import { followRenumber, resumeBubbles } from "./followRenumber";
 import { askOnce } from "../settings/warnings";
 import "./styles.css";
 
@@ -87,7 +87,8 @@ export const Bubbles = (props: {
   });
 
 
-  const model = createBubblesModel(store, () => connected.daemonExit() === null, rail);
+  const resumed = resumeBubbles(connected, store);
+  const model = createBubblesModel(store, () => connected.daemonExit() === null, rail, resumed.moves);
   const { places, commitPlaces, wanted, setWanted, reserved } = model;
 
   const refreshPlaces = (event: StorageEvent) => {
@@ -134,8 +135,8 @@ export const Bubbles = (props: {
 
   const extent = (): Extent => extentOf(layer());
 
-  const [fromRoot, setFromRoot] = createSignal<readonly { id: string; listed: boolean }[]>([]);
-  const [openedHere, setOpenedHere] = createRestartable<readonly string[]>(rail.selected, []);
+  const [fromRoot, setFromRoot] = createSignal<readonly { id: string; listed: boolean }[]>(resumed.fromRoot);
+  const [openedHere, setOpenedHere] = createRestartable<readonly string[]>(rail.selected, [], resumed.openedHere);
 
   const shown = createMemo(() => {
     if (rail.selected() === null) return rail.terminals().filter((terminal) => terminal.owner === path || fromRoot().some(root => root.id === terminal.id));
@@ -147,6 +148,7 @@ export const Bubbles = (props: {
   const placeOf = (id: string): Place => places()[id] ?? defaultPlace(extent());
 
   let lastSelected: string | null | undefined;
+  let lastFocused = resumed.lastFocused;
 
   createEffect(
     () => {
@@ -202,11 +204,7 @@ export const Bubbles = (props: {
   createEffect(
     () => connected.daemonExit() !== null ? null : new Set(rail.terminals().map((terminal) => terminal.id)),
     listed => {
-      if (listed === null) {
-        store.clear();
-
-        return;
-      }
+      if (listed === null) return;
 
       const roots = untrack(fromRoot);
 
@@ -402,9 +400,7 @@ export const Bubbles = (props: {
     await openTerminal();
   };
 
-  let lastFocused: string | null = null;
-
-  followRenumber({ rail, shown, model, focusItem, setFromRoot, setOpenedHere, setEditing, lastFocused: moves => { lastFocused = lastFocused === null ? null : renumbered(moves, lastFocused); } });
+  followRenumber({ connected, store, shown, model, leaving: resumed.leaving, focusItem, setFromRoot, setOpenedHere, setEditing, atExit: () => ({ fromRoot: fromRoot(), openedHere: openedHere(), lastFocused }), lastFocused: moves => { lastFocused = lastFocused === null ? null : renumbered(moves, lastFocused); } });
 
   const lastTarget = (): string | null => {
     const ids = shown().filter((terminal) => !closing().has(terminal.id)).map((terminal) => terminal.id);
@@ -607,7 +603,7 @@ export const Bubbles = (props: {
   ]);
 
   const mainTerminal = (): string | null => {
-    const id = doorTerminalId(rail.nodes.find((node) => node.id === rail.selected()));
+    const id = shownTerminalId(rail.nodes.find((node) => node.id === rail.selected()));
 
     return id !== null && focusTarget("pane.terminal") ? id : null;
   };

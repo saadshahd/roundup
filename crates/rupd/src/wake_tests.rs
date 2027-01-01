@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 #[test]
 fn c6629b_a_bad_wake_ids_list_fails_to_parse() {
@@ -28,6 +29,9 @@ async fn settle() {
     for _ in 0..16 {
         tokio::task::yield_now().await;
     }
+    tokio::task::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(50)))
+        .await
+        .unwrap();
 }
 
 fn working_node(id: &str, name: &str, since: i64) -> RailNode {
@@ -676,6 +680,47 @@ async fn ay19_a_wake_never_fires_idle_while_the_child_is_working() {
     task.abort();
 }
 
+#[tokio::test(start_paused = true)]
+async fn b56e_a_deadline_that_passed_while_the_mac_slept_fires_on_waking() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let slept = Arc::new(std::sync::atomic::AtomicI64::new(0));
+    let clock: messages::Clock = {
+        let slept = Arc::clone(&slept);
+        Arc::new(move || {
+            origin.elapsed().as_millis() as i64 + slept.load(std::sync::atomic::Ordering::SeqCst)
+        })
+    };
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    *state.nodes.lock() = vec![
+        working_node("1", "waiter", 0),
+        working_node("2", "alpha", 0),
+    ];
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let asked = WakeParams {
+        ids: vec!["2".into()],
+        any: None,
+        within: Some(20),
+    };
+    assert!(!waker.ask(&waiter, asked).await.unwrap().fired);
+    settle().await;
+
+    slept.store(8 * 3_600_000, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::advance(Duration::from_secs(31)).await;
+    settle().await;
+
+    assert!(messages.wakes().unwrap().is_empty());
+    task.abort();
+}
+
 #[test]
 fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
     let asked = |within: serde_json::Value| {
@@ -687,5 +732,65 @@ fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
     }
     for good in [1, 1440] {
         assert_eq!(asked(good.into()).unwrap().within, Some(good));
+    }
+}
+
+fn ended_node(id: &str, name: &str, by: &str) -> RailNode {
+    let mut node = serde_json::to_value(working_node(id, name, 1_000_000)).unwrap();
+    node["status"]["kind"] = if by == "asleep" { "idle" } else { "done" }.into();
+    node["terminal_id"] = serde_json::Value::Null;
+    node["can_resume"] = true.into();
+    node["ended_by"] = by.into();
+    serde_json::from_value(node).unwrap()
+}
+
+async fn fires_for_a_waiter_ended(by: &str, on_deadline: bool) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    *state.nodes.lock() = vec![
+        working_node("1", "waiter", 1_000_000),
+        working_node("2", "alpha", 1_000_000),
+    ];
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let params = WakeParams {
+        ids: vec!["2".into()],
+        any: None,
+        within: Some(5),
+    };
+    assert!(!waker.ask(&waiter, params).await.unwrap().fired);
+    state.nodes.lock()[0] = ended_node("1", "waiter", by);
+    if on_deadline {
+        tokio::time::advance(Duration::from_secs(5 * 60)).await;
+    } else {
+        set_kind(&state, "2", Kind::Idle);
+        daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
+    }
+    settle().await;
+    let fired = messages.wakes().unwrap().is_empty();
+    task.abort();
+    fired
+}
+
+#[tokio::test(start_paused = true)]
+async fn ise8838g_an_idle_ended_waiter_is_woken_on_the_deadline_and_on_a_finish() {
+    for on_deadline in [true, false] {
+        assert!(
+            fires_for_a_waiter_ended("asleep", on_deadline).await,
+            "{on_deadline}"
+        );
+        assert!(
+            !fires_for_a_waiter_ended("user_stop", on_deadline).await,
+            "{on_deadline}"
+        );
     }
 }

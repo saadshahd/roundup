@@ -10,8 +10,8 @@ impl Agents {
         let wire = id.to_owned();
         let saved = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().conversation(crate::rail::agent_id(&wire)?)
+            .on_state(here!(), move |state| {
+                state.rail().conversation(crate::rail::agent_id(&wire)?)
             })
             .await?;
         self.printed_from(saved)
@@ -38,8 +38,8 @@ impl Agents {
         let wire = id.clone();
         let (node, saved) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
                 let key = crate::rail::agent_id(&wire)?;
                 Ok((rail.node(key)?, rail.conversation(key)?))
             })

@@ -32,18 +32,23 @@ struct Stored {
 }
 
 impl Agents {
-    pub(super) fn save_owner(
+    pub(super) async fn save_owner_on_core(
         &self,
         id: &str,
         terminal_id: &str,
         inherited: Option<PathBuf>,
     ) -> Result<(), RpcError> {
+        let (launcher, id, terminal_id) =
+            (self.launcher.clone(), id.to_owned(), terminal_id.to_owned());
         self.shared
-            .save_owner_with(&self.launcher, id, terminal_id, inherited)
+            .on_state(here!(), move |state| {
+                state.save_owner_with(&launcher, &id, &terminal_id, inherited)
+            })
+            .await
     }
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     pub(super) fn save_owner_with(
         &self,
         launcher: &Launcher,
@@ -51,7 +56,8 @@ impl Shared {
         terminal_id: &str,
         inherited: Option<PathBuf>,
     ) -> Result<(), RpcError> {
-        let Some((core_id, adopted)) = self.terminals.core_record(terminal_id)? else {
+        let shared = self.shared();
+        let Some((core_id, adopted)) = shared.terminals.core_record(terminal_id)? else {
             return Ok(());
         };
         let Some(attempt) = self.rail().node(crate::rail::agent_id(id)?)?.attempt() else {
@@ -73,7 +79,7 @@ impl Shared {
             let (status, background) = live.unwrap_or_default();
             (status, channel, background)
         };
-        let file = self.owner_file(id);
+        let file = shared.owner_file(id);
         let socket = match std::fs::read(&file)
             .ok()
             .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
@@ -96,7 +102,7 @@ impl Shared {
             channel,
             draft: Some(adopted.draft),
         };
-        std::fs::create_dir_all(self.rail_view.data_dir.join("owners"))
+        std::fs::create_dir_all(shared.rail_view.data_dir.join("owners"))
             .map_err(RpcError::internal)?;
         stored.write(&file)
     }
@@ -132,9 +138,9 @@ impl Agents {
             let wire = id.clone();
             let current = self
                 .shared
-                .on_core(here!(), move |shared| {
+                .on_state(here!(), move |state| {
                     crate::rail::agent_id(&wire)
-                        .and_then(|id| shared.rail().node(id))
+                        .and_then(|id| state.rail().node(id))
                         .ok()
                         .and_then(|node| node.attempt())
                 })
@@ -163,14 +169,14 @@ impl Agents {
         for (id, path) in &records {
             if !kept.contains(id) {
                 let _ = std::fs::remove_file(path);
-                self.shared.keep_lost(id);
+                self.shared.keep_lost(id).await;
             }
         }
         if terminals_known {
             self.shared.know_terminals();
         }
-        self.shared.rearm_first_prompt_bounds();
-        self.shared.resume_order_retries();
+        self.shared.resume_order_retries().await;
+        self.shared.rearm_first_prompt_bounds().await;
         kept
     }
 
@@ -198,7 +204,7 @@ impl Agents {
     async fn restore_user_shells(&self) {
         let Ok(nodes) = self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await
         else {
             return;
@@ -217,7 +223,7 @@ impl Agents {
         }
         let ids: Vec<String> = match self
             .shared
-            .on_core(here!(), |shared| shared.rail().tree())
+            .on_state(here!(), |state| state.rail().tree())
             .await
         {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
@@ -236,12 +242,12 @@ impl Agents {
         let wire = id.to_owned();
         let machine = self
             .shared
-            .on_core(here!(), move |shared| {
-                if !holds_no_live_run(shared.runs().slot(&wire)) {
+            .on_state(here!(), move |state| {
+                if !holds_no_live_run(state.runs().slot(&wire)) {
                     return None;
                 }
                 crate::rail::agent_id(&wire)
-                    .and_then(|id| shared.rail().node(id))
+                    .and_then(|id| state.rail().node(id))
                     .map(|node| node.machine())
                     .ok()
             })
@@ -307,12 +313,12 @@ impl Agents {
     pub(super) async fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
         let (target, launcher) = (id.to_owned(), self.launcher.clone());
         self.shared
-            .on_core(here!(), move |shared| {
-                let terminal = match shared.runs().slot(&target) {
+            .on_state(here!(), move |state| {
+                let terminal = match state.runs().slot(&target) {
                     Some(Slot::Running(run)) => run.terminal_id().to_owned(),
                     _ => return,
                 };
-                if let Err(error) = shared.save_owner_with(&launcher, &target, &terminal, inherited)
+                if let Err(error) = state.save_owner_with(&launcher, &target, &terminal, inherited)
                 {
                     log::warn!("agents: could not save {target}'s owner: {error}");
                 }
@@ -368,8 +374,8 @@ impl Agents {
 
     async fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {
         self.shared
-            .on_core(here!(), |shared| {
-                let terminals: Vec<(String, String)> = shared
+            .on_state(here!(), |state| {
+                let terminals: Vec<(String, String)> = state
                     .runs()
                     .iter()
                     .filter_map(|(id, agent)| match &agent.slot {
@@ -380,12 +386,16 @@ impl Agents {
                 terminals
                     .into_iter()
                     .filter_map(|(id, terminal)| {
-                        let draft = shared.terminals.draft(&terminal)?;
+                        let draft = state.shared().terminals.draft(&terminal)?;
                         Some((id, terminal, draft))
                     })
                     .collect()
             })
             .await
+    }
+
+    pub fn on_rail(&self, wire: &str) -> bool {
+        AgentId::parse(wire).is_none_or(|id| self.shared.rail().has(id).unwrap_or(true))
     }
 
     pub fn retained_sockets(&self) -> Vec<PathBuf> {
@@ -408,8 +418,8 @@ impl Agents {
         let wire = id.to_owned();
         let read = self
             .shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 match (
                     crate::rail::agent_id(&wire).and_then(|id| rail.node(id)),
                     crate::rail::agent_id(&wire).and_then(|id| rail.conversation(id)),
@@ -447,13 +457,27 @@ impl Agents {
         };
         let clock = Arc::clone(&self.shared.clock);
         let mut fold = Fold::new(adapter.starting(move || clock()));
-        let wire = id.to_owned();
-        let finished = self
+        let (wire, attempt) = (id.to_owned(), stored.attempt.clone());
+        let read = self
             .shared
-            .on_core(here!(), move |shared| {
-                crate::rail_view::finished_of(&shared.rail(), &wire).unwrap_or_default()
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
+                let unreceived = adapter.delivers_prompt()
+                    && rail.first_instruction_unreceived(
+                        crate::rail::agent_id(&wire)?,
+                        attempt.as_str(),
+                    )?;
+                let finished = crate::rail_view::finished_of(&rail, &wire).unwrap_or_default();
+                Ok::<_, crate::rail::error::StoreError>((finished, unreceived))
             })
             .await;
+        let (finished, launch_unreceived) = match read {
+            Ok(read) => read,
+            Err(error) => {
+                log::warn!("agents: {id} is not reattached, its first order was not read: {error}");
+                return false;
+            }
+        };
         fold.observe(Observation::Finished(finished));
         if let Some(kept) = stored.background {
             fold.observe(Observation::Resumed(kept));
@@ -473,6 +497,7 @@ impl Agents {
             spawned.id.clone(),
             cwd,
             stored.input_started,
+            launch_unreceived,
         );
         let (wire, placed_attempt, terminal, channel) = (
             id.to_owned(),
@@ -482,9 +507,9 @@ impl Agents {
         );
         let placed = self
             .shared
-            .on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut rail = state.rail();
+                let mut runs = state.runs();
                 if !holds_no_live_run(runs.slot(&wire)) {
                     false
                 } else if crate::rail::agent_id(&wire)
@@ -509,6 +534,9 @@ impl Agents {
         }
         if let Some(inbox) = &stored.inbox {
             self.launcher.reattach_inbox(id, inbox);
+        }
+        if stored.channel.is_none() {
+            self.shared.watch_channel(id, stored.attempt.as_str());
         }
         if !saved_status {
             self.shared
@@ -548,42 +576,9 @@ impl Shared {
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
             shared
-                .on_core(here!(), move |shared| {
-                    shared.settle_reattached(&id, &attempt)
-                })
+                .on_state(here!(), move |state| state.settle_reattached(&id, &attempt))
                 .await;
         });
-    }
-
-    fn settle_reattached(&self, id: &str, attempt: &str) {
-        self.set_channel(Actor::daemon(), id, attempt, Channel::Missing);
-        let mut runs = self.runs();
-        let Some(agent) = runs.agent_mut(id) else {
-            return;
-        };
-        let Slot::Running(run) = &mut agent.slot else {
-            return;
-        };
-        let starting = run.attempt() == attempt
-            && run
-                .view()
-                .status
-                .as_ref()
-                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
-        if !starting {
-            return;
-        }
-        let idle = Status {
-            kind: Kind::Idle,
-            label: "idle".into(),
-            since: (self.clock)(),
-            finished: run.view().finished.to_string(),
-            waiting: None,
-        };
-        run.observe(Observation::Restored(idle.clone()));
-        if let Err(error) = self.publish_status(run, &mut agent.facts, id, &Actor::daemon(), idle) {
-            log::warn!("agents: could not announce {id}'s Status: {error}");
-        }
     }
 
     fn owner_file(&self, id: &str) -> PathBuf {
@@ -675,5 +670,39 @@ impl Shared {
             return Ok(());
         }
         stored.write(&path)
+    }
+}
+
+impl crate::core::State<'_> {
+    fn settle_reattached(&self, id: &str, attempt: &str) {
+        let shared = self.shared();
+        let mut runs = self.runs();
+        let Some(agent) = runs.agent_mut(id) else {
+            return;
+        };
+        let Slot::Running(run) = &mut agent.slot else {
+            return;
+        };
+        let starting = run.attempt() == attempt
+            && run
+                .view()
+                .status
+                .as_ref()
+                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting");
+        if !starting {
+            return;
+        }
+        let idle = Status {
+            kind: Kind::Idle,
+            label: "idle".into(),
+            since: (shared.clock)(),
+            finished: run.view().finished.to_string(),
+            waiting: None,
+        };
+        run.observe(Observation::Restored(idle.clone()));
+        if let Err(error) = shared.publish_status(run, &mut agent.facts, id, &Actor::daemon(), idle)
+        {
+            log::warn!("agents: could not announce {id}'s Status: {error}");
+        }
     }
 }

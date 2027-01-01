@@ -6,11 +6,15 @@ export const copy = {
   noGh: "gh is not installed, so Send opens GitHub in your browser.",
   signedOut:
     "gh is signed out, so Send opens GitHub in your browser. Run gh auth login to send from here.",
+  noDaemon: "Not connected, so Send opens GitHub in your browser.",
   checking: "Checking gh…",
   /** @prose */
   needsText: "Write what happened first.",
   noCommit: "no commit",
   unknown: "unknown",
+  engineModelHeading: "Engine & model",
+  callEngineModel: (agent: string, who: string) => `- Call (${agent}): ${who}`,
+  noteEngineModel: (agent: string, who: string) => `- Note (${agent}): ${who}`,
   send: sharedCopy.send,
   sending: sharedCopy.sending,
   close: sharedCopy.close,

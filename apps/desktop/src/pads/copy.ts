@@ -88,7 +88,7 @@ export const copy = {
   highlight: "Highlight",
   colours: { default: sharedCopy.defaultChoice, blue: "Blue", green: "Green", purple: "Purple", red: "Red", amber: "Amber" },
   calloutKinds: { NOTE: "NOTE", TIP: "TIP", IMPORTANT: "IMPORTANT", WARNING: "WARNING", CAUTION: "CAUTION" },
-  languages: { typescript: sharedCopy.typescript, javascript: "JavaScript", python: "Python", diff: sharedCopy.diff },
+  languages: { typescript: "TypeScript", javascript: "JavaScript", python: "Python", diff: sharedCopy.diff },
   callouts: "Callouts",
   drawingItem: "Drawing",
   editDrawing: edit,
@@ -135,6 +135,8 @@ export const copy = {
   sendingPick: sharedCopy.sending,
   sentTo: (name: string) => `Sent to ${name}`,
   doorNames: (names: readonly string[]) => names.join(" and "),
+  /** @prose */
+  pickBlockMissing: "This pick block is not in the Pad; reopen the Pad.",
   /** @prose */
   pickBlockName: (place: { n: number; heading: string | null }) => `pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
   /** @prose */

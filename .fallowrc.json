@@ -7,7 +7,6 @@
     "packages/contracts/**/*.ts",
     "packages/lint/pre-commit.test.mjs",
     "packages/lint/pre-push.mjs",
-    "packages/lint/pre-push.test.mjs",
     "packages/lint/staged.mjs",
     "apps/*/harness.html",
     "apps/desktop/scripts/ciShards.mjs",
@@ -16,6 +15,7 @@
     "crates/rupd/page/page.js",
     "crates/rupd/page/page.css",
     "crates/agents/src/opencode/turns.js",
+    "bench/status/model.mjs",
     "crates/rupd/tests/extensions/*/index.mjs"
   ],
   "ignorePatterns": [

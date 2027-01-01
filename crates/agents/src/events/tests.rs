@@ -51,7 +51,7 @@ async fn a2703a_errors_use_rail_names() {
                         starred: false,
                         terminal_id: None,
                         parked: VecDeque::new(),
-                        done: tokio::sync::oneshot::channel().0,
+                        done: tokio::sync::watch::channel(None).0,
                     },
                 );
             }
@@ -901,6 +901,7 @@ async fn u504_native_permission_resumption_preserves_completion_identity() {
         launcher: shared.rail_view.launcher.clone(),
         forked: false,
         misconfigured: false,
+        choose_gate: Default::default(),
     };
     let mut events = bus.subscribe();
     let mut observed_turns = Vec::new();
@@ -949,6 +950,7 @@ async fn u504_a_turn_without_prompt_identity_does_not_reuse_the_previous_complet
             launcher: shared.rail_view.launcher.clone(),
             forked: false,
             misconfigured: false,
+            choose_gate: Default::default(),
         };
         let mut events = bus.subscribe();
         for payload in [

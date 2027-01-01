@@ -1,0 +1,31 @@
+{
+ "id": "closing-question-above-code",
+ "source": "generated",
+ "about": "A question, then a code block and a last remark.",
+ "steps": [
+  {
+   "prompt": "Add a retry to the upload",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "The retry works.\n\nHow many times should it try before it gives up?\n\n```\nretries = 3\n```\n\nThree is only a placeholder.",
+    "asks": "How many times should it try before it gives up?"
+   }
+  },
+  {
+   "prompt": "Five",
+   "after": 14
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "text": "It tries five times now."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}

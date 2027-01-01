@@ -355,8 +355,8 @@ async fn u2875c_recovery_refusal_keeps_user_work_hidden_and_blocks_reuse() {
     }
 }
 
-#[test]
-fn ae11804a_reconcile_closed_read_error_stops_the_import() {
+#[tokio::test]
+async fn ae11804a_reconcile_closed_read_error_stops_the_import() {
     let (dir, agents, _) = fixture();
     rusqlite::Connection::open(dir.path().join("agents.db"))
         .unwrap()
@@ -364,6 +364,7 @@ fn ae11804a_reconcile_closed_read_error_stops_the_import() {
         .unwrap();
 
     let error = reconcile_closed_between(&agents.shared, dir.path(), &agents.launcher, "source")
+        .await
         .unwrap_err();
 
     assert!(

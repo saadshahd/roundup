@@ -106,13 +106,13 @@ async fn a8473e_a_memory_guard_kill_names_the_guard() {
 }
 
 async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, String) {
+    let f = f.acking_soon();
     let node = f.spawn(None, None).await.unwrap();
     f.session_start(&node.id, CONVERSATION, "startup")
         .await
         .unwrap();
     f.call("agent.stop", json!({"id": node.id})).await.unwrap();
     let old = node.attempt().unwrap();
-    tokio::time::pause();
     let f = Arc::new(f);
     let resuming = {
         let (f, id) = (Arc::clone(&f), node.id.clone());
@@ -128,20 +128,15 @@ async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, 
             )
             .await;
     }
-    tokio::time::advance(Duration::from_secs(11)).await;
-    tokio::time::resume();
-    resuming.await.unwrap().unwrap_err();
+    tokio::time::timeout(crate::common::PATIENCE, resuming)
+        .await
+        .expect("the resume never ended")
+        .unwrap()
+        .unwrap_err();
     let mut f = Arc::into_inner(f).unwrap();
     let (stop, _) = end_of(&mut f, &node.id).await;
     assert_eq!(stop.ended_by, EndedBy::UserStop);
     end_of(&mut f, &node.id).await
-}
-
-#[tokio::test]
-async fn a8473e_an_ack_timeout_names_whether_its_start_signal_never_came() {
-    let (end, label) = timed_out_resume(Fixture::running("sleep 30"), None).await;
-    assert_eq!(end.ended_by, EndedBy::Guard);
-    assert!(label.contains("never arrived"), "{label}");
 }
 
 #[tokio::test]

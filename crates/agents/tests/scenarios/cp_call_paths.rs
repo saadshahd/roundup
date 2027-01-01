@@ -4,6 +4,7 @@ use agents::worktree::Git;
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
+use crate::fetches::Fetches;
 
 pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
@@ -400,7 +401,9 @@ async fn cp6_a_corrupt_entry_is_rebuilt_and_an_interrupted_export_leaves_none() 
 
 #[tokio::test]
 async fn cp6_a_fifth_merge_base_evicts_the_oldest() {
-    let (f, id, path, _origin) = fixture(Git::from_env(), &[("a.ts", SEED)]).await;
+    let fetches = Fetches::new();
+    let (f, id, path, _origin) = fixture(fetches.git(), &[("a.ts", SEED)]).await;
+    fetches.ended(f.dir.path(), 2).await;
     let cache = f.dir.path().join(".roundup/cache/call-paths");
     for n in 0..5 {
         write(&path, "a.ts", &format!("{SEED}// {n}\n"));

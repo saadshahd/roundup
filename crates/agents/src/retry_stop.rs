@@ -7,20 +7,25 @@ impl Shared {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
     }
+}
 
+impl crate::core::State<'_> {
     pub(super) fn stop_a_repeat(&self, id: &str, cause: String) -> String {
-        let repeated =
-            self.retry_ends().insert(id.to_owned(), cause.clone()) == Some(cause.clone());
+        let repeated = self
+            .shared()
+            .retry_ends()
+            .insert(id.to_owned(), cause.clone())
+            == Some(cause.clone());
         if !repeated {
             return cause;
         }
-        self.retry_ends().remove(id);
+        self.shared().retry_ends().remove(id);
         let terminal = match self.runs().slot(id) {
             Some(Slot::Resuming { terminal_id, .. }) => terminal_id.clone(),
             _ => None,
         };
         let lines = terminal
-            .and_then(|terminal| self.terminals.read_screen(&terminal, None).ok())
+            .and_then(|terminal| self.shared().terminals.read_screen(&terminal, None).ok())
             .map(|screen| screen.lines)
             .unwrap_or_default();
         let tail = lines

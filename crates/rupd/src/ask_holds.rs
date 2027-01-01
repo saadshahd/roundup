@@ -5,7 +5,7 @@ use std::sync::Arc;
 use agents::ask_holder::{Addressee, Ask, Hold, Reach, holders};
 use contracts::agent::{NodeKind, RailNode};
 use contracts::message::{Message, MessageKind};
-use contracts::{ActorKind, EventData, Kind, Weight};
+use contracts::{Actor, ActorKind, EventData, Kind, Weight};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 
@@ -21,7 +21,9 @@ impl Fold {
 
     pub(crate) fn apply(&mut self, data: &EventData) -> bool {
         match data {
-            EventData::MessageSent(message) if message.from.kind == ActorKind::Agent => {
+            EventData::MessageSent(message)
+                if message.from.kind == ActorKind::Agent && message.to != Actor::user().id =>
+            {
                 self.log.push((**message).clone());
                 true
             }
@@ -128,6 +130,7 @@ fn decide(nodes: &[RailNode], open: &[Message]) -> BTreeMap<String, Hold> {
     let mut holds = holders(&asks, |name| match by_wire(name) {
         Some(node)
             if node.kind() == NodeKind::Workstream
+                && !node.asleep()
                 && (!node.is_agent() || node.terminal_id().is_none() || messages::ended(node)) =>
         {
             Reach::Stopped("Door".into())
@@ -229,7 +232,7 @@ mod tests {
     use super::*;
     use contracts::agent::{AgentNode, DoorFacts, NodeBase, Ordinal, Role, WorkstreamNode};
     use contracts::message::MessageStatus;
-    use contracts::{Actor, Status, WaitingRecord};
+    use contracts::{Status, WaitingRecord};
 
     fn status(kind: Kind, weight: Option<Weight>) -> Status {
         Status {
@@ -311,6 +314,16 @@ mod tests {
             resent: false,
             at: 0,
         }
+    }
+
+    #[test]
+    fn oap2a_a_question_sent_to_the_user_holds_nobody() {
+        let mut fold = Fold::default();
+        assert!(!fold.apply(&EventData::MessageSent(question(1, "c", "you").into())));
+
+        let holds = fold.holds(&[agent("c", None, Kind::Idle, None)], &BTreeSet::new());
+
+        assert_eq!(holds, BTreeMap::new());
     }
 
     #[test]

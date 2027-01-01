@@ -1,4 +1,5 @@
 import "../sheets";
+import { engineRow, enginesStatus, outLimit } from "./enginesStatus";
 import { Menu } from "../ui/Menu";
 import type { MenuItem } from "../app/seam";
 import { StorageRecovery } from "../window/StorageRecovery";
@@ -195,6 +196,12 @@ if (query.get("daemon") === "1") {
         ? { source, workstream: "backend", agent: "migrate", error: null }
         : { source, workstream: null, agent: null, error: { code: -32003, message: "Source changed. Refresh and retry.", outcome: "failed" } }),
     });
+  }
+
+  if (query.get("engines") === "out") {
+    const claude = engineRow("claude-code", "Claude Code", { limits: outLimit(Date.now() + 3_600_000) });
+
+    controls.app.handlers["engines.status"] = () => enginesStatus([claude, engineRow("codex", "Codex")], "codex");
   }
 
   const SELECTED = new Map([["door-stopped", "first-workstream"], ["door-report", "r1"], ["earlier-run", "earlier-agent"], ["context-bar", "split-agent"]]);

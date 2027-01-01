@@ -152,7 +152,7 @@ impl Agents {
         };
         let check = self
             .shared
-            .on_core(here!(), |shared| shared.rail().get_worktrees())
+            .on_state(here!(), |state| state.rail().get_worktrees())
             .await?
             .check;
         let (git, project) = self
@@ -172,8 +172,8 @@ impl Agents {
         let owner = id.to_owned();
         let pending = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .provisioning()
                     .map(|records| records.into_iter().find(|(node, _, _)| node.id == owner))
@@ -188,8 +188,8 @@ impl Agents {
                 .ok_or_else(|| RpcError::internal("provisioned node has no Worktree"))?;
             let location = plan.worktree.location.clone();
             self.shared
-                .on_core(here!(), move |shared| {
-                    shared
+                .on_state(here!(), move |state| {
+                    state
                         .rail()
                         .set_worktree(agent, &worktree, location.as_ref())
                 })
@@ -205,8 +205,8 @@ impl Agents {
                 .map_err(RpcError::internal)??;
             let agent = crate::rail::agent_id(id)?;
             self.shared
-                .on_core(here!(), move |shared| {
-                    shared.rail().clear_provisioning_owner(agent)
+                .on_state(here!(), move |state| {
+                    state.rail().clear_provisioning_owner(agent)
                 })
                 .await?;
         }
@@ -224,8 +224,8 @@ impl Agents {
         let owner = id.to_owned();
         let pending = match self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .provisioning()
                     .map(|records| records.into_iter().find(|(node, _, _)| node.id == owner))
@@ -254,7 +254,7 @@ impl Agents {
                 let cleared = match crate::rail::agent_id(id) {
                     Ok(agent) => {
                         self.shared
-                            .on_core(here!(), move |shared| shared.rail().clear_worktree(agent))
+                            .on_state(here!(), move |state| state.rail().clear_worktree(agent))
                             .await
                     }
                     Err(err) => Err(err),
@@ -284,17 +284,37 @@ pub(super) fn reconcile_closed(
     settle_closed(rail, source, result)
 }
 
-pub(super) fn reconcile_closed_between(
-    shared: &Shared,
+pub(super) async fn reconcile_closed_between(
+    shared: &Arc<Shared>,
     dir: &Path,
     launcher: &Launcher,
     source: &str,
 ) -> Result<(), RpcError> {
-    let Some(recovery) = closed_recovery(&mut shared.rail(), source)? else {
+    let key = source.to_owned();
+    let Some(recovery) = shared
+        .on_state(here!(), move |state| {
+            closed_recovery(&mut state.rail(), &key)
+        })
+        .await?
+    else {
         return Ok(());
     };
-    let result = recovery.run(&shared.git.bounded(), &shared.project_dir, dir, launcher);
-    settle_closed(&mut shared.rail(), source, result)
+    let (git, project, dir, launcher) = (
+        shared.git.bounded(),
+        shared.project_dir.clone(),
+        dir.to_owned(),
+        launcher.clone(),
+    );
+    let result = crate::lane::unlaned()
+        .joined(move || recovery.run(&git, &project, &dir, &launcher))
+        .await
+        .map_err(RpcError::internal)?;
+    let key = source.to_owned();
+    shared
+        .on_state(here!(), move |state| {
+            settle_closed(&mut state.rail(), &key, result)
+        })
+        .await
 }
 
 pub(super) struct ClosedRecovery {

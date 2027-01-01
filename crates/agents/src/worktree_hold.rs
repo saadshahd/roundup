@@ -286,8 +286,8 @@ impl Shared {
         id: &str,
     ) -> Result<Option<crate::worktree::Worktree>, RpcError> {
         let wire = id.to_owned();
-        self.on_core(crate::core::here!(), move |shared| {
-            shared.worktree_of(&wire)
+        self.on_state(crate::core::here!(), move |state| {
+            state.shared().worktree_of(&wire)
         })
         .await
     }
@@ -297,8 +297,8 @@ impl Shared {
         id: &str,
     ) -> Result<Option<crate::worktree::WorktreeLocation>, RpcError> {
         let wire = id.to_owned();
-        self.on_core(crate::core::here!(), move |shared| -> Result<_, RpcError> {
-            Ok(shared
+        self.on_state(crate::core::here!(), move |state| -> Result<_, RpcError> {
+            Ok(state
                 .rail()
                 .worktree_location(crate::rail::agent_id(&wire)?)?)
         })

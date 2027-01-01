@@ -33,8 +33,9 @@ import { createFileDrop } from "./fileDrop";
 import { createScreens } from "./screens";
 import type { Screens } from "./screens";
 import "./styles.css";
-import { doorTerminalId } from "../state/doorNode";
+import { isAsleep, shownTerminalId } from "../state/doorNode";
 import { centreState } from "./centreState";
+import { AsleepBar } from "./AsleepBar";
 import { StoppedBar } from "./StoppedBar";
 import { WaitingCard } from "./WaitingCard";
 
@@ -74,6 +75,12 @@ const emptyOutput = (node: RailNode) => isProvisional(node) ? { art: "meditating
 
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
+const emptyNode = (node: RailNode | null, notice: PaneNotice | null, preparing: boolean): RailNode | null => {
+  if (node === null || (notice !== null && notice.kind !== "command")) return null;
+
+  return isAsleep(node) || (node.kind === "agent" && !hidesEmptyOutput(node, preparing)) ? node : null;
+};
+
 const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void) => {
   let shownBefore = false;
 
@@ -101,9 +108,7 @@ const isPaneGpuCovered = (
   selected: RailNode | null,
   hasDoor: boolean,
   viewOpening: boolean,
-  preparing: boolean,
-  terminalId: string | null,
-  notice: { kind: string } | null,
+  hasNoOutput: boolean,
 ): boolean =>
   connected.hasView("changes")
   || connected.hasView("map")
@@ -111,7 +116,7 @@ const isPaneGpuCovered = (
   || selected?.kind === "group"
   || selected === null
   || viewOpening
-  || (selected.kind === "agent" && !hidesEmptyOutput(selected, preparing) && terminalId === null && (notice === null || notice.kind === "command"));
+  || hasNoOutput;
 
 export const Pane = (props: { active?: () => boolean; notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
   const connected = useConnectedProject();
@@ -147,7 +152,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     return workstream?.kind === "workstream" ? doorStateOf(workstream, rail.exitOf(workstream), rail.launching(workstream.id), rail.doorFailure(workstream.id) !== null, rail.doorFailure(workstream.id) !== null && !rail.doorRetryable(workstream.id)) : null;
   });
 
-  const terminalId = createMemo(() => doorTerminalId(selected()));
+  const terminalId = createMemo(() => shownTerminalId(selected()));
 
   createEffect(() => [terminalId(), props.observeTerminal] as const, ([id, observe]) => { observe?.(id); });
   onCleanup(() => props.observeTerminal?.(null));
@@ -160,6 +165,8 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   const [screen, setScreen] = createSignal<HTMLDivElement>();
   const [preparing, setPreparing] = createSignal(false);
+
+  const withoutOutput = createMemo(() => terminalId() === null ? emptyNode(selected(), notice(), preparing()) : null);
   let preparation: AbortController | undefined;
   rail.prepareTerminal = async () => {
     preparation?.abort();
@@ -311,11 +318,9 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
           body = element;
         }}
       >
-        <div class="pane-screen" {...centreState(connected, selected())} data-gpu-covered={isPaneGpuCovered(connected, selected(), doorState() !== null, viewOpening(), preparing(), terminalId(), notice()) ? "true" : undefined} ref={setScreen} />
-        <div class="pane-over"><Show when={active()}>{props.over}</Show></div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<Show when={active()}><PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} /></Show>
-        <Show when={selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
-          <EmptyState {...emptyOutput(selected()!)} />
-        </Show>
+        <div class="pane-screen" {...centreState(connected, selected())} data-gpu-covered={isPaneGpuCovered(connected, selected(), doorState() !== null, viewOpening(), withoutOutput() !== null) ? "true" : undefined} ref={setScreen} />
+        <div class="pane-over"><Show when={active()}>{props.over}</Show></div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<Show when={active()}><PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><AsleepBar selected={selected()} /><WaitingCard selected={selected()} /></Show>
+        <Show when={withoutOutput()}>{node => <EmptyState {...emptyOutput(node())} />}</Show>
         <Show when={active() && selected() === null && !["attention", "workstreams", "made", "map"].some(connected.hasView)}>
           <EmptyState art="strolling" {...{ title: copy.noSelectionTitle }} line={copy.noSelectionLine} actions={[
             { label: copy.newAgent, chord: CHORDS["agent.new"], run: () => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘N")?.run() },

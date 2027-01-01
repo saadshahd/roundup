@@ -13,8 +13,8 @@ impl Agents {
         let key = source.to_owned();
         let closed = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.rail().closed_source(&key).map_err(RpcError::from)
+            .on_state(here!(), move |state| {
+                state.rail().closed_source(&key).map_err(RpcError::from)
             })
             .await?;
         if let Some((workstream, agent, true)) = closed {
@@ -72,8 +72,8 @@ impl Agents {
         let key = source.to_owned();
         let seen = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .closed_source_ready(&key)
                     .map_err(RpcError::from)
@@ -90,8 +90,8 @@ impl Agents {
         let (key, name) = (source.to_owned(), title.to_owned());
         let ids = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .rail()
                     .reserve_closed(&key, &name)
                     .map_err(RpcError::from)
@@ -102,8 +102,8 @@ impl Agents {
                 if let Some((mapped, made)) = self.provision_worktree(&ids.1, &real_cwd).await? {
                     let key = ids.1.clone();
                     self.shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                            shared.rail().set_worktree(
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
+                            state.rail().set_worktree(
                                 crate::rail::agent_id(&key)?,
                                 &contracts::agent::Worktree {
                                     path: made.path.to_string_lossy().into_owned(),
@@ -125,8 +125,8 @@ impl Agents {
                 .prepare_conversation(&effective, conversation)?;
             let (key, owned) = (source.to_owned(), ownership.clone());
             self.shared
-                .on_core(here!(), move |shared| {
-                    shared
+                .on_state(here!(), move |state| {
+                    state
                         .rail()
                         .closed_copy(&key, &owned)
                         .map_err(RpcError::from)
@@ -139,11 +139,11 @@ impl Agents {
                 effective.to_string_lossy().into_owned(),
             );
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    shared
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    state
                         .rail()
                         .save_conversation(crate::rail::agent_id(&node)?, &id, &at)?;
-                    shared.rail().publish_closed(&key)?;
+                    state.rail().publish_closed(&key)?;
                     Ok(())
                 })
                 .await?;
@@ -153,16 +153,8 @@ impl Agents {
         let effective = match outcome {
             Ok(effective) => effective,
             Err(error) => {
-                let (shared, launcher, dir, source) = (
-                    Arc::clone(&self.shared),
-                    self.launcher.clone(),
-                    self.dir.clone(),
-                    source.to_owned(),
-                );
-                let recovery = crate::lane::unlaned()
-                    .joined(move || reconcile_closed_between(&shared, &dir, &launcher, &source))
-                    .await
-                    .map_err(RpcError::internal)?;
+                let recovery =
+                    reconcile_closed_between(&self.shared, &self.dir, &self.launcher, source).await;
                 if let Err(recovery) = recovery {
                     return Err(RpcError::internal(format!(
                         "{}; recovery refused: {}",
@@ -174,8 +166,8 @@ impl Agents {
         };
         let copies = self
             .shared
-            .on_core(here!(), |shared| {
-                shared.rail().closed_copies().map_err(RpcError::from)
+            .on_state(here!(), |state| {
+                state.rail().closed_copies().map_err(RpcError::from)
             })
             .await?;
         for (key, ownership) in copies {
@@ -184,8 +176,8 @@ impl Agents {
                     Ok(()) => {
                         let key = source.to_owned();
                         self.shared
-                            .on_core(here!(), move |shared| {
-                                shared
+                            .on_state(here!(), move |state| {
+                                state
                                     .rail()
                                     .release_closed_copy(&key)
                                     .map_err(RpcError::from)
@@ -215,7 +207,6 @@ impl Agents {
                     conversation: Some((source, &effective.to_string_lossy())),
                     fork: false,
                     prompt: None,
-                    tells_own_stop: true,
                     publication: RailPublication::Immediate,
                     mode: None,
                     permission_mode: None,

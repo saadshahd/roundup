@@ -68,6 +68,7 @@ describe("HU88", () => {
 		expect(rowsOf(panels.at(-1))).toEqual([
 			{ title: "#1 Todo 1", chip: "Agent" },
 			{ title: "#2 Todo 2", chip: "next" },
+			{ title: "#3 Todo 3", chip: "waits on #2" },
 		]);
 
 		await report(runs, "agent-1");
@@ -94,7 +95,7 @@ describe("HU88", () => {
 		await runs.owned(5);
 		await runs.ended("agent-2", "error");
 
-		expect(rowsOf(panels.at(-1)).map((row) => row.title.slice(0, 2))).toEqual(["#2", "#3", "#4", "#1"]);
+		expect(rowsOf(panels.at(-1)).map((row) => row.title.slice(0, 2))).toEqual(["#2", "#3", "#4", "#5", "#1"]);
 	});
 
 	it("hu88_the_panel_shows_no_time_token_and_one_add_field", async () => {
@@ -170,7 +171,7 @@ describe("HU90", () => {
 
 		await runs.restore();
 
-		expect(textsOf(panels.at(-1))).toEqual(["No Todos for hum yet", "hum builds what you give it."]);
+		expect(textsOf(panels.at(-1))).toEqual(["Nothing needs you", "Give Hum something to do", "Hum picks the type of work and shows its path here."]);
 	});
 
 	it("hu90_prose_is_short_and_nothing_leaves_the_panel", async () => {

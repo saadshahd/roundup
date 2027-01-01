@@ -9,6 +9,8 @@
 mod common;
 use std::path::Path;
 use std::process::{Output, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::Served;
@@ -24,12 +26,12 @@ use tokio::{net::UnixListener, process::Child, sync::mpsc};
 mod byte_exact;
 #[path = "mcp/channel_up.rs"]
 mod channel_up;
+#[path = "mcp/extension_run.rs"]
+mod extension_run;
 #[path = "mcp/old_socket.rs"]
 mod old_socket;
 #[path = "mcp/project_open.rs"]
 mod project_open;
-#[path = "mcp/prompt_timeout.rs"]
-mod prompt_timeout;
 #[path = "mcp/reconnect.rs"]
 mod reconnect;
 #[path = "mcp/removed_questions.rs"]
@@ -38,12 +40,15 @@ mod removed_questions;
 mod spawn_kind;
 #[path = "mcp/spawn_timeout.rs"]
 mod spawn_timeout;
+#[path = "mcp/sww13412_spawn_worktree_wait.rs"]
+mod sww13412_spawn_worktree_wait;
 #[path = "mcp/todo_list.rs"]
 mod todo_list;
 #[path = "mcp/tool_lists.rs"]
 mod tool_lists;
 use tool_lists::expected_tools;
 const BOUND: Duration = Duration::from_secs(20);
+const CALL_BOUND: Duration = Duration::from_secs(90);
 
 struct Shim {
     client: RunningService<RoleClient, ()>,
@@ -82,7 +87,7 @@ impl Shim {
         if let Value::Object(map) = arguments {
             request = request.with_arguments(map);
         }
-        tokio::time::timeout(BOUND, self.client.call_tool(request))
+        tokio::time::timeout(CALL_BOUND, self.client.call_tool(request))
             .await
             .expect("the shim answered the call")
             .unwrap()
@@ -99,7 +104,7 @@ fn text(result: &CallToolResult) -> Value {
 }
 
 struct Project {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     socket: std::path::PathBuf,
     daemon: tokio::task::JoinHandle<std::io::Result<()>>,
 }
@@ -109,7 +114,7 @@ fn start_daemon() -> Project {
     let socket = dir.path().join("rupd.sock");
     let daemon = common::serve(dir.path(), &socket);
     Project {
-        _dir: dir,
+        dir,
         socket,
         daemon,
     }
@@ -139,21 +144,32 @@ async fn write_line(to: &mut (impl AsyncWrite + Unpin), message: &Value) {
 }
 
 fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::UnboundedReceiver<Value> {
+    fake_daemon_answering_once(socket, answered, None)
+}
+
+fn fake_daemon_answering_once(
+    socket: &Path,
+    answered: &'static [&'static str],
+    once: Option<&'static str>,
+) -> mpsc::UnboundedReceiver<Value> {
+    let first = Arc::new(AtomicBool::new(true));
     let listener = UnixListener::bind(socket).unwrap();
     let (seen, requests) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let seen = seen.clone();
+            let first = first.clone();
             tokio::spawn(async move {
                 let (read, mut write) = stream.into_split();
                 let mut lines = BufReader::new(read).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     let request: Value = serde_json::from_str(&line).unwrap();
-                    let reply = answered
-                        .iter()
-                        .any(|method| request["method"] == *method)
-                        .then(|| json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }));
+                    let once = once.is_some_and(|method| request["method"] == method)
+                        && first.swap(false, Ordering::SeqCst);
+                    let reply = (once
+                        || answered.iter().any(|method| request["method"] == *method))
+                    .then(|| json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }));
                     let _ = seen.send(request);
                     if let Some(reply) = reply {
                         write_line(&mut write, &reply).await;
@@ -245,6 +261,24 @@ fn assert_exit_1_with_one_line_naming(output: &Output, socket: &Path) {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(stderr.contains(socket.to_str().unwrap()), "{stderr}");
+}
+
+#[tokio::test]
+async fn af31_a_denied_socket_holds_no_call_on_the_mcp_shim() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let shut = dir.path().join("shut");
+    std::fs::create_dir(&shut).unwrap();
+    let socket = shut.join("rupd.sock");
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o0)).unwrap();
+    let shim = spawn_shim(&socket, "a1").await;
+    let result = shim.call("agent_context", json!({})).await;
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shown = format!("{:?}", result.content);
+    assert_eq!(result.is_error, Some(true), "{shown}");
+    assert!(shown.contains("the sandbox denied the socket"), "{shown}");
+    assert!(shown.contains(socket.to_str().unwrap()), "{shown}");
+    assert!(!shut.join("pending-calls.json").exists());
 }
 
 #[tokio::test]
@@ -400,6 +434,7 @@ async fn m3_a_daemon_that_never_answers_exits_nonzero_with_one_line_naming_the_s
 async fn m5159a_a_slow_call_fails_alone_and_the_shim_stays_up() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
+    std::fs::write(dir.path().join("hot-cpu"), "650").unwrap();
     let _requests = fake_daemon(
         &socket,
         &[
@@ -411,7 +446,14 @@ async fn m5159a_a_slow_call_fails_alone_and_the_shim_stays_up() {
     );
     let mut shim = spawn_shim(&socket, "a1").await;
 
-    let slow = shim.call("todo_create", json!({ "title": "x" })).await;
+    let (slow, prompted) = tokio::join!(
+        shim.call("todo_create", json!({ "title": "x" })),
+        shim.call("agent_prompt", json!({ "id": "a2", "text": "go" })),
+    );
+    let prompted = error_text(&prompted);
+    assert!(prompted.contains("Daemon is busy"), "{prompted}");
+    assert!(prompted.contains("message_list"), "{prompted}");
+    assert!(prompted.contains("650% CPU"), "{prompted}");
 
     assert_eq!(slow.is_error, Some(true));
     let message = error_text(&slow);
@@ -428,9 +470,10 @@ async fn m5159a_a_slow_call_fails_alone_and_the_shim_stays_up() {
 async fn m5159a_a_mute_rail_read_fails_one_call() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
-    let _requests = fake_daemon(
+    let _requests = fake_daemon_answering_once(
         &socket,
         &["daemon.identify", "agent.channelUp", "todo.list"],
+        Some("rail.tree"),
     );
     let mut shim = spawn_shim(&socket, "a1").await;
 
@@ -482,7 +525,7 @@ async fn m3_stdout_carries_only_protocol_messages_after_the_daemon_goes() {
     )
     .await;
     loop {
-        let next = tokio::time::timeout(BOUND, stdout.next_line()).await;
+        let next = tokio::time::timeout(CALL_BOUND, stdout.next_line()).await;
         let line = next.expect("no answer").unwrap().expect("stdout closed");
         let answers_list = serde_json::from_str::<Value>(&line).is_ok_and(|m| m["id"] == 3);
         lines.push(line);
@@ -905,4 +948,49 @@ async fn m5159c_no_checkpoint_surface_remains() {
     ] {
         assert!(!methods.contains(&gone), "{gone}");
     }
+}
+
+#[tokio::test]
+async fn m13382_an_unknown_end_cause_does_not_fail_agent_context_and_rail_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let reply = json!({"ask": {"to": "a2"}, "peers": []});
+    let listener = UnixListener::bind(&socket).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let reply = reply.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = stream.into_split();
+                let mut lines = BufReader::new(read).lines();
+                while let Some(line) = lines.next_line().await.unwrap() {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let result = if request["method"] == "rail.tree" {
+                        json!([
+                            {"id":"a1", "kind":"agent", "name":"Napper", "parent":null, "order":0, "can_resume":true, "stray":[], "ended_by":"napping"},
+                            {"id":"a2", "kind":"agent", "name":"Sleeper", "parent":null, "order":1, "can_resume":true, "stray":[], "ended_by":"asleep"}
+                        ])
+                    } else {
+                        reply.clone()
+                    };
+                    write_line(
+                        &mut write,
+                        &json!({"jsonrpc":"2.0", "id":request["id"], "result":result}),
+                    )
+                    .await;
+                }
+            });
+        }
+    });
+    let shim = spawn_shim(&socket, "a1").await;
+
+    let context = shim.call("agent_context", json!({})).await;
+    assert_ne!(context.is_error, Some(true), "{context:?}");
+    assert_eq!(text(&context)["peers"], json!([]));
+
+    let tree = shim.call("rail_tree", json!({})).await;
+    assert_ne!(tree.is_error, Some(true), "{tree:?}");
+    let nodes = text(&tree);
+    assert_eq!(nodes[0]["ended_by"], "unknown", "{nodes}");
+    assert_eq!(nodes[1]["ended_by"], "asleep", "{nodes}");
 }

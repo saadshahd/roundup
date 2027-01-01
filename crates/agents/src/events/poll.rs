@@ -2,6 +2,19 @@ use super::*;
 use crate::program_turn::{LoggedCommand, Subagent};
 
 impl Shared {
+    pub(super) fn table_read_of(&self, id: &str) -> Arc<tokio::sync::Notify> {
+        let mut polls = self
+            .events
+            .table_reads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        Arc::clone(polls.entry(id.to_owned()).or_default())
+    }
+
+    pub(crate) fn wake_table_read(&self, id: &str) {
+        self.table_read_of(id).notify_one();
+    }
+
     pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
         let terminal = match self.runs().slot(id) {
             Some(Slot::Running(run))
@@ -64,15 +77,15 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let key = id.to_owned();
         let looked = self
-            .on_core(here!(), move |shared| {
-                let runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let runs = state.runs();
                 let Some(Slot::Running(run)) = runs.slot(&key) else {
                     return Err(tick_at);
                 };
                 if run.ended() || !run.view().needs_snapshot {
                     return Err(tick_at.or(run.view().next_due));
                 }
-                Ok(shared.terminals.program_pid(run.terminal_id()))
+                Ok(state.shared().terminals.program_pid(run.terminal_id()))
             })
             .await;
         let root = match looked {

@@ -1,0 +1,386 @@
+use crate::ledger::{Answer, Kind, OrderId};
+use crate::program::Program;
+use crate::stage::Bytes;
+use crate::town::{Act, Town, YOU};
+use crate::trace::{Note, plain};
+use futures::channel::oneshot;
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+const TOOL: Duration = Duration::from_secs(120);
+const UNKNOWN: [&str; 3] = [
+    "may still finish",
+    "may have been applied",
+    "may have run the call",
+];
+
+pub struct Use {
+    pub id: u64,
+    pub tool: Tool,
+    pub input: Value,
+}
+
+pub enum Tool {
+    Shell,
+    Roundup(String),
+}
+
+pub trait Hands {
+    async fn before(&self, used: &Use) -> Vec<Act>;
+    async fn after(&self, used: &Use, response: Value) -> Vec<Act>;
+}
+
+pub struct Turn {
+    pub words: String,
+    report: Option<OrderId>,
+}
+
+impl Turn {
+    pub fn new() -> Self {
+        Self {
+            words: "Done.".to_owned(),
+            report: None,
+        }
+    }
+}
+
+pub struct Model {
+    pub town: Rc<Town>,
+    pub agent: String,
+    pub program: Program,
+    report_form: RefCell<Option<Value>>,
+    mcp: RefCell<Option<Bytes>>,
+    calls: RefCell<BTreeMap<u64, oneshot::Sender<Value>>>,
+}
+
+impl Model {
+    pub fn new(town: Rc<Town>, agent: String, program: Program) -> Self {
+        Self {
+            town,
+            agent,
+            program,
+            report_form: RefCell::default(),
+            mcp: RefCell::default(),
+            calls: RefCell::default(),
+        }
+    }
+
+    pub async fn hook(
+        &self,
+        command: &str,
+        limit: u64,
+        env: &Value,
+        payload: String,
+    ) -> Option<Value> {
+        let argv = ["sh", "-c", command];
+        let limit = Duration::from_secs(limit);
+        let printed = self.program.ask(&argv, env, payload, limit).await?;
+        serde_json::from_slice(&printed).ok()
+    }
+
+    fn learn_form(&self, text: &str) {
+        const CALL: &str = "call `message_report` with ";
+        if let Some(at) = text.find(CALL) {
+            let form = serde_json::Deserializer::from_str(&text[at + CALL.len()..])
+                .into_iter()
+                .next();
+            *self.report_form.borrow_mut() = Some(
+                form.expect("a form")
+                    .expect("the form that the Brief shows is JSON"),
+            );
+        }
+    }
+
+    pub fn read(&self, way: &'static str, text: &str) -> Vec<Act> {
+        self.learn_form(text);
+        let quotes = ["from-name=\"rupd\"", "[from rupd"]
+            .iter()
+            .any(|sign| text.contains(sign));
+        let is_quote = |line: &&str| quotes && line.starts_with("  last: ");
+        let (quoted, told): (Vec<&str>, Vec<&str>) = text.split_inclusive('\n').partition(is_quote);
+        self.town.hear(&self.agent, way, &quoted.concat());
+        let mut acts = self.town.reach(&self.agent, way, &told.concat());
+        let at_rest = ["[settled]", "[stopped]", "[wake]", " is idle ", " is done "];
+        if quotes && at_rest.iter().any(|sign| text.contains(sign)) {
+            acts.push(Act::ReadReports);
+        }
+        if quotes && text.contains("[cut]") {
+            acts.push(Act::ReadWhole);
+        }
+        acts
+    }
+
+    pub fn end(&self, turn: &mut Turn) {
+        self.town.is_active(&self.agent);
+        if let Some(id) = turn.report.take() {
+            self.town.ledger.borrow_mut().end_turn_on(id);
+        }
+    }
+
+    pub async fn act(&self, hands: &impl Hands, turn: &mut Turn, act: Act) -> Vec<Act> {
+        let me = self.town.name(&self.agent);
+        self.town.is_active(&self.agent);
+        let mut more = Vec::new();
+        match act {
+            Act::Work(from, to) => {
+                let used = Use {
+                    id: self.program.number(),
+                    tool: Tool::Shell,
+                    input: json!({"command": "make"}),
+                };
+                more.extend(hands.before(&used).await);
+                self.program.stage.pause(from * 1000..to * 1000).await;
+                self.town.is_active(&self.agent);
+                more.extend(hands.after(&used, json!({"stdout": "ok"})).await);
+            }
+            Act::Spawn { name, text, then } => {
+                let id = self.town.give(&me, &name, Kind::First, &text, then);
+                let title = format!("Work for {name}");
+                let order = json!({"kind": "work", "title": title, "ask": title, "done": "It is done.", "limits": []});
+                let call = json!({"prompt": text, "order": order, "role": "job", "name": name});
+                self.order(hands, &mut more, id, "agent_spawn", call).await;
+            }
+            Act::Tell {
+                to,
+                kind,
+                text,
+                then,
+            } => {
+                let id = self.town.give(&me, &to, kind, &text, then);
+                let word = if kind == Kind::Question {
+                    "question"
+                } else {
+                    "note"
+                };
+                let mut call = json!({"to": address(&to), "kind": word, "body": text});
+                if kind == Kind::Urgent {
+                    call["urgent"] = true.into();
+                }
+                self.order(hands, &mut more, id, "message_send", call).await;
+            }
+            Act::Report(text) => {
+                if let Some(parent) = self.town.parent(&self.agent) {
+                    let id = self
+                        .town
+                        .give(&me, &parent, Kind::Report, &text, Vec::new());
+                    turn.report = Some(id);
+                    let form = self.report_form.borrow_mut().take();
+                    if let Some(mut form) = form {
+                        form["result"] = text.clone().into();
+                        form["next"] = "".into();
+                        form["target"] = json!({"id": "the page", "revision": "1"});
+                        form["check"]["source"] = "the page".into();
+                        self.order(hands, &mut more, id, "message_report", form)
+                            .await;
+                    }
+                }
+                turn.words = text;
+            }
+            Act::ReadWhole => {
+                let mine = json!({"to": self.agent, "status": "delivered"});
+                if let Answer::Accepted(notes) =
+                    self.tool(hands, &mut more, "message_list", mine).await
+                {
+                    for note in notes.as_array().into_iter().flatten() {
+                        let whole = note["body"].as_str().unwrap_or_default();
+                        let last = whole.lines().filter(|line| line.starts_with("  last: "));
+                        let last = last.collect::<String>();
+                        self.town.hear(&self.agent, "as a note it looked up", &last);
+                    }
+                }
+            }
+            Act::ReadReports => {
+                for child in self.town.children(&me) {
+                    let child = json!({"id": self.town.id(&child)});
+                    if let Answer::Accepted(progress) =
+                        self.tool(hands, &mut more, "message_progress", child).await
+                    {
+                        for result in progress["results"].as_array().into_iter().flatten() {
+                            let told = result["report"]["request"]["result"]
+                                .as_str()
+                                .unwrap_or_default();
+                            self.town
+                                .hear(&self.agent, "as a result it looked up", told);
+                        }
+                    }
+                }
+            }
+        }
+        more
+    }
+
+    async fn order(
+        &self,
+        hands: &impl Hands,
+        more: &mut Vec<Act>,
+        id: OrderId,
+        tool: &str,
+        mut arguments: Value,
+    ) {
+        let me = self.town.name(&self.agent);
+        for attempt in 0..3 {
+            if attempt > 0 {
+                self.program.stage.pause(3000..8000).await;
+                if self.is_known(hands, more, tool, &arguments).await != Some(false) {
+                    return;
+                }
+                self.town.ledger.borrow_mut().give_again(id);
+                self.town
+                    .tell(Note::new(&me, "gives it again, because it did not arrive").order(id));
+            }
+            let answer = self.tool(hands, more, tool, arguments.clone()).await;
+            let heard = match &answer {
+                Answer::Accepted(reply) => {
+                    if let (Some(id), Some(name)) =
+                        (reply["id"].as_str(), arguments["name"].as_str())
+                    {
+                        self.town.christen(id, name);
+                    }
+                    "roundup says yes".to_owned()
+                }
+                Answer::Refused(why) => format!("roundup says no: {}", plain(why)),
+                Answer::Unknown(why) => format!("gets no answer: {}", plain(why)),
+                Answer::Waiting => unreachable!("a tool gives an answer"),
+            };
+            self.town.tell(Note::new(&me, heard).order(id));
+            let sure = matches!(answer, Answer::Accepted(_));
+            let mut final_no = matches!(&answer, Answer::Refused(why) if !why.contains("not sent"));
+            if let Answer::Refused(why) = &answer
+                && let Some((_, rest)) = why.split_once("expected delivery ")
+            {
+                let number = rest.split(|letter: char| !letter.is_ascii_digit()).next();
+                arguments["delivery"] = number.into();
+                final_no = false;
+            }
+            self.town.answer(id, answer);
+            if sure || final_no {
+                return;
+            }
+        }
+    }
+
+    async fn is_known(
+        &self,
+        hands: &impl Hands,
+        more: &mut Vec<Act>,
+        tool: &str,
+        arguments: &Value,
+    ) -> Option<bool> {
+        let (list, field, wanted) = match tool {
+            "message_report" => return Some(false),
+            "agent_spawn" => ("rail_tree", "name", &arguments["name"]),
+            _ => ("message_list", "body", &arguments["body"]),
+        };
+        match self.tool(hands, more, list, json!({})).await {
+            Answer::Accepted(reply) => Some(contains(&reply, field, wanted)),
+            _ => None,
+        }
+    }
+
+    async fn tool(
+        &self,
+        hands: &impl Hands,
+        more: &mut Vec<Act>,
+        name: &str,
+        arguments: Value,
+    ) -> Answer {
+        let used = Use {
+            id: self.program.number(),
+            tool: Tool::Roundup(name.to_owned()),
+            input: arguments,
+        };
+        more.extend(hands.before(&used).await);
+        if self.mcp.borrow().is_none() {
+            return Answer::Refused("its roundup tools did not start".to_owned());
+        }
+        let answer = match self
+            .request("tools/call", json!({"name": name, "arguments": used.input}))
+            .await
+        {
+            None => Answer::Unknown("the tool did not answer".to_owned()),
+            Some(reply) => {
+                let text = reply["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                if reply["result"]["isError"] == true || reply.get("error").is_some() {
+                    if UNKNOWN.iter().any(|sign| text.contains(sign)) {
+                        Answer::Unknown(text)
+                    } else {
+                        Answer::Refused(text)
+                    }
+                } else {
+                    Answer::Accepted(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+                }
+            }
+        };
+        let told = json!({"text": format!("{answer:?}")});
+        more.extend(hands.after(&used, told).await);
+        answer
+    }
+
+    async fn request(&self, method: &str, params: Value) -> Option<Value> {
+        let id = self.program.number();
+        let (tell, told) = oneshot::channel();
+        self.calls.borrow_mut().insert(id, tell);
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        self.mcp
+            .borrow()
+            .as_ref()?
+            .unbounded_send(format!("{line}\n").into_bytes())
+            .ok()?;
+        self.program.stage.within(TOOL, told).await?.ok()
+    }
+
+    pub async fn serve_tools(&self, argv: &[&str], env: &Value, client: Value) {
+        let Some(child) = self.program.start(argv, env).await else {
+            return;
+        };
+        let mut output = child.output;
+        *self.mcp.borrow_mut() = Some(child.input);
+        let hears = async {
+            while let Some(line) = output.next().await {
+                let message: Value =
+                    serde_json::from_slice(&line).expect("an MCP server speaks JSON");
+                if let Some(tell) = message["id"]
+                    .as_u64()
+                    .and_then(|id| self.calls.borrow_mut().remove(&id))
+                {
+                    drop(tell.send(message));
+                }
+            }
+            self.calls.borrow_mut().clear();
+            *self.mcp.borrow_mut() = None;
+        };
+        let greets = async {
+            let hello =
+                json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": client});
+            self.request("initialize", hello).await;
+            if let Some(out) = &*self.mcp.borrow() {
+                let line = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+                drop(out.unbounded_send(format!("{line}\n").into_bytes()));
+            }
+            self.request("tools/list", json!({})).await;
+        };
+        futures::join!(hears, greets);
+        futures::future::pending::<()>().await;
+    }
+}
+
+pub fn contains(value: &Value, field: &str, wanted: &Value) -> bool {
+    match value {
+        Value::Object(fields) => {
+            fields.get(field) == Some(wanted)
+                || fields.values().any(|value| contains(value, field, wanted))
+        }
+        Value::Array(items) => items.iter().any(|value| contains(value, field, wanted)),
+        _ => false,
+    }
+}
+
+fn address(name: &str) -> &str {
+    if name == YOU { "you" } else { name }
+}

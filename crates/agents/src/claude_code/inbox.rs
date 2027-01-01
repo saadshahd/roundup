@@ -45,6 +45,7 @@ const WRITE_BOUND: Duration = Duration::from_secs(2);
 const LINE_BYTES: usize = 200;
 const CUT: &str = "[cut]";
 
+#[derive(Clone)]
 pub struct Entry {
     pub id: u32,
     pub kind: MessageKind,
@@ -330,3 +331,44 @@ impl Launcher {
 #[cfg(test)]
 #[path = "inbox_tests.rs"]
 mod tests;
+
+#[cfg(feature = "test-support")]
+impl Launcher {
+    pub(crate) fn listen_for_test(
+        &self,
+        agent: &str,
+        read: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) -> std::io::Result<()> {
+        use std::io::BufRead;
+        let socket = self.socket_path(agent)?;
+        std::fs::remove_file(&socket).ok();
+        let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+        let sessions = self.conversation_dir.join("sessions");
+        std::fs::create_dir_all(&sessions)?;
+        let session = json!({
+            "pid": std::process::id(), "sessionId": agent, "messagingSocketPath": socket,
+            "peerProtocol": PEER_PROTOCOL
+        });
+        std::fs::write(sessions.join(format!("{agent}.json")), session.to_string())?;
+        std::fs::write(
+            sessions.join(format!("{agent}.test.key")),
+            json!({"peerToken": "test"}).to_string(),
+        )?;
+        std::thread::Builder::new().spawn(move || {
+            for stream in listener.incoming().flatten() {
+                for line in std::io::BufReader::new(stream)
+                    .lines()
+                    .map_while(Result::ok)
+                {
+                    let line: Value = serde_json::from_str(&line).unwrap_or_default();
+                    if let Some(text) = at(at(&line, "message"), "content").as_str() {
+                        read.lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .push(text.to_owned());
+                    }
+                }
+            }
+        })?;
+        Ok(())
+    }
+}

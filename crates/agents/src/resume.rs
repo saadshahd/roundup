@@ -2,9 +2,11 @@
 #![deny(clippy::too_many_lines)]
 
 use super::*;
+use crate::agent::Preface;
 use crate::claude_code::{Holder, Permission};
 use crate::core::here;
 use crate::id::AgentId;
+use tokio::sync::watch;
 
 mod ack_timeout;
 mod extras;
@@ -18,7 +20,6 @@ pub(super) struct Resumption<'a> {
     /// U7191i: continue `conversation` as a new session (`--fork-session`).
     pub fork: bool,
     pub prompt: Option<String>,
-    pub tells_own_stop: bool,
     pub publication: RailPublication,
     pub mode: Option<contracts::agent::ResumeMode>,
     pub permission_mode: Option<contracts::agent::PermissionMode>,
@@ -29,10 +30,15 @@ pub(super) struct Resumption<'a> {
 pub(super) struct Abandoned {
     pub old: Option<Box<Run>>,
     pub terminal_id: Option<String>,
-    pub done: oneshot::Sender<Result<(), RpcError>>,
+    pub done: Done,
 }
 
 impl Agents {
+    #[must_use]
+    pub fn with_resume_ack_bound(self, bound: Duration) -> Self {
+        self.configure(|shared| shared.resume_ack_cap = Some(bound))
+    }
+
     /// A22: continue a saved conversation. A2693a's explicit mode also accepts a live Agent
     /// or Door, keeping the serialization slot across stop and launch. Returns only once the
     /// new Attempt's `SessionStart` has acknowledged it (`finish_resuming`) or the attempt is
@@ -46,33 +52,22 @@ impl Agents {
         mode: Option<contracts::agent::ResumeMode>,
         permission_mode: Option<contracts::agent::PermissionMode>,
     ) -> Result<RailNode, RpcError> {
-        self.resume_telling(ctx, id, mode, permission_mode, true)
-            .await
-    }
-
-    pub(super) async fn resume_telling(
-        &self,
-        ctx: &Ctx,
-        id: &str,
-        mode: Option<contracts::agent::ResumeMode>,
-        permission_mode: Option<contracts::agent::PermissionMode>,
-        tells_own_stop: bool,
-    ) -> Result<RailNode, RpcError> {
+        self.shared.until_slept(id).await;
         let actor = ctx.actor.clone();
         let target = id.to_owned();
         let mode = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let id = target.as_str();
                 if matches!(
-                    shared.rail().node(crate::rail::agent_id(id)?)?.kind(),
+                    state.rail().node(crate::rail::agent_id(id)?)?.kind(),
                     NodeKind::Group | NodeKind::Extension
                 ) {
                     return Err(RpcError::conflict("a Group has no program to resume"));
                 }
                 models::check_permissions(&actor, permission_mode)?;
                 // A5213: a Workstream resumes its Door's conversation in the mode it last ran in.
-                let rail = shared.rail();
+                let rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(id)?)?;
                 Ok(match (node.kind(), mode) {
                     (_, Some(mode)) => Some(mode),
@@ -81,7 +76,7 @@ impl Agents {
                     }
                     (NodeKind::Agent, None) => None,
                     (NodeKind::Workstream, None) => {
-                        if matches!(shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
+                        if matches!(state.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
                         {
                             return Err(RpcError::conflict(format!(
                                 "{id} is a Workstream whose Door is running"
@@ -104,7 +99,6 @@ impl Agents {
                 conversation: None,
                 fork: false,
                 prompt: None,
-                tells_own_stop,
                 publication: RailPublication::Immediate,
                 mode,
                 permission_mode,
@@ -126,12 +120,13 @@ impl Agents {
         permission_mode: Option<contracts::agent::PermissionMode>,
         size: (u16, u16),
     ) -> Result<RailNode, RpcError> {
+        self.shared.until_slept(id).await;
         // A8473g: a live run of the conversation is reattached, never doubled.
         let target = id.to_owned();
         let live = self
             .shared
-            .on_core(here!(), move |shared| {
-                matches!(shared.runs().slot(&target), Some(Slot::Running(run)) if !run.ended() && !run.closing())
+            .on_state(here!(), move |state| {
+                matches!(state.runs().slot(&target), Some(Slot::Running(run)) if !run.ended() && !run.closing())
             })
             .await;
         if live {
@@ -145,7 +140,6 @@ impl Agents {
                 conversation: None,
                 fork: false,
                 prompt: None,
-                tells_own_stop: true,
                 publication: RailPublication::Immediate,
                 mode: None,
                 permission_mode,
@@ -169,82 +163,99 @@ impl Agents {
             }
             return self.shared.node_on_core(id).await;
         }
-        if resumption.tells_own_stop && self.ended_by_roundup(id).await {
+        if let Some(line) = self.ended_by(id).await.and_then(own_stop_line) {
             resumption.prompt = Some(match resumption.prompt.take() {
-                Some(prompt) => format!("{ROUNDUP_STOPPED_LINE}\n\n{prompt}"),
-                None => ROUNDUP_STOPPED_LINE.to_owned(),
+                Some(prompt) => format!("{line}\n\n{prompt}"),
+                None => line.to_owned(),
             });
         }
-        let mut reserved = self.reserve_resume(id, &resumption).await?;
-        if publication == RailPublication::Immediate {
-            ctx.emit(EventData::RailChanged);
-        }
-        let lost =
-            || RpcError::unknown_outcome(format!("{id}: resume completion lost; do not retry"));
-        let outcome = match self.resume_steps(ctx, id, &mut reserved, resumption).await {
-            Ended::Acked(result) => result,
-            Ended::Unclaimed(err) => return Err(err),
-            // The one rollback. If a promotion won, its completion channel owns cleanup, so the
-            // caller waits for it even after the acknowledgement timer.
-            Ended::Failed(err) => {
-                let cause = self.shared.start_end_cause(id, &err);
-                let cause = self.shared.stop_a_repeat(id, cause);
-                self.shared.publish_start_end(id, &reserved.attempt, cause);
-                let (target, attempt) = (id.to_owned(), reserved.attempt.clone());
-                self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rollback_resume(&target, &attempt, err);
-                    })
-                    .await;
-                reserved.done_rx.await.unwrap_or_else(|_| Err(lost()))
+        let mut reserved = match self.reserve_resume(ctx, id, &resumption).await? {
+            Reservation::Ours(reserved) => reserved,
+            Reservation::Joined(mut done) => {
+                outcome(&mut done).await.unwrap_or_else(|| Err(lost(id)))?;
+                return self.shared.node_on_core(id).await;
             }
         };
         if publication == RailPublication::Immediate {
             ctx.emit(EventData::RailChanged);
         }
-        outcome?;
+        let ended = match self.resume_steps(ctx, id, &mut reserved, resumption).await {
+            Ended::Acked(result) => result,
+            Ended::Unclaimed(err) => return Err(err),
+            // The one rollback. If a promotion won, its completion channel owns cleanup, so the
+            // caller waits for it even after the acknowledgement timer.
+            Ended::Failed(err) => {
+                if !reserved.wakes {
+                    let cause = self.shared.start_end_cause(id, &err);
+                    let target = id.to_owned();
+                    let cause = self
+                        .shared
+                        .on_state(here!(), move |state| state.stop_a_repeat(&target, cause))
+                        .await;
+                    self.shared.publish_start_end(id, &reserved.attempt, cause);
+                }
+                let (target, attempt) = (id.to_owned(), reserved.attempt.clone());
+                self.shared
+                    .on_state(here!(), move |state| {
+                        state.shared().rollback_resume(&target, &attempt, err);
+                    })
+                    .await;
+                outcome(&mut reserved.done_rx)
+                    .await
+                    .unwrap_or_else(|| Err(lost(id)))
+            }
+        };
+        if publication == RailPublication::Immediate {
+            ctx.emit(EventData::RailChanged);
+        }
+        ended?;
         self.shared.retry_ends().remove(id);
         self.save_current_owner(id, rpc::socket_path().ok()).await;
         self.shared.node_on_core(id).await
     }
 
-    async fn ended_by_roundup(&self, id: &str) -> bool {
-        use contracts::agent::EndedBy;
+    pub(super) async fn ended_by(&self, id: &str) -> Option<contracts::agent::EndedBy> {
         let target = id.to_owned();
-        let ended_by = self
-            .shared
-            .on_core(here!(), move |shared| {
-                let live = match shared.runs().slot(&target) {
-                    Some(Slot::Running(run)) => run.ended_by(),
-                    _ => None,
-                };
-                live.or_else(|| {
-                    let node = crate::rail::agent_id(&target).ok()?;
-                    let end = shared.rail().run_end(node).ok().flatten()?;
-                    Some(end.ended_by)
-                })
+        self.shared
+            .on_state(here!(), move |state| {
+                let stored = crate::rail::agent_id(&target)
+                    .and_then(|id| state.rail().run_end(id))
+                    .ok()
+                    .flatten()
+                    .map(|end| end.ended_by);
+                state
+                    .runs()
+                    .slot(&target)
+                    .and_then(Slot::slot_end)
+                    .unwrap_or(stored)
             })
-            .await;
-        matches!(
-            ended_by,
-            Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
-        )
+            .await
     }
 
     /// Check the slot, allocate the Attempt and park the old run in `Slot::Resuming`.
     async fn reserve_resume(
         &self,
+        ctx: &Ctx,
         id: &str,
         resumption: &Resumption<'_>,
-    ) -> Result<Reserved, RpcError> {
+    ) -> Result<Reservation, RpcError> {
+        let by_user = ctx.actor.kind == ActorKind::User;
         let target = id.to_owned();
         let conversation = resumption
             .conversation
             .map(|(id, cwd)| (id.to_owned(), cwd.to_owned()));
         let (fork, prompt, mode) = (resumption.fork, resumption.prompt.clone(), resumption.mode);
         self.shared
-            .on_core(here!(), move |shared| {
-                Self::reserve_on_core(shared, &target, conversation, fork, prompt, mode)
+            .on_state(here!(), move |state| {
+                Self::reserve_on_core(
+                    state.shared(),
+                    &target,
+                    conversation,
+                    fork,
+                    prompt,
+                    mode,
+                    by_user,
+                )
             })
             .await
     }
@@ -256,10 +267,23 @@ impl Agents {
         fork: bool,
         prompt: Option<String>,
         mode: Option<contracts::agent::ResumeMode>,
-    ) -> Result<Reserved, RpcError> {
+        by_user: bool,
+    ) -> Result<Reservation, RpcError> {
         let mut rail = shared.rail();
         rail.node(crate::rail::agent_id(id)?)?;
+        let slept = rail
+            .run_end(crate::rail::agent_id(id)?)?
+            .is_some_and(|end| end.ended_by == contracts::agent::EndedBy::Asleep);
         let mut runs = shared.runs();
+        if let Some(Slot::Resuming {
+            mode: waking, done, ..
+        }) = runs.slot(id)
+            && slept
+            && conversation.is_none()
+            && *waking == mode.unwrap_or_default()
+        {
+            return Ok(Reservation::Joined(done.subscribe()));
+        }
         Self::check_slot(&runs, id, mode.is_some())?;
         let saved = match conversation {
             Some(saved) => Some(saved),
@@ -291,11 +315,17 @@ impl Agents {
             rail.carry_instructions(crate::rail::agent_id(id)?, &from, attempt.as_str())?;
         }
         shared.events.observed.notify_waiters();
-        let old = match runs.take(id) {
+        let mut old = match runs.take(id) {
             Some(Slot::Running(run)) => Some(Box::new(run)),
             _ => None,
         };
-        let (done_tx, done_rx) = oneshot::channel();
+        if slept {
+            rail.carry_run_end(crate::rail::agent_id(id)?, &attempt)?;
+            if let Some(old) = &mut old {
+                old.renumber(attempt.clone());
+            }
+        }
+        let (done_tx, done_rx) = watch::channel(None);
         runs.put(
             id,
             Slot::Resuming {
@@ -313,13 +343,17 @@ impl Agents {
                 done: done_tx,
             },
         );
-        Ok(Reserved {
+        if let Some(agent) = runs.agent_mut(id) {
+            agent.facts.preface = (slept && !by_user).then_some(Preface::Slept);
+        }
+        Ok(Reservation::Ours(Reserved {
             attempt,
             fork,
             conversation_id,
             saved_cwd,
             done_rx,
-        })
+            wakes: slept,
+        }))
     }
 
     /// A resume refuses a slot that is starting, stopping, resuming or (without an explicit
@@ -380,9 +414,9 @@ impl Agents {
                 if let Some(branch) = followed {
                     let target = id.to_owned();
                     self.shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
                             let node = crate::rail::agent_id(&target)?;
-                            shared
+                            state
                                 .rail()
                                 .follow_worktree_branch(node, &branch)
                                 .map_err(RpcError::internal)
@@ -403,15 +437,15 @@ impl Agents {
         let stop_terminal = {
             let (target, actor) = (id.to_owned(), ctx.actor.clone());
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
                     let id = target.as_str();
-                    let mut runs = shared.runs();
+                    let mut runs = state.runs();
                     let stop_terminal = match runs.agent_mut(id) {
                         Some(Agent {
                             slot: Slot::Resuming { old: Some(old), .. },
                             facts,
                         }) if !old.ended() => {
-                            shared.apply(
+                            state.shared().apply(
                                 None,
                                 old,
                                 facts,
@@ -425,7 +459,7 @@ impl Agents {
                         _ => None,
                     };
                     drop(runs);
-                    shared.run_later();
+                    state.shared().run_later();
                     Ok(stop_terminal)
                 })
                 .await?
@@ -434,9 +468,9 @@ impl Agents {
             self.shared.stop_and_confirm(&terminal).await?;
             let target = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| {
+                .on_state(here!(), move |state| {
                     if let Some(Slot::Resuming { old: Some(old), .. }) =
-                        shared.runs().slot_mut(&target)
+                        state.runs().slot_mut(&target)
                     {
                         old.exit();
                     }
@@ -496,7 +530,6 @@ impl Agents {
             conversation: _,
             fork: _,
             prompt,
-            tells_own_stop: _,
             publication: _,
             mode,
             permission_mode,
@@ -531,7 +564,7 @@ impl Agents {
         if effect.is_ok() {
             // An ack that raced ahead of this very claim (parked because the Terminal id was not
             // yet recorded) is acted on now, rather than left parked until the 10 s timeout.
-            self.shared.promote_parked_resume_ack(id);
+            self.shared.promote_parked_resume_ack_on_core(id).await;
         }
         tokio::spawn(watch(
             Arc::clone(&self.shared),
@@ -542,10 +575,14 @@ impl Agents {
         if let Err(err) = effect {
             return Ended::Failed(err);
         }
+        let ack_bound = self
+            .shared
+            .resume_ack_cap
+            .map_or(ack_bound, |cap| cap.min(ack_bound));
         tokio::select! {
-            ack = &mut reserved.done_rx => Ended::Acked(ack.unwrap_or_else(|_| {
-                Err(RpcError::unknown_outcome(format!("{id}: resume completion lost; do not retry")))
-            })),
+            ack = outcome(&mut reserved.done_rx) => {
+                Ended::Acked(ack.unwrap_or_else(|| Err(lost(id))))
+            }
             () = tokio::time::sleep(ack_bound) => self.ack_bound_ended(id, reserved, &terminal_id, ack_bound).await,
         }
     }
@@ -600,8 +637,8 @@ impl Agents {
     async fn claim_terminal(&self, id: &str, attempt: &Ordinal, terminal_id: &str) -> bool {
         let (id, attempt, terminal_id) = (id.to_owned(), attempt.clone(), terminal_id.to_owned());
         self.shared
-            .on_core(here!(), move |shared| {
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut runs = state.runs();
                 match runs.slot_mut(&id) {
                     Some(Slot::Resuming {
                         attempt: active,
@@ -630,8 +667,22 @@ impl Agents {
     }
 }
 
-const ROUNDUP_STOPPED_LINE: &str =
-    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+fn own_stop_line(by: contracts::agent::EndedBy) -> Option<&'static str> {
+    use contracts::agent::EndedBy;
+    match by {
+        EndedBy::AppQuit | EndedBy::DaemonRestart => Some(
+            "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.",
+        ),
+        EndedBy::Guard => Some(
+            "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order.",
+        ),
+        EndedBy::Asleep
+        | EndedBy::UserStop
+        | EndedBy::AgentExit
+        | EndedBy::HostDied
+        | EndedBy::Unknown => None,
+    }
+}
 
 const START_NEVER_ARRIVED: &str = "its SessionStart signal never arrived";
 const START_FOR_OTHER_ATTEMPT: &str = "its SessionStart signal arrived for another Attempt";
@@ -653,7 +704,24 @@ struct Reserved {
     fork: bool,
     conversation_id: String,
     saved_cwd: String,
-    done_rx: oneshot::Receiver<Result<(), RpcError>>,
+    done_rx: Settled,
+    wakes: bool,
+}
+
+pub(super) type Done = watch::Sender<Option<Result<(), RpcError>>>;
+type Settled = watch::Receiver<Option<Result<(), RpcError>>>;
+
+enum Reservation {
+    Ours(Reserved),
+    Joined(Settled),
+}
+
+async fn outcome(done: &mut Settled) -> Option<Result<(), RpcError>> {
+    done.wait_for(Option::is_some).await.ok()?.clone()
+}
+
+fn lost(id: &str) -> RpcError {
+    RpcError::unknown_outcome(format!("{id}: resume completion lost; do not retry"))
 }
 
 /// How `resume_steps` ended.
@@ -799,7 +867,7 @@ impl Shared {
             if let Some(old) = old {
                 runs.put(id, Slot::Running(*old));
             }
-            let _ = done.send(Err(error));
+            done.send_replace(Some(Err(error)));
             return;
         };
         runs.put(
@@ -816,9 +884,9 @@ impl Shared {
         );
         let Some(shared) = self.me.upgrade() else {
             // The Agents are gone: the cleanup stays pending in its slot; tell the caller so.
-            let _ = done.send(Err(RpcError::unknown_outcome(format!(
+            done.send_replace(Some(Err(RpcError::unknown_outcome(format!(
                 "{error}; Terminal {terminal_id} cleanup pending; do not retry Resume"
-            ))));
+            )))));
             return;
         };
         tokio::spawn(Self::finish_cleanup(
@@ -835,7 +903,7 @@ impl Shared {
         id: String,
         terminal_id: String,
         error: RpcError,
-        done: oneshot::Sender<Result<(), RpcError>>,
+        done: Done,
     ) {
         let cleanup = async {
             shared.resume_effect("cleanup", &terminal_id).await?;
@@ -843,8 +911,8 @@ impl Shared {
         }
         .await;
         let result = shared
-            .on_core(here!(), move |shared| {
-            let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+            let mut runs = state.runs();
             // U7191d: a core that closed or is missing took its programs with it, so the
             // Terminal is gone and the slot frees like a confirmed cleanup.
             match cleanup.or_else(|cleanup| {
@@ -878,7 +946,7 @@ impl Shared {
             }
         })
             .await;
-        let _ = done.send(Err(result));
+        done.send_replace(Some(Err(result)));
     }
 }
 

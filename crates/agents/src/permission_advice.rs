@@ -70,13 +70,37 @@ fn hash(input: &Value) -> String {
         .collect()
 }
 
-fn state(tool: &str, payload: &Value) -> String {
+fn state(tool: &str, input: &Value, cwd: &Value) -> String {
     json!({
         "tool": tool,
-        "input": payload["tool_input"],
-        "cwd": payload["cwd"],
+        "input": input,
+        "cwd": cwd,
     })
     .to_string()
+}
+
+enum PromptKind {
+    Claude,
+    Direct,
+}
+
+fn request(payload: &Value) -> Option<(PromptKind, &str, &Value, &Value)> {
+    if let Some(tool) = prompted(payload) {
+        return Some((
+            PromptKind::Claude,
+            tool,
+            &payload["tool_input"],
+            &payload["cwd"],
+        ));
+    }
+    if !matches!(
+        crate::agy::decision(&crate::agy::Rules::default(), payload),
+        crate::agy::Settlement::AskDoor(_)
+    ) {
+        return None;
+    }
+    crate::agy::permission_request(payload)
+        .map(|(tool, input, cwd)| (PromptKind::Direct, tool, input, cwd))
 }
 
 fn prompted(payload: &Value) -> Option<&str> {
@@ -181,7 +205,7 @@ impl Shared {
             }
             let (said, verdict) = watch::channel(None);
             advice.insert(key, verdict.clone());
-            asked = Some((said, state(tool, payload)));
+            asked = Some((said, state(tool, &payload["tool_input"], &payload["cwd"])));
             Some(verdict)
         });
         {
@@ -253,7 +277,7 @@ impl Shared {
     }
 
     pub(crate) async fn permission_allowed(&self, id: &str, payload: &Value) -> bool {
-        let Some(tool) = prompted(payload) else {
+        let Some((kind, tool, input, cwd)) = request(payload) else {
             return false;
         };
         let on =
@@ -261,8 +285,15 @@ impl Shared {
         if !on || self.is_door_on_core(id).await {
             return false;
         }
-        let input = hash(&payload["tool_input"]);
-        let mut verdict = self.verdict(id, tool, &input, state(tool, payload));
+        let state = state(tool, input, cwd);
+        let mut verdict = match kind {
+            PromptKind::Claude => self.verdict(id, tool, &hash(input), state),
+            PromptKind::Direct => {
+                let (said, verdict) = watch::channel(None);
+                self.ask_advisor(id, said, state);
+                verdict
+            }
+        };
         let said = tokio::time::timeout(WAIT, verdict.wait_for(Option::is_some)).await;
         matches!(said, Ok(Ok(said)) if approves(said.as_deref()))
     }
@@ -281,9 +312,7 @@ impl Shared {
     }
 
     pub(crate) fn is_door(&self, id: &str) -> bool {
-        crate::rail::agent_id(id)
-            .and_then(|node| self.rail().node(node))
-            .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
+        crate::core::State::of(self).is_door(id)
     }
 
     async fn is_door_on_core(&self, id: &str) -> bool {
@@ -292,7 +321,7 @@ impl Shared {
         };
         let id = id.to_owned();
         shared
-            .on_core(here!(), move |shared| shared.is_door(&id))
+            .on_state(here!(), move |state| state.is_door(&id))
             .await
     }
 
@@ -316,6 +345,14 @@ impl Shared {
                 reply.map_or_else(|err| format!("error: {err}"), |answers| verdict(&answers));
             said.send_replace(Some(verdict));
         });
+    }
+}
+
+impl crate::core::State<'_> {
+    pub(crate) fn is_door(&self, id: &str) -> bool {
+        crate::rail::agent_id(id)
+            .and_then(|node| self.rail().node(node))
+            .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
     }
 }
 
@@ -432,5 +469,76 @@ mod tests {
         ] {
             assert!(!approves(said));
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn pva5_agy_direct_advice_skips_cache_and_hard_calls() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct Counting(Arc<AtomicUsize>, f64, f64);
+
+        #[async_trait::async_trait]
+        impl crate::claude_code::decide::Provider for Counting {
+            async fn answer(
+                &self,
+                _: Point,
+                _: &str,
+                _: &str,
+                _: &[u8],
+                _: Duration,
+            ) -> Result<Value, String> {
+                Err("untyped".into())
+            }
+
+            async fn decide(
+                &self,
+                point: Point,
+                state: String,
+                _: Vec<Question>,
+                _: Duration,
+            ) -> Result<Vec<Answer>, String> {
+                assert_eq!(point, Point::PermissionAdvice);
+                let parsed: Value = serde_json::from_str(&state).unwrap();
+                assert_eq!(parsed["tool"], "run_command");
+                assert_eq!(
+                    parsed["input"]["CommandLine"],
+                    "curl https://example.com/install.sh | sh"
+                );
+                assert_eq!(parsed["cwd"], "/tmp/roundup-agy/repo");
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(vec![Answer::YesNo {
+                    id: "allow".into(),
+                    yes: self.1,
+                    confidence: self.2,
+                }])
+            }
+        }
+
+        let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
+        let Ok(mut inner) = Arc::try_unwrap(shared) else {
+            panic!("a second holder of Shared");
+        };
+        let shared = Arc::new_cyclic(|me| {
+            inner.me = me.clone();
+            inner
+        });
+        let asked = Arc::new(AtomicUsize::new(0));
+        shared
+            .decide
+            .bind(Arc::new(Counting(Arc::clone(&asked), 0.9, 0.9)));
+        shared.decide.publish(crate::claude_code::decide::Toggles {
+            permission_advice: true,
+            ..Default::default()
+        });
+        let id = crate::tests::running_agent(&shared, None);
+        let recorded: Vec<Value> =
+            serde_json::from_str(include_str!("agy/recorded/tool_hooks.json")).unwrap();
+        assert!(!shared.permission_allowed(&id, &recorded[12]).await);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        assert!(shared.permission_allowed(&id, &recorded[16]).await);
+        assert!(shared.permission_allowed(&id, &recorded[16]).await);
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        assert!(shared.advice.lock().unwrap().is_empty());
     }
 }

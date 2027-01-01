@@ -1,0 +1,23 @@
+[package]
+name = "sim-shim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+libc = "0.2"
+sim-page = { path = "../sim-page" }
+
+[lints.rust]
+unsafe_code = "allow"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+missing_safety_doc = "allow"

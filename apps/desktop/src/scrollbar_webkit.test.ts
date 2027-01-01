@@ -154,7 +154,7 @@ const SCENES: { query: string; open?: (page: Page) => Promise<void>; areas: stri
       });
       await page.hover(".rail-row:has(.changes-icon) >> nth=0");
       await page.click(".changes-icon");
-      await page.click('.changes-side .changes-tree [data-row="module"]');
+      await page.click('.changes-side .changes-tree [data-row]');
       await page.waitForSelector(".module-scroll");
       await page.evaluate('Promise.all([import("/src/sheets.ts"), import("/src/scrollHover.ts")]).then(([, scrollHover]) => scrollHover.trackScrollbars(document))');
     },
@@ -171,7 +171,6 @@ it("u7543a_every_scroll_area_keeps_its_bar_on_the_edge_and_drags_with_it", async
     for (const [scene, { query, open, areas }] of SCENES.entries()) {
       await page.goto(new URL(query, server.resolvedUrls.local[0]).href);
       await page.waitForSelector(".rail-row");
-      await page.waitForTimeout(1000);
       await open?.(page);
 
       for (const selector of areas) {

@@ -156,8 +156,12 @@ fn ms1_prepare_instruction_drops_the_superseded_refused_prompt() {
 fn fresh_matches_the_view(shared: &crate::Shared) {
     let view = shared.view();
     let rail = shared.rail.lock().unwrap();
-    let runs = shared.runs.lock().unwrap();
-    let fresh = shared.build_view(&rail, &runs, Some(&view));
+    let runs = shared.snapshot(&shared.runs.lock().unwrap());
+    let moved = shared
+        .rail_view
+        .moved
+        .load(std::sync::atomic::Ordering::SeqCst);
+    let fresh = shared.build_view(&rail, rail.revision().ok(), moved, &runs, Some(&view));
     let (mut kept, mut built) = (view.programs.clone(), fresh.programs.clone());
     kept.sort();
     built.sort();
@@ -298,8 +302,8 @@ fn pv11667c_an_inbox_check_is_published() {
     fresh_matches_the_view(&shared);
 }
 
-#[test]
-fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
+#[tokio::test]
+async fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
     use contracts::Kind;
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let id = running_agent(&shared, None);
@@ -309,8 +313,9 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         launcher: shared.rail_view.launcher.clone(),
         forked: false,
         misconfigured: false,
+        choose_gate: Default::default(),
     };
-    let kinds_after = |observations: Vec<crate::Observation>| {
+    let kinds_after = async |observations: Vec<crate::Observation>| {
         if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
             run.first_mut().set_pending(true);
             for observation in observations {
@@ -321,7 +326,7 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         let rail = shared.tree().unwrap().remove(0);
         [
             digest.status().unwrap().kind,
-            agents.status_of(&id).unwrap().kind,
+            agents.status_of(&id).await.unwrap().kind,
             rail.status().unwrap().kind,
         ]
     };
@@ -329,11 +334,11 @@ fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
         crate::Observation::Signal(serde_json::json!({ "hook_event_name": event, "prompt": "go" }))
     };
     assert_eq!(
-        kinds_after(vec![crate::Observation::Silent]),
+        kinds_after(vec![crate::Observation::Silent]).await,
         [Kind::Working, Kind::Working, Kind::Idle]
     );
     assert_eq!(
-        kinds_after(vec![hook("UserPromptSubmit"), hook("Stop")]),
+        kinds_after(vec![hook("UserPromptSubmit"), hook("Stop")]).await,
         [Kind::Idle; 3]
     );
 }
@@ -415,7 +420,7 @@ fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
     let before = shown();
     let mut events = shared.bus.subscribe();
     let rail = shared.rail();
-    shared.set_changed_waits(&[(id.clone(), Some(4))]);
+    crate::core::State::of(&shared).set_changed_waits(&[(id.clone(), Some(4))]);
     assert_eq!(shown(), before);
     assert!(events.try_recv().is_err());
     drop(rail);
@@ -443,7 +448,7 @@ fn rwe1_a_rail_changed_leaves_after_the_view_holds_the_waits_it_announces() {
     let wake = crate::waits::wake(1, "beta", 0, 0);
     let senders: [&dyn Fn(); 2] = [
         &|| {
-            shared.set_listed_waits(std::collections::HashMap::from([(
+            crate::core::State::of(&shared).set_listed_waits(std::collections::HashMap::from([(
                 id.clone(),
                 vec![wake.clone()],
             )]))
@@ -545,4 +550,129 @@ fn st4_a_process_launched_for_a_starting_agent_is_that_agents() {
     assert!(launched.wait().unwrap().success());
     assert_eq!(starting.as_deref(), Some(id.as_str()));
     assert_eq!(gone, starting);
+}
+
+#[test]
+fn pv11667e_an_unchanged_transcript_read_publishes_nothing() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let (_path, cwd) = saved_transcript(&dir, &shared, &id);
+    if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+        run.exit();
+    }
+    assert!(shared.read_transcript(&id, CONVERSATION, &cwd));
+    shared.settle();
+    assert!(!shared.rail_view.behind());
+
+    let _rail = shared.rail.lock().unwrap();
+    assert!(!shared.read_transcript(&id, CONVERSATION, &cwd));
+    assert!(!shared.rail_view.behind());
+}
+
+#[test]
+fn pv11667e_a_change_during_a_view_build_waits_for_the_next_view() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared.settle();
+    let name = |view: &super::published::RailView| {
+        let tree = view.tree.as_ref().unwrap();
+        let node = tree.iter().find(|node| node.base.id == id).unwrap();
+        node.base.name.clone()
+    };
+    let named = name(&shared.view());
+    let hold = || {
+        let (entered, entry) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        *shared.rail_view.build_hold.lock().unwrap() = Some(Box::new(move || {
+            entered.send(()).unwrap();
+            released.recv().unwrap();
+        }));
+        (entry, release)
+    };
+    let wait = std::time::Duration::from_secs(5);
+
+    let (entry, release) = hold();
+    shared.rail_view.touch();
+    let locked_at = shared.rail.lock().unwrap().revision().unwrap()
+        + shared
+            .rail_view
+            .moved
+            .load(std::sync::atomic::Ordering::SeqCst);
+    let first = std::thread::scope(|scope| {
+        let publisher = scope.spawn(|| shared.settle());
+        entry.recv_timeout(wait).unwrap();
+        assert!(shared.rail.try_lock().is_ok(), "the build holds the Rail");
+        assert!(shared.runs.try_lock().is_ok(), "the build holds runs");
+        shared
+            .rail()
+            .rename(crate::rail::agent_id(&id).unwrap(), "renamed-mid-build")
+            .unwrap();
+
+        let (next_entry, next_release) = hold();
+        release.send(()).unwrap();
+        next_entry.recv_timeout(wait).unwrap();
+        let first = shared.view();
+        next_release.send(()).unwrap();
+        publisher.join().unwrap();
+        first
+    });
+
+    assert_eq!(first.revision, Some(locked_at));
+    assert_eq!(name(&first), named);
+    assert_eq!(name(&shared.view()), "renamed-mid-build");
+    assert!(shared.view().revision > first.revision);
+}
+
+#[test]
+fn pv11667e_a_publish_never_waits_for_runs_and_loses_no_wake() {
+    let (done, finished) = std::sync::mpsc::channel();
+    let publisher = crate::lane::thread("test", move || {
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let id = running_agent(&shared, None);
+        let status = |kind: contracts::Kind| contracts::Status {
+            kind,
+            label: "working".into(),
+            finished: String::new(),
+            since: 0,
+            waiting: None,
+        };
+        let event = match shared.runs().slot_mut(&id) {
+            Some(Slot::Running(run)) => {
+                run.observe(crate::Observation::Silent);
+                run.status_event(&id, status(contracts::Kind::Working))
+                    .unwrap()
+            }
+            _ => panic!("expected a running Agent"),
+        };
+        let crate::EventData::AgentStatus(event) = event else {
+            panic!("expected an AgentStatus event");
+        };
+        shared
+            .rail()
+            .set_settled(&[crate::rail::agent_id(&id).unwrap()], true)
+            .unwrap();
+        shared.settle();
+        let mut events = shared.bus.subscribe();
+
+        let runs = shared.runs();
+        shared
+            .rail_view
+            .wakes
+            .note(&event, || Some(contracts::Kind::Idle));
+        shared.rail_view.touch();
+        drop(shared.rail());
+        drop(runs);
+
+        let mut changed = false;
+        while let Ok(envelope) = events.try_recv() {
+            changed |= matches!(envelope.data, crate::EventData::RailChanged);
+        }
+        done.send(changed).unwrap();
+    })
+    .unwrap();
+    let changed = finished
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("a publish waited for runs");
+    publisher.join().unwrap();
+    assert!(changed, "the wake was lost");
 }

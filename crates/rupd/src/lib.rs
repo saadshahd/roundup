@@ -6,6 +6,8 @@
 mod actions;
 mod acts;
 mod ask_holds;
+#[cfg(test)]
+mod asl_tests;
 mod attention;
 #[cfg(test)]
 mod attest_tests;
@@ -18,6 +20,7 @@ mod builtin;
 mod call_it_a_day;
 #[cfg(test)]
 mod cb8787_tests;
+mod choose;
 mod churn;
 pub mod ci;
 pub mod ci_notes;
@@ -27,6 +30,7 @@ mod context;
 mod contract_handlers;
 #[cfg(test)]
 mod contract_tests;
+pub mod create_conflict;
 pub mod daemon_log;
 pub mod data;
 #[cfg(test)]
@@ -54,6 +58,7 @@ mod group_tests;
 mod handoff;
 #[cfg(test)]
 mod hd8493_tests;
+mod history;
 mod hot;
 mod idle_end;
 #[cfg(test)]
@@ -61,6 +66,7 @@ mod ise8838_tests;
 mod jobs;
 mod link;
 mod load;
+mod mac_load;
 mod mac_overload;
 mod machine_install;
 mod machines;

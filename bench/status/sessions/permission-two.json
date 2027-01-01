@@ -1,0 +1,50 @@
+{
+ "id": "permission-two",
+ "source": "generated",
+ "about": "One reply asks for two commands; each needs its own answer.",
+ "steps": [
+  {
+   "prompt": "Create both files",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 1.5,
+    "tools": [
+     {
+      "tool": "shell",
+      "seconds": 1,
+      "dialog": "permission",
+      "name": "a"
+     },
+     {
+      "tool": "shell",
+      "seconds": 1,
+      "dialog": "permission",
+      "name": "b"
+     }
+    ]
+   }
+  },
+  {
+   "dialog": "permission",
+   "answer": "allow",
+   "after": 3
+  },
+  {
+   "dialog": "permission",
+   "answer": "allow",
+   "after": 3,
+   "shows": "touch bench-b"
+  },
+  {
+   "model": {
+    "seconds": 1,
+    "text": "Both files are in place."
+   }
+  },
+  {
+   "wait": 3
+  }
+ ]
+}

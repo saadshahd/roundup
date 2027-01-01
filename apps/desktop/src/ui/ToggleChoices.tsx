@@ -9,9 +9,10 @@ export const ToggleChoices = (props: {
   label: string;
   choices: readonly ToggleChoice[];
   value: string | null;
+  disabled?: boolean;
   onValueChange: (value: string | null) => void;
 }): JSX.Element => (
-  <RadioGroup class={props.class} aria-label={props.label} value={props.value} onValueChange={(value) => props.onValueChange(value)}>
+  <RadioGroup class={props.class} aria-label={props.label} disabled={props.disabled ?? false} value={props.value} onValueChange={(value) => props.onValueChange(value)}>
     <For each={props.choices}>{(choice) => (
       <Radio value={choice.value} aria-label={choice.label} class={choice.class} onKeyDown={(event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); props.onValueChange(choice.value); } }}>{choice.content}</Radio>
     )}</For>

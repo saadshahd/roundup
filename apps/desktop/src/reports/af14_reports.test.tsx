@@ -13,6 +13,8 @@ import { createFakeApp } from "../testing/fakeApp";
 import { agent } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { Feedback } from "../feedback/Feedback";
+import { draftText } from "../feedback/facts";
+import { copy as reportsCopy } from "./copy";
 
 const ISSUE = "https://github.com/saadshahd/roundup/issues/7300";
 
@@ -95,7 +97,7 @@ const mount = async (drafts: Draft[] = seeded()) => {
   render(() => <ToastHost><ConnectedProjectContext value={connected}>
     <Rail />
     <DrawerHost drawer={connected.drawer} reducedMotion={() => false} />
-    <Feedback notify={() => {}} />
+    <Feedback notify={() => {}} app={app} connection={() => connected} project={() => "/p"} />
   </ConnectedProjectContext></ToastHost>);
   await connected.rail.settled();
 
@@ -236,4 +238,243 @@ it("af14_merge_keeps_every_call_and_note_once", async () => {
   expect(says(pane, "boom")).toBe(true);
   expect(says(pane, "bang")).toBe(true);
   expect(says(pane, "crash")).toBe(true);
+});
+
+it("af14_engine_and_model_show_in_reports_and_sent_issue_text", async () => {
+  const draft: Draft = base(
+    "d-em",
+    "tool failed",
+    [
+      { ...call(1000, "boom"), engine: "claude", model: "claude-opus-4-7" },
+      { ...call(2000, "bang"), engine: "codex" },
+      call(3000, "plain"),
+    ],
+    [{ ...note(1500, "seen on agy"), engine: "agy", model: "gemini-3.0-pro" }],
+  );
+
+  const { sends } = await mount([draft]);
+
+  fireEvent.click(await screen.findByRole("button", { name: "1 report drafted" }));
+
+  const pane = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>(".reports-pane");
+
+    if (!found || found.querySelectorAll(".reports-row").length === 0) throw new Error("pane not listed");
+
+    return found;
+  });
+
+  await openDraft(pane, "tool failed");
+
+  const callMetas = [...pane.querySelectorAll(".reports-call .reports-meta")].map(el => el.textContent ?? "");
+
+  expect(callMetas).toEqual([
+    reportsCopy.stamp(1000, "alpha", "claude", "claude-opus-4-7"),
+    reportsCopy.stamp(2000, "alpha", "codex"),
+    reportsCopy.stamp(3000, "alpha"),
+  ]);
+
+  const noteMeta = pane.querySelector(".reports-note .reports-meta")?.textContent ?? "";
+
+  expect(noteMeta).toBe(reportsCopy.stamp(1500, "alpha", "agy", "gemini-3.0-pro"));
+
+  fireEvent.click(within(pane).getByRole("button", { name: "Send" }));
+
+  const field = await waitFor(() => {
+    const found = document.querySelector<HTMLTextAreaElement>(".feedback-form textarea");
+
+    if (!found || found.value === "") throw new Error("dialog not filled");
+
+    return found;
+  });
+
+  const expectedText = draftText("tool failed", draft);
+
+  expect(field.value).toBe(expectedText);
+  fireEvent.click(sendOf());
+  await waitFor(() => expect(sends).toHaveLength(1));
+  expect(sends[0]).toMatchObject({ text: expectedText });
+});
+
+const need = (scope: HTMLElement, name: string) => {
+  const found = buttonOf(scope, name);
+
+  if (!found) throw new Error(`no ${name}`);
+
+  return found;
+};
+
+const textareaOrPane = (pane: HTMLElement) => pane.appendChild(document.createElement("textarea"));
+
+const choose = (pane: HTMLElement, ...at: number[]) => at.forEach(index => fireEvent.click(within(rowsOf(pane)[index] ?? pane).getByRole("checkbox")));
+
+it("af32_the_bar_offers_drop_and_clear_at_one_and_merge_at_two", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  expect(buttonOf(pane, "Drop 1")).toBeNull();
+  choose(pane, 0);
+  expect(says(pane, "1 selected")).toBe(true);
+  expect(buttonOf(pane, "Drop 1")).not.toBeNull();
+  expect(buttonOf(pane, "Clear")).not.toBeNull();
+  expect(buttonOf(pane, "Merge")).toBeNull();
+  choose(pane, 1);
+  expect(says(pane, "2 selected")).toBe(true);
+  expect(buttonOf(pane, "Merge")).not.toBeNull();
+  expect(buttonOf(pane, "Drop 2")).not.toBeNull();
+  fireEvent.click(need(pane, "Clear"));
+  expect(buttonOf(pane, "Drop 2")).toBeNull();
+});
+
+it("af32_drop_removes_every_chosen_draft_and_undo_restores_all_with_calls_and_notes", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  choose(pane, 0, 1);
+  fireEvent.click(need(pane, "Drop 2"));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(1));
+  expect(says(pane, "2 reports dropped")).toBe(true);
+  fireEvent.click(await within(pane).findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(3));
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore")).toHaveLength(2);
+  expect(says(rowsOf(pane)[0], "2 calls")).toBe(true);
+  expect(says(rowsOf(pane)[0], "1 note")).toBe(true);
+});
+
+it("af32_the_dropped_line_lasts_eight_seconds_and_raises_no_toast", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  choose(pane, 0);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fireEvent.click(need(pane, "Drop 1"));
+  await within(pane).findByRole("button", { name: "Undo" });
+  expect(says(pane, "1 report dropped")).toBe(true);
+  expect(pane.querySelector("[role=alert]")).toBeNull();
+  vi.advanceTimersByTime(7900);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  vi.advanceTimersByTime(200);
+  await waitFor(() => expect(buttonOf(pane, "Undo")).toBeNull());
+});
+
+it("af32_a_partial_failure_keeps_only_the_failed_rows_chosen_with_the_error", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+  const ok = app.handlers["feedback.draftDrop"];
+
+  app.handlers["feedback.draftDrop"] = (params: DraftId) => {
+    if (params.draft === "d1") throw new RpcError(-32000, "disk full");
+
+    return ok?.(params) ?? null;
+  };
+
+  choose(pane, 1, 2);
+  fireEvent.click(need(pane, "Drop 2"));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
+  expect(rowsOf(pane).filter(row => within(row).getByRole("checkbox").getAttribute("aria-checked") === "true" || within(row).getByRole<HTMLInputElement>("checkbox").checked).map(row => row.dataset.draft)).toEqual(["d1"]);
+  expect(says(pane, "1 selected")).toBe(true);
+  await waitFor(() => expect(says(document.body, "disk full")).toBe(true));
+});
+
+it("af32_backspace_drops_and_escape_clears_but_not_while_typing", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  fireEvent.keyDown(pane, { key: "Backspace" });
+  expect(app.calls.some(each => each.method === "feedback.draftDrop")).toBe(false);
+  choose(pane, 0);
+  fireEvent.keyDown(pane, { key: "Escape" });
+  await waitFor(() => expect(buttonOf(pane, "Drop 1")).toBeNull());
+  choose(pane, 0);
+  fireEvent.keyDown(textareaOrPane(pane), { key: "Backspace" });
+  expect(app.calls.some(each => each.method === "feedback.draftDrop")).toBe(false);
+  fireEvent.keyDown(pane, { key: "Backspace" });
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
+  expect(app.calls.filter(each => each.method === "feedback.draftDrop")).toHaveLength(1);
+});
+
+it("af32_after_a_drop_or_clear_focus_lands_on_a_remaining_row", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  choose(pane, 0);
+  fireEvent.click(need(pane, "Drop 1"));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(2));
+  expect(document.activeElement).toBe(within(rowsOf(pane)[0] ?? pane).getByRole("checkbox"));
+  choose(pane, 1);
+  fireEvent.click(need(pane, "Clear"));
+  expect(document.activeElement).toBe(within(rowsOf(pane)[1] ?? pane).getByRole("checkbox"));
+});
+
+const failing = (app: Awaited<ReturnType<typeof mount>>["app"], ...ids: string[]) => {
+  const ok = app.handlers["feedback.draftDrop"];
+
+  app.handlers["feedback.draftDrop"] = (params: DraftId) => {
+    if (ids.includes(params.draft)) throw new RpcError(-32000, "disk full");
+
+    return ok?.(params) ?? null;
+  };
+};
+
+it("af33_a_partial_failure_shows_undo_for_the_drafts_that_dropped", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  failing(app, "d1");
+  choose(pane, 0, 1, 2);
+  fireEvent.click(need(pane, "Drop 3"));
+  await waitFor(() => expect(says(document.body, "disk full")).toBe(true));
+  expect(says(pane, "2 reports dropped")).toBe(true);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  expect(rowsOf(pane)).toHaveLength(1);
+});
+
+it("af33_undo_after_a_partial_failure_restores_only_the_dropped", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  failing(app, "d1");
+  choose(pane, 0, 1, 2);
+  fireEvent.click(need(pane, "Drop 3"));
+  fireEvent.click(await within(pane).findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(3));
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore")).toHaveLength(2);
+  expect(rowsOf(pane).map(row => row.dataset.draft).sort()).toEqual(["d1", "d2", "d3"]);
+});
+
+it("af33_a_drop_that_fails_for_every_draft_offers_no_undo", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  failing(app, "d1", "d2");
+  choose(pane, 0, 2);
+  fireEvent.click(need(pane, "Drop 2"));
+  await waitFor(() => expect(says(document.body, "disk full")).toBe(true));
+  expect(buttonOf(pane, "Undo")).toBeNull();
+  expect(rowsOf(pane)).toHaveLength(3);
+});
+
+it("af34_a_second_drop_replaces_the_undo_line_and_undo_restores_only_it", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  choose(pane, 0);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fireEvent.click(need(pane, "Drop 1"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(says(pane, "1 report dropped")).toBe(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  choose(pane, 0, 1);
+  fireEvent.click(need(pane, "Drop 2"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(says(pane, "2 reports dropped")).toBe(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  fireEvent.click(need(pane, "Undo"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(rowsOf(pane)).toHaveLength(2);
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore")).toHaveLength(2);
 });

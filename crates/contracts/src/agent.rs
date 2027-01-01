@@ -664,7 +664,7 @@ pub struct PromptParams {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "The reply to a Steer: `waiting` is true when the Agent was busy and the text was queued as the Message `message`, written when it is idle; `text` then says the Agent is working and the text is queued."
+    description = "The reply to a Steer: `waiting` is true when the Agent was busy and the text was queued as the Message `message`, written when it is idle; `text` then names the Status that holds it (`working`, `needs-you`, `blocked` or `starting`) and says the text is queued."
 )]
 pub struct PromptReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -778,8 +778,6 @@ pub struct RegenerateNameParams {
     pub id: String,
 }
 
-pub const IDLE_END_LABEL: &str = "exited by signal: ended by idleness";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(description = "A8473e: who ended a run.")]
@@ -793,9 +791,13 @@ pub enum EndedBy {
     #[schemars(description = "SAC1: the Daemon restarted and stopped the program.")]
     DaemonRestart,
     #[schemars(
-        description = "ISE8838a: the Daemon ended a reported Job's session after ten idle minutes."
+        description = "ASL5: the Daemon ended a quiet Agent's program and kept its conversation; the Agent has not finished."
     )]
-    Idle,
+    #[serde(alias = "idle")]
+    Asleep,
+    #[schemars(description = "M13382: a cause this build does not list.")]
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

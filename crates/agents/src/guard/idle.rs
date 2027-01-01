@@ -335,6 +335,7 @@ mod tests {
             memory: 1,
             name: name.into(),
             protected: name == "claude",
+            orphan: false,
         }
     }
 

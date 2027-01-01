@@ -1,5 +1,4 @@
 import type { Kind } from "@contracts/Kind";
-import type { EngineWhy } from "@contracts/engines/EngineWhy";
 import { clockTime, copy as sharedCopy, word, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
@@ -143,7 +142,6 @@ export const copy = {
   settingsResults: "Search results",
   settingsPlace: (page: string, group: string) => page === group ? page : `${page} › ${group}`,
   groupPermissions: "Permissions",
-  groupEngine: "Engine and model",
   groupNaming: "Naming",
   groupReports: sharedCopy.reports,
   groupFont: "Font",
@@ -202,10 +200,6 @@ export const copy = {
   roundup: sharedCopy.roundup,
   herdrCore: sharedCopy.herdrCore,
   permissionHint: "Choose permissions for new Agents.",
-  /** @prose */
-  engineHint: "Automatic picks one for each start.",
-  /** @prose */
-  modelHint: "The engine's own default.",
   fontFamilyHint: "Choose Default to use the bundled font.",
   fontSizeHint: "Default text size for Terminals.",
   quickAddHint: "Open quick add while roundup is in front.",
@@ -214,7 +208,6 @@ export const copy = {
   none: "None",
   setByFile: (file: string) => `Set by ${file}; edit the file to change it.`,
   modeHint: "Use a light, dark or system appearance.",
-  model: "Model",
   reset: "Reset",
   dontAskAgain: sharedCopy.dontAskAgain,
   iconNamesHide: "Hide",
@@ -247,11 +240,11 @@ export const copy = {
     const { why, label } = pick;
 
     switch (why.kind) {
-      case "first": return `First in your order, with ${why.remaining_pct}% left.`;
-      case "unread": return "First in your order. Its limit is not read yet.";
-      case "failed": return "First in your order. roundup can't tell how much it has left right now.";
+      case "first": return `Most headroom ahead of its reset, with ${why.remaining_pct}% left.`;
+      case "unread": return "Its limit is not read yet, so it keeps its place in your order.";
+      case "failed": return "roundup can't tell how much it has left right now.";
       case "signedOut": return "First in your order, but not signed in.";
-      case "skipped": return `${why.label} ${why.reserved ? "has under 5%" : "is out"} until ${whenOf(why.until, now)}, so ${label} is next in your order.`;
+      case "skipped": return `${why.label} ${why.reserved ? "has under 5%" : "is out"} until ${whenOf(why.until, now)}, so ${label} is next.`;
       case "free": return "Every plan is out. Its free models have no limit.";
     }
   },
@@ -265,7 +258,7 @@ export const copy = {
   enginesTakesOver: (label: string) => `${label} takes over when it runs out.`,
   enginesOrder: "Your order",
   /** @prose */
-  enginesOrderHint: "The first one that can take work starts your next Agent. Drag to change it.",
+  enginesOrderHint: "Balances pools ahead of their reset; order breaks close ties. Drag to change it.",
   enginesRead: (at: number | null) => at === null ? copy.enginesNotRead : `Read ${clockOf(at)}`,
   enginesReadAgain: "Read limits again",
   enginesReadingNow: "Reading limits…",
@@ -348,8 +341,6 @@ export const copy = {
   permissionEdits: "Accept edits",
   permissionPlan: "Plan",
   permissionAuto: "Auto",
-  engine: sharedCopy.engine,
-  modelDefault: "Use the default",
   fontFamily: "Font family",
   fontSize: "Font size",
   fontSizeRefusal: (min: number, max: number) => `Choose a font size from ${min} to ${max}.`,

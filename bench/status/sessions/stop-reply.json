@@ -1,0 +1,23 @@
+{
+ "id": "stop-reply",
+ "source": "generated",
+ "about": "The person presses Escape while the reply streams.",
+ "steps": [
+  {
+   "prompt": "Explain the module",
+   "after": 1.0
+  },
+  {
+   "model": {
+    "seconds": 12,
+    "text": "The module keeps time."
+   }
+  },
+  {
+   "stop": 3
+  },
+  {
+   "wait": 6
+  }
+ ]
+}

@@ -72,8 +72,8 @@ impl Shared {
     pub(super) async fn follow_transcript(self: &Arc<Self>, id: &str, payload: &serde_json::Value) {
         let owner = id.to_owned();
         let accepted = self
-            .on_core(here!(), move |shared| {
-                shared
+            .on_state(here!(), move |state| {
+                state
                     .runs()
                     .slot(&owner)
                     .is_some_and(|slot| !matches!(slot, Slot::Gone))
@@ -93,7 +93,7 @@ impl Shared {
         }
     }
 
-    fn at_empty_prompt(&self, terminal: &str) -> bool {
+    pub(crate) fn at_empty_prompt(&self, terminal: &str) -> bool {
         self.terminals
             .read_screen(terminal, None)
             .is_ok_and(|screen| {
@@ -139,28 +139,31 @@ impl Shared {
         id: &str,
     ) -> Result<(), RpcError> {
         let (actor, id) = (actor.clone(), id.to_owned());
-        self.on_core(here!(), move |shared| {
-            shared.rail().node(crate::rail::agent_id(&id)?)?;
+        self.on_state(here!(), move |state| {
+            state.rail().node(crate::rail::agent_id(&id)?)?;
             if actor.kind != ActorKind::Agent || actor.id != id {
                 return Err(RpcError::forbidden(format!(
                     "only {} may report its Channel",
-                    shared.rail().name_or_gone(&id)?
+                    state.rail().name_or_gone(&id)?
                 )));
             }
-            let attempt = shared
-                .runs()
-                .slot(&id)
-                .map(|slot| slot.attempt().to_owned());
+            let attempt = state.runs().slot(&id).map(|slot| slot.attempt().to_owned());
             if let Some(attempt) = attempt {
-                shared.set_channel(actor, &id, &attempt, Channel::Up);
+                state
+                    .shared()
+                    .set_channel(actor, &id, &attempt, Channel::Up);
             }
             Ok(())
         })
         .await
     }
 
-    pub(super) fn channel_pending(&self, id: &str) -> bool {
-        channel_in(self.runs().agent(id)) == Some(Channel::Pending)
+    pub(crate) fn awaiting_channel(&self, id: &str) -> bool {
+        let mcp = self
+            .rail()
+            .get_mcp()
+            .is_ok_and(|mcp| crate::models::mcp_on(self.mcp_env.as_deref(), mcp.on));
+        mcp && self.is_door(id) && channel_in(self.runs().agent(id)) == Some(Channel::Pending)
     }
 
     pub(super) fn set_channel(&self, by: Actor, id: &str, attempt: &str, channel: Channel) {
@@ -199,6 +202,31 @@ impl Shared {
         tokio::spawn(async move {
             tokio::time::sleep(shared.events.channel_deadline).await;
             shared.set_channel(Actor::daemon(), &id, &attempt, Channel::Missing);
+        });
+    }
+
+    pub(super) fn watch_spawned(self: &Arc<Self>, id: &str, attempt: &str, agy: Option<&str>) {
+        self.watch_channel(id, attempt);
+        if let Some(terminal) = agy {
+            self.watch_refused_model(terminal);
+        }
+    }
+
+    fn watch_refused_model(self: &Arc<Self>, terminal: &str) {
+        let (shared, terminal) = (Arc::clone(self), terminal.to_owned());
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(REFUSED_MODEL_WATCH_EVERY);
+            every.tick().await;
+            for _ in 0..REFUSED_MODEL_WATCH_TICKS {
+                every.tick().await;
+                let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
+                    return;
+                };
+                if let Some(id) = crate::agy::refused_id(&screen.lines) {
+                    crate::agy::refuse(&id);
+                    return;
+                }
+            }
         });
     }
 
@@ -245,29 +273,22 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         self.signals
             .run(id, async {
-                let tool_git = match &observation {
-                    Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
-                    _ => ToolGit::default(),
-                };
-                let (id, attempt) = (id.to_owned(), attempt.to_owned());
-                self.on_core(here!(), move |shared| {
-                    shared.observe_read(actor, &id, &attempt, observation, tool_git)
-                })
-                .await
+                self.observe_on_core(actor, id, attempt, observation).await
             })
             .await
     }
 
-    fn observe_read(
+    pub(crate) fn observe_read(
         &self,
         actor: Actor,
         id: &str,
         attempt: &str,
         observation: Observation,
-        tool_git: ToolGit,
+        mut tool_git: ToolGit,
     ) -> Result<Option<i64>, RpcError> {
+        crate::core::State::of(self).keep_writes(id, &mut tool_git);
         let observed = self.observe_locked(actor, id, attempt, observation, tool_git);
-        self.keep_facts(id);
+        crate::core::State::of(self).keep_facts(id);
         observed
     }
 
@@ -282,7 +303,7 @@ impl Shared {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
         let agy_signal =
-            matches!(&observation, Observation::Signal(payload) if self.hooks_wake(id, payload))
+            matches!(&observation, Observation::Signal(payload) if crate::core::State::of(self).hooks_wake(id, payload))
                 .then(|| actor.clone());
         let _after = AfterGuards(self);
         let mut rail = Some(self.rail());
@@ -451,6 +472,9 @@ impl Shared {
         }
         if facts.prompt {
             run.note_prompt_seen();
+            agent_facts
+                .preface
+                .take_if(|preface| *preface == agent::Preface::Slept);
         }
         if facts.starts_input(run) {
             let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
@@ -464,11 +488,7 @@ impl Shared {
             later.extend(self.advise_permission(&mut agent_facts.prompts, id, payload));
         }
         let before_compactions = run.view().compactions;
-        let before_quiet = if run.ended() {
-            None
-        } else {
-            run.view().quiet_since
-        };
+        let before_quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         if facts.prompt
             && let Some(rail) = rail.as_deref_mut()
         {
@@ -494,11 +514,7 @@ impl Shared {
                 .compactions_rev
                 .fetch_add(1, std::sync::atomic::Ordering::Release);
         }
-        let after_quiet = if run.ended() {
-            None
-        } else {
-            run.view().quiet_since
-        };
+        let after_quiet = (!run.ended()).then(|| run.view().quiet_since).flatten();
         if after_quiet != before_quiet {
             self.rail_view.set_quiet(id, after_quiet);
         }
@@ -612,13 +628,14 @@ impl Shared {
                 if let Some(rail) = rail {
                     let agent = crate::rail::agent_id(id)?;
                     rail.detach_terminal(agent)?;
-                    if let Some(end) = run.end() {
-                        rail.record_run_end(agent, run.attempt(), end)?;
+                    if let Some(end) = run.kept_end() {
+                        rail.record_run_end(agent, &end)?;
                     }
-                    if !run.closing()
-                        && let Some(worktree) = rail.worktree_of(&rail.node(agent)?)?
-                    {
-                        self.spawn_release_ended(id, worktree);
+                    if !run.closing() && run.asleep().is_none() {
+                        self.spawn_close_owned(id);
+                        if let Some(worktree) = rail.worktree_of(&rail.node(agent)?)? {
+                            self.spawn_release_ended(id, worktree);
+                        }
                     }
                     self.spawn_sweep();
                 }
@@ -689,7 +706,7 @@ impl Shared {
     ) -> Result<(), RpcError> {
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
         let status =
-            crate::rail_view::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
+            crate::shown_status::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
         let status = resume_wait::resuming(&status, agent_facts.resume.as_ref());
         self.announce(actor.clone(), run.status_event(id, status)?);
         if resume_moved {
@@ -823,6 +840,8 @@ pub(super) fn channel_deadline_from_env() -> Duration {
     bound_from_env("ROUNDUP_CHANNEL_DEADLINE_MS", CHANNEL_DEADLINE)
 }
 
+const REFUSED_MODEL_WATCH_EVERY: Duration = Duration::from_secs(1);
+const REFUSED_MODEL_WATCH_TICKS: u32 = 60;
 const START_SCREEN_READ: Duration = Duration::from_millis(500);
 const SCREEN_SETTLE: Duration = Duration::from_millis(150);
 const OPEN_AGENT_READ: Duration = Duration::from_secs(2);
@@ -903,7 +922,10 @@ pub(super) async fn watch(
         } else {
             Duration::ZERO
         };
-        let tick_at = match shared.observe(Actor::daemon(), &id, &attempt, observation) {
+        let tick_at = match shared
+            .observe_on_core(Actor::daemon(), &id, &attempt, observation)
+            .await
+        {
             Ok(tick_at) => tick_at,
             Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
             Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -957,21 +979,6 @@ mod tests;
 mod ts23_tests;
 #[cfg(test)]
 mod u177_tests;
-
-impl Shared {
-    fn table_read_of(&self, id: &str) -> Arc<tokio::sync::Notify> {
-        let mut polls = self
-            .events
-            .table_reads
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        Arc::clone(polls.entry(id.to_owned()).or_default())
-    }
-
-    pub(super) fn wake_table_read(&self, id: &str) {
-        self.table_read_of(id).notify_one();
-    }
-}
 
 impl Agents {
     pub fn turn_identity(&self, maker: &str) -> Option<contracts::event::Completion> {

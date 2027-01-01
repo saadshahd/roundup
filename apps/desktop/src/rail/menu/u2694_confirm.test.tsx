@@ -12,7 +12,7 @@ import { agent, door, info, terminal, workstream } from "../../testing/nodes";
 import { mountRail, railCallsTo, rowOf, settled } from "../railFixture";
 
 import { createFakeApp } from "../../testing/fakeApp";
-import { goesLine, staysLine, judgeRemoval } from "./removal";
+import { goesLine, judgeRemoval } from "./removal";
 import { padOf } from "../../pads/padsFixture";
 import { todo } from "../../todos/testHarness";
 
@@ -68,7 +68,7 @@ describe("u2694 the Rail's menu actions", () => {
     agent("chosen", "working", "busy"),
     agent("chosen", "idle", "idle"),
     agent("chosen", "done", "finished"),
-  ])("af8717a_an_agents_removal_asks_nothing_%j", async node => {
+  ])("rte1c_an_agent_removal_asks_nothing_%j", async node => {
     const { app } = await mountRail([node]);
     app.handlers["rail.remove"] = () => null;
     open("chosen");
@@ -120,9 +120,9 @@ describe("u2694 the Rail's menu actions", () => {
     rowOf("a").focus();
     fireEvent.keyDown(rowOf("a"), { key: "ContextMenu" });
     await app.pickMenu("Remove");
-    await waitFor(() => expect(app.answerRemoval).toBeTypeOf("function"));
+    await waitFor(() => expect(app.answerQuestion).toBeTypeOf("function"));
 
-    app.answerRemoval!("cancel");
+    app.answerQuestion!(false);
     await waitFor(() => expect(document.activeElement).toBe(rowOf("a")));
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     await settled();
@@ -176,8 +176,7 @@ it.each([
   const result = await judgeRemoval(app, [workstream("chosen"), container], "chosen");
 
   expect(result.removedIds).toEqual([container.id]);
-  expect(result.goes).toEqual({ agents: [], todos: 0, pads: 0 });
-  expect(result.stays).toEqual({ agents: [], todos: 0, pads: 0 });
+  expect(result.goes).toEqual({ agents: [], running: 0, openTodos: 0, doneTodos: 0, pads: 0 });
   expect(railCallsTo(app, "agent.worktreeState")).toEqual([]);
 });
 
@@ -197,13 +196,9 @@ it("u4368_nested_agents_keep_a34_classification", async () => {
     agent("running", "working", "busy", { parent: "supervisor" }),
   ], "chosen");
 
-  expect(result.goes).toEqual({ agents: ["finished"], todos: 1, pads: 2 });
-  expect(result.stays).toEqual({ agents: [{ name: "running", reason: "Running" }], todos: 1, pads: 0 });
+  expect(result.goes).toEqual({ agents: ["finished", "running"], running: 1, openTodos: 1, doneTodos: 1, pads: 2 });
   expect(railCallsTo(app, "agent.worktreeState")).toEqual([]);
-  expect([goesLine(result, "chosen"), staysLine(result)]).toEqual([
-    "Goes: chosen, finished, 1 done Todo, 2 Pads",
-    "Stays: running, 1 open Todo",
-  ]);
+  expect(goesLine(result, "chosen")).toBe("Goes: chosen, finished, running, 1 open Todo, 1 done Todo, 2 Pads");
 });
 
 it.each(["chosen", "group", "supervisor"])("u4368_container_terminal_loss_still_requires_consent_%s", async owner => {

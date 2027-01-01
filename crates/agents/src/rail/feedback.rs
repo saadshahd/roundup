@@ -29,31 +29,61 @@ fn read(db: &Connection, id: i64) -> Result<Option<Draft>, StoreError> {
     };
     let mut calls = Vec::new();
     let mut stmt = db.prepare(
-        "SELECT time, agent, error, input FROM feedback_calls WHERE draft = ? ORDER BY time, id",
+        "SELECT time, agent, error, input, engine, model FROM feedback_calls WHERE draft = ? ORDER BY time, id",
     )?;
     for row in stmt.query_map(params![id], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        Ok((
+            row.get(0)?,
+            row.get(1)?,
+            row.get(2)?,
+            row.get(3)?,
+            row.get(4)?,
+            row.get(5)?,
+        ))
     })? {
-        let (time, agent, error, input): (i64, String, String, String) = row?;
+        let (time, agent, error, input, engine, model): (
+            i64,
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+        ) = row?;
         calls.push(Call {
             time: unsigned(time)?,
             agent,
             error,
             input,
+            engine,
+            model,
         });
     }
     let mut notes = Vec::new();
     let mut stmt = db.prepare(
-        "SELECT time, agent, text FROM feedback_notes WHERE draft = ? ORDER BY time, id",
+        "SELECT time, agent, text, engine, model FROM feedback_notes WHERE draft = ? ORDER BY time, id",
     )?;
     for row in stmt.query_map(params![id], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        Ok((
+            row.get(0)?,
+            row.get(1)?,
+            row.get(2)?,
+            row.get(3)?,
+            row.get(4)?,
+        ))
     })? {
-        let (time, agent, text): (i64, String, String) = row?;
+        let (time, agent, text, engine, model): (
+            i64,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+        ) = row?;
         notes.push(Note {
             time: unsigned(time)?,
             agent,
             text,
+            engine,
+            model,
         });
     }
     Ok(Some(Draft {
@@ -87,13 +117,15 @@ fn delete(db: &Connection, id: i64) -> Result<(), StoreError> {
 
 fn add_call(db: &Connection, draft: i64, call: &Call) -> Result<(), StoreError> {
     db.execute(
-        "INSERT INTO feedback_calls (draft, time, agent, error, input) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO feedback_calls (draft, time, agent, error, input, engine, model) VALUES (?, ?, ?, ?, ?, ?, ?)",
         params![
             draft,
             i64::try_from(call.time)?,
             call.agent,
             call.error,
-            call.input
+            call.input,
+            call.engine,
+            call.model
         ],
     )?;
     Ok(())
@@ -101,8 +133,15 @@ fn add_call(db: &Connection, draft: i64, call: &Call) -> Result<(), StoreError> 
 
 fn add_note(db: &Connection, draft: i64, note: &Note) -> Result<(), StoreError> {
     db.execute(
-        "INSERT INTO feedback_notes (draft, time, agent, text) VALUES (?, ?, ?, ?)",
-        params![draft, i64::try_from(note.time)?, note.agent, note.text],
+        "INSERT INTO feedback_notes (draft, time, agent, text, engine, model) VALUES (?, ?, ?, ?, ?, ?)",
+        params![
+            draft,
+            i64::try_from(note.time)?,
+            note.agent,
+            note.text,
+            note.engine,
+            note.model
+        ],
     )?;
     Ok(())
 }

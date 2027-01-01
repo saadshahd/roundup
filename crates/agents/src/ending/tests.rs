@@ -65,6 +65,57 @@ async fn kill_or_already_gone_returns_a_failed_kills_error_without_waiting() {
     assert_eq!(err.code, rpc::code::INTERNAL);
     assert!(began.elapsed() < crate::CLEAN_EXIT_BOUND + crate::KILL_WAIT_BOUND / 2);
 }
+struct LeavesRunning(rpc::RpcError);
+
+#[async_trait::async_trait]
+impl crate::KillsTerminals for LeavesRunning {
+    async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
+        Err(rpc::RpcError::new(self.0.code, self.0.message.clone()))
+    }
+}
+
+struct Ignored;
+
+#[async_trait::async_trait]
+impl crate::KillsTerminals for Ignored {
+    async fn kill(&self, _id: &str) -> Result<(), rpc::RpcError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn rsr1b_a_stop_that_times_out_leaves_the_removal_unfinished_until_the_program_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+    let spawned = spawn_raw(&terminals, dir.path(), "exec sleep 30").await;
+
+    tokio::time::pause();
+    let err = crate::ending::stop_until_gone(&Ignored, &terminals, &spawned.id)
+        .await
+        .unwrap_err();
+    tokio::time::resume();
+
+    assert_eq!(err.code, rpc::code::UNKNOWN_OUTCOME);
+    terminals.kill(&spawned.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn rsr1b_a_kill_answering_not_found_for_a_live_program_is_not_an_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+    let spawned = spawn_raw(&terminals, dir.path(), "exec sleep 30").await;
+    let lost = LeavesRunning(rpc::RpcError::not_found("Terminal"));
+
+    tokio::time::pause();
+    let err = crate::ending::stop_until_gone(&lost, &terminals, &spawned.id)
+        .await
+        .unwrap_err();
+    tokio::time::resume();
+
+    assert_eq!(err.code, rpc::code::UNKNOWN_OUTCOME);
+    terminals.kill(&spawned.id).await.unwrap();
+}
+
 async fn real_pause(millis: u64) {
     crate::lane::unlaned()
         .blocking(move || std::thread::sleep(std::time::Duration::from_millis(millis)))

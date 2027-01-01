@@ -19,7 +19,7 @@ pub const BINARY_LATE_BOUND: Duration = Duration::from_secs(20);
 
 pub const CLOSE_BOUND: Duration = Duration::from_secs(9);
 
-pub const RESTART_MODE_BOUND: Duration = Duration::from_secs(160);
+pub const RECEIPT_CALL_BOUND: Duration = Duration::from_secs(160);
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -34,8 +34,9 @@ pub struct Config {
     pub close_bound: Duration,
     pub binary_bound: Duration,
     pub binary_late_bound: Duration,
-    pub restart_mode_bound: Duration,
+    pub receipt_call_bound: Duration,
     pub reopen_waits: [Duration; 3],
+    pub reopen_steady: Duration,
     pub data_dir: Option<PathBuf>,
     pub dev_port: Option<u16>,
     pub channel: Channel,
@@ -67,8 +68,9 @@ impl Config {
             close_bound: CLOSE_BOUND,
             binary_bound: BINARY_BOUND,
             binary_late_bound: BINARY_LATE_BOUND,
-            restart_mode_bound: RESTART_MODE_BOUND,
+            receipt_call_bound: RECEIPT_CALL_BOUND,
             reopen_waits: crate::reopen::WAITS,
+            reopen_steady: crate::reopen::STEADY,
             data_dir: None,
             dev_port: None,
             channel: Channel::Source,
@@ -77,9 +79,12 @@ impl Config {
         })
     }
 
-    pub(crate) fn reopen_wait(&self, failures: u8) -> Option<Duration> {
-        let index = usize::from(failures).checked_sub(1)?;
-        self.reopen_waits.get(index).copied()
+    pub(crate) fn reopen_wait(&self, failures: u8) -> Duration {
+        let index = usize::from(failures).saturating_sub(1);
+        self.reopen_waits
+            .get(index)
+            .copied()
+            .unwrap_or(self.reopen_steady)
     }
 
     pub(crate) fn socket_for_run(&self, run: u64) -> Result<PathBuf, Error> {
@@ -210,9 +215,9 @@ pub(crate) mod tests {
             + agents::MODE_READY_BOUND
             + agents::STEER_BOUND
             + agents::RECEIPT_BOUND;
-        assert!(RESTART_MODE_BOUND > waits);
+        assert!(RECEIPT_CALL_BOUND > waits);
         let config = bare();
-        assert_eq!(config.restart_mode_bound, RESTART_MODE_BOUND);
+        assert_eq!(config.receipt_call_bound, RECEIPT_CALL_BOUND);
         assert!(
             config.call_bound < waits,
             "CALL_BOUND alone cut the wait short"

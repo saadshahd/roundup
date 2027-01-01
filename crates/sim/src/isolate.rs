@@ -1,0 +1,317 @@
+use sim_page::Page;
+use std::fs::File;
+use std::io::{self, Error};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, exit};
+use std::sync::atomic::Ordering::SeqCst;
+use std::time::{Duration, Instant};
+
+const STAGE: &str = "SIM_STAGE";
+const CPU: &str = "SIM_CPU";
+const RUNNER: &str = "SIM_RUNNER";
+const PATIENCE: Duration = Duration::from_secs(120);
+const START: Duration = Duration::from_secs(30);
+
+pub(crate) const PLACE: &str = "/dev/shm";
+const WORLD_PRIORITY: i32 = 1;
+pub(crate) const PROGRAM_PRIORITY: i32 = 10;
+
+pub fn enter() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some(code) = inside(|command| command.args(args)) {
+        exit(code);
+    }
+}
+
+pub fn enter_test(name: &str) -> bool {
+    let code =
+        inside(|command| command.args([name, "--exact", "--nocapture", "--include-ignored"]));
+    assert!(
+        matches!(code, None | Some(0)),
+        "{name} failed inside its world, see above"
+    );
+    code.is_none()
+}
+
+fn inside(arguments: impl FnOnce(&mut Command) -> &mut Command) -> Option<i32> {
+    let mut command = Command::new(std::env::current_exe().expect("the path of this program"));
+    arguments(&mut command);
+    match std::env::var(STAGE).as_deref() {
+        Err(_) => Some(outside(command)),
+        Ok("1") => exit(between(command)),
+        Ok(_) => {
+            settle_in().unwrap_or_else(|error| fail("cannot set up the world's place", &error));
+            None
+        }
+    }
+}
+
+fn fail(what: &str, error: &Error) -> ! {
+    eprintln!("sim: {what}: {error}");
+    exit(98)
+}
+
+fn check(result: i32) -> io::Result<()> {
+    if result == -1 {
+        Err(Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn take_cpu() -> (usize, File) {
+    let mut set = unsafe { std::mem::zeroed::<libc::cpu_set_t>() };
+    unsafe { libc::sched_getaffinity(0, size_of_val(&set), &raw mut set) };
+    let mut locks: Vec<_> = (0..libc::CPU_SETSIZE as usize)
+        .rev()
+        .filter(|cpu| unsafe { libc::CPU_ISSET(*cpu, &set) })
+        .map(|cpu| {
+            let path = std::env::temp_dir().join(format!("sim-cpu-{cpu}.lock"));
+            let file = File::create(&path)
+                .unwrap_or_else(|error| fail("cannot create a lock for a CPU", &error));
+            (cpu, file)
+        })
+        .collect();
+    let free = first_free(&locks);
+    locks.swap_remove(free)
+}
+
+fn first_free(locks: &[(usize, File)]) -> usize {
+    loop {
+        if let Some(free) = locks.iter().position(|(_, file)| file.try_lock().is_ok()) {
+            return free;
+        }
+        std::thread::park_timeout(Duration::from_millis(50));
+    }
+}
+
+fn outside(mut command: Command) -> i32 {
+    unthrottle().unwrap_or_else(|error| {
+        fail(
+            "cannot stop the kernel throttling real-time threads",
+            &error,
+        )
+    });
+    let (cpu, _lock) = take_cpu();
+    command.env(STAGE, "1").env(CPU, cpu.to_string());
+    let runner = std::process::id();
+    command.env(RUNNER, runner.to_string());
+    unsafe {
+        command.pre_exec(|| {
+            check(libc::unshare(
+                libc::CLONE_NEWNS | libc::CLONE_NEWNET | libc::CLONE_NEWIPC,
+            ))
+        });
+    }
+    let status = command
+        .status()
+        .unwrap_or_else(|error| fail("cannot make namespaces (is this root?)", &error));
+    status.code().unwrap_or(99)
+}
+
+fn unthrottle() -> io::Result<()> {
+    let path = "/proc/sys/kernel/sched_rt_runtime_us";
+    if std::fs::read_to_string(path)?.trim() == "-1" {
+        return Ok(());
+    }
+    std::fs::write(path, "-1")
+}
+
+fn mount(kind: &std::ffi::CStr, at: &std::ffi::CStr, flags: libc::c_ulong) -> io::Result<()> {
+    check(unsafe {
+        libc::mount(
+            kind.as_ptr(),
+            at.as_ptr(),
+            kind.as_ptr(),
+            flags,
+            std::ptr::null(),
+        )
+    })
+}
+
+pub(crate) fn begin() -> io::Result<()> {
+    priority(libc::SCHED_OTHER, 0)?;
+    fresh_place()?;
+    real_time(WORLD_PRIORITY)
+}
+
+fn fresh_place() -> io::Result<()> {
+    unsafe { libc::umount2(c"/dev/shm".as_ptr(), libc::MNT_DETACH) };
+    mount(c"tmpfs", c"/dev/shm", libc::MS_NOSUID | libc::MS_NODEV)
+}
+
+fn between(mut command: Command) -> i32 {
+    let private = unsafe {
+        libc::mount(
+            std::ptr::null(),
+            c"/".as_ptr(),
+            std::ptr::null(),
+            libc::MS_REC | libc::MS_PRIVATE,
+            std::ptr::null(),
+        )
+    };
+    check(private)
+        .and_then(|()| fresh_place())
+        .and_then(|()| mount(c"tmpfs", c"/sys", libc::MS_RDONLY))
+        .unwrap_or_else(|error| fail("cannot mount the world's place", &error));
+    check(unsafe { libc::unshare(libc::CLONE_NEWPID) })
+        .unwrap_or_else(|error| fail("cannot make a process namespace", &error));
+    command.env(STAGE, "2");
+    let mut child = command
+        .spawn()
+        .unwrap_or_else(|error| fail("cannot start the world", &error));
+    unsafe {
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            libc::signal(signal, libc::SIG_IGN);
+        }
+    }
+    let runner = std::env::var(RUNNER).ok().and_then(|pid| pid.parse().ok());
+    let mut ends =
+        [child.id() as i32, runner.expect("SIM_RUNNER is a number")].map(|pid| libc::pollfd {
+            fd: unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32,
+            events: libc::POLLIN,
+            revents: 0,
+        });
+    let mut last = (0, Instant::now());
+    loop {
+        unsafe { libc::poll(ends.as_mut_ptr(), 2, 1000) };
+        match child.try_wait() {
+            Ok(Some(status)) => return status.code().unwrap_or(99),
+            Ok(None) => {}
+            Err(error) => fail("cannot wait for the world", &error),
+        }
+        if ends[1].fd < 0 || ends[1].revents != 0 {
+            take_down(&mut child);
+            return 99;
+        }
+        if last.1.elapsed() < Duration::from_secs(1) {
+            continue;
+        }
+        let beat = pulse();
+        if beat != last.0 {
+            last = (beat, Instant::now());
+            continue;
+        }
+        let (patience, what) = if beat == 0 {
+            (START, "did not start")
+        } else {
+            (PATIENCE, "stood still")
+        };
+        if last.1.elapsed() > patience {
+            eprintln!(
+                "sim: the world {what} for {patience:?}; threads that can run:\n{}",
+                crate::proc::runnable()
+            );
+            take_down(&mut child);
+            return 98;
+        }
+    }
+}
+
+fn take_down(child: &mut Child) {
+    let own = own_cpu();
+    for pid in crate::proc::numbers("/proc") {
+        for thread in crate::proc::numbers(&format!("/proc/{pid}/task")) {
+            unsafe {
+                let mut param = libc::sched_param { sched_priority: 0 };
+                libc::sched_getparam(thread, &raw mut param);
+                let mut set = std::mem::zeroed::<libc::cpu_set_t>();
+                libc::sched_getaffinity(thread, size_of_val(&set), &raw mut set);
+                if [WORLD_PRIORITY, PROGRAM_PRIORITY].contains(&param.sched_priority)
+                    && libc::CPU_EQUAL(&set, &own)
+                {
+                    param.sched_priority = 0;
+                    libc::sched_setscheduler(thread, libc::SCHED_OTHER, &raw const param);
+                }
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn own_cpu() -> libc::cpu_set_t {
+    let cpu = std::env::var(CPU).ok().and_then(|cpu| cpu.parse().ok());
+    let mut set = unsafe { std::mem::zeroed::<libc::cpu_set_t>() };
+    unsafe { libc::CPU_SET(cpu.expect("SIM_CPU is a number"), &mut set) };
+    set
+}
+
+fn pulse() -> u64 {
+    let path = c"/dev/shm/w/page";
+    unsafe {
+        let Ok(page) = Page::map(path) else { return 0 };
+        let beat = page.pulse.load(SeqCst);
+        libc::munmap(
+            std::ptr::from_ref(page).cast_mut().cast(),
+            size_of::<Page>(),
+        );
+        beat
+    }
+}
+
+pub(crate) fn behind_all<Out>(wait: impl FnOnce() -> Out) -> io::Result<Out> {
+    priority(libc::SCHED_OTHER, 0)?;
+    let out = wait();
+    real_time(WORLD_PRIORITY)?;
+    Ok(out)
+}
+
+pub(crate) fn real_time(level: i32) -> io::Result<()> {
+    priority(libc::SCHED_FIFO, level)
+}
+
+fn priority(policy: i32, level: i32) -> io::Result<()> {
+    let param = libc::sched_param {
+        sched_priority: level,
+    };
+    check(unsafe { libc::sched_setscheduler(0, policy, &raw const param) })
+}
+
+fn settle_in() -> io::Result<()> {
+    assert_eq!(std::process::id(), 1, "the world runs as process 1");
+    mount(c"proc", c"/proc", 0)?;
+    unsafe {
+        let socket = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
+        check(socket)?;
+        let mut request = std::mem::zeroed::<libc::ifreq>();
+        request.ifr_name[0] = b'l' as i8;
+        request.ifr_name[1] = b'o' as i8;
+        request.ifr_ifru.ifru_flags = (libc::IFF_UP | libc::IFF_RUNNING) as i16;
+        check(libc::ioctl(socket, libc::SIOCSIFFLAGS, &raw const request))?;
+        libc::close(socket);
+
+        let set = own_cpu();
+        check(libc::sched_setaffinity(
+            0,
+            size_of_val(&set),
+            &raw const set,
+        ))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sim29_a_world_takes_the_first_cpu_that_comes_free() {
+        for first in [2, 0] {
+            let folder = tempfile::tempdir().unwrap();
+            let open = |cpu: usize| File::create(folder.path().join(cpu.to_string())).unwrap();
+            let taken: Vec<_> = (0..4).map(open).collect();
+            for file in &taken {
+                file.lock().unwrap();
+            }
+            let locks: Vec<_> = (0..4).map(|cpu| (cpu, open(cpu))).collect();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    std::thread::park_timeout(Duration::from_millis(100));
+                    taken[first].unlock().unwrap();
+                });
+                assert_eq!(first_free(&locks), first);
+            });
+        }
+    }
+}

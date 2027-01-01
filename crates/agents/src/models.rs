@@ -2,6 +2,7 @@ use contracts::project::{Choice, EngineOffer, ModelList, ProjectModels};
 use rpc::{RpcError, code};
 
 use crate::Role;
+pub(crate) use crate::auto_candidates::{auto_candidates, candidates_named};
 use crate::auto_route;
 use crate::claude_code;
 use crate::{agy, codex, opencode};
@@ -81,6 +82,21 @@ pub(crate) fn discard_launch(dir: &std::path::Path, id: &str) -> std::io::Result
     agy::discard(dir, id)
 }
 
+pub fn named(engine: Option<String>) -> Option<String> {
+    engine.map(|id| match (id.as_str(), claude_code::engines().first()) {
+        ("claude", Some((own, _))) => (*own).to_owned(),
+        _ => id,
+    })
+}
+
+fn unlisted(id: &str, engines: &[EngineOffer]) -> RpcError {
+    let ids: Vec<&str> = engines.iter().map(|offer| offer.id.as_str()).collect();
+    invalid(format!(
+        "engine {id:?} is not one the Daemon lists: {}",
+        ids.join(", ")
+    ))
+}
+
 pub(crate) fn adapter(engine: Option<&str>) -> Result<Adapter, RpcError> {
     match engine {
         None => Ok(Adapter::ClaudeCode),
@@ -112,67 +128,6 @@ pub(crate) struct History {
     pub outcomes: std::collections::HashMap<(String, String), auto_route::Outcomes>,
 }
 
-pub(crate) fn auto_candidates(
-    only: impl Fn(&str) -> bool,
-    history: &History,
-    limits: &crate::limits::Limits,
-) -> Vec<auto_route::Candidate> {
-    let mut out = Vec::new();
-    for offer in list()
-        .engines
-        .into_iter()
-        .filter(|offer| offer.id != AUTO && only(&offer.id))
-    {
-        let none = if offer.id == agy::engine().0 {
-            agy::quota_headroom()
-        } else if offer.id == codex::engine().0 {
-            codex::quota_headroom()
-        } else if offer.id == opencode::engine().0 {
-            opencode::quota_headroom()
-        } else {
-            claude_code::quota_headroom()
-        };
-        let effort = offer
-            .efforts
-            .iter()
-            .find(|choice| choice.id == "medium")
-            .or(offer.efforts.first())
-            .map(|choice| choice.id.clone())
-            .unwrap_or_default();
-        for model in &offer.models {
-            let key = (offer.id.clone(), model.id.clone());
-            let group = if offer.id == agy::engine().0 {
-                agy::group_of(&model.id)
-            } else {
-                ""
-            };
-            let reading = limits.reading(&offer.id, group, none);
-            let mut headroom = reading.headroom;
-            if let Some(until) = history.exhausted.get(&key) {
-                headroom.remaining_pct = 0.0;
-                headroom.resets_at = *until / 1000;
-            }
-            let tier = if opencode::is_free(&model.id) {
-                auto_route::Tier::Free
-            } else if reading.read_at.is_none() && limits.reads(&offer.id) {
-                auto_route::Tier::Unread
-            } else {
-                auto_route::Tier::Subscription
-            };
-            out.push(auto_route::Candidate {
-                engine: offer.id.clone(),
-                model: model.id.clone(),
-                effort: effort.clone(),
-                tier,
-                headroom,
-                burn_ratio: reading.burn_ratio,
-                outcomes: history.outcomes.get(&key).copied().unwrap_or_default(),
-            });
-        }
-    }
-    out
-}
-
 pub(crate) fn default_order() -> Vec<String> {
     claude_code::engines()
         .iter()
@@ -195,6 +150,7 @@ pub(crate) fn ordered(kept: &[String]) -> Vec<String> {
     order
 }
 
+#[cfg(test)]
 pub(crate) fn route_auto(
     class: auto_route::WorkClass,
     order: &[String],
@@ -202,8 +158,19 @@ pub(crate) fn route_auto(
     history: &History,
     limits: &crate::limits::Limits,
 ) -> Result<Resolved, RpcError> {
-    let candidates = auto_candidates(only, history, limits);
-    match auto_route::auto_route(class, order, &candidates) {
+    route_named(class, order, only, None, history, limits)
+}
+
+pub(crate) fn route_named(
+    class: auto_route::WorkClass,
+    order: &[String],
+    only: impl Fn(&str) -> bool,
+    named: Option<(&str, Option<&str>)>,
+    history: &History,
+    limits: &crate::limits::Limits,
+) -> Result<Resolved, RpcError> {
+    let candidates = candidates_named(only, named, history, limits);
+    match auto_route::auto_route(class, order, &candidates, limits.now()) {
         Ok(routed) => {
             let pick = candidates
                 .get(routed.index)
@@ -280,16 +247,23 @@ pub fn check_listed(
     model: Option<&str>,
     effort: Option<&str>,
 ) -> Result<(), RpcError> {
-    let engines = list().engines;
-    let offer = match engine {
+    check_in(&list().engines, engine, model, effort)
+}
+
+fn check_in(
+    engines: &[EngineOffer],
+    engine: Option<&str>,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(), RpcError> {
+    let named = named(engine.map(str::to_owned));
+    let offer = match named.as_deref() {
         None => engines.first(),
         Some(id) => engines.iter().find(|offer| offer.id == id),
     }
-    .ok_or_else(|| {
-        invalid(match engine {
-            Some(id) => format!("engine {id:?} is not one the Daemon lists"),
-            None => "the Daemon lists no Engine".to_owned(),
-        })
+    .ok_or_else(|| match engine {
+        Some(id) => unlisted(id, engines),
+        None => invalid("the Daemon lists no Engine".to_owned()),
     })?;
     for (what, id, listed) in [
         ("model", model, &offer.models),
@@ -310,10 +284,13 @@ pub fn check_listed(
             } else {
                 String::new()
             };
-            let why = if why.is_empty() {
-                why
-            } else {
+            let why = if !why.is_empty() {
                 format!("; {why}")
+            } else if what == "model" && offer.id == opencode::engine().0 {
+                opencode::unlisted_provider(id, &offered)
+                    .map_or_else(String::new, |line| format!("; {line}"))
+            } else {
+                why
             };
             return Err(invalid(format!(
                 "{what} {id:?} is not one the Engine lists: {}{why}",
@@ -402,10 +379,9 @@ pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -
 }
 
 pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
-    match engine {
-        Some(id) if !list().engines.iter().any(|offer| offer.id == id) => Err(invalid(format!(
-            "engine {id:?} is not one the Daemon lists"
-        ))),
+    let engines = list().engines;
+    match named(engine.map(str::to_owned)).as_deref() {
+        Some(id) if !engines.iter().any(|offer| offer.id == id) => Err(unlisted(id, &engines)),
         _ => Ok(()),
     }
 }
@@ -767,6 +743,56 @@ mod tests {
         assert_eq!(pair.effort, None);
     }
 
+    fn listed_opencode() -> Vec<EngineOffer> {
+        let ids = [
+            "google-ai-plan/gemini-4-neon",
+            "ollama/qwen4",
+            "opencode-go/glm-5.4",
+            "opencode/iceman-free",
+        ];
+        vec![EngineOffer {
+            id: "opencode".to_owned(),
+            label: "OpenCode".to_owned(),
+            models: choices(ids.map(|id| (id, id))),
+            efforts: Vec::new(),
+        }]
+    }
+
+    #[test]
+    fn up12911a_an_unlisted_provider_is_named_in_the_refusal() {
+        let id = "openrouter/z-ai/glm-5.3:free";
+        let err = check_in(&listed_opencode(), Some("opencode"), Some(id), None).unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(err.message.contains(id));
+        assert!(
+            err.message
+                .contains("opencode-go/glm-5.4, opencode/iceman-free")
+        );
+        assert!(err.message.contains(
+            "provider \"openrouter\" lists no Model; providers listed: google-ai-plan, ollama, opencode-go, opencode"
+        ));
+    }
+
+    #[test]
+    fn up12911b_a_listed_provider_or_a_bare_id_gets_no_provider_line() {
+        let engines = listed_opencode();
+        for id in ["opencode-go/glm-9", "glm-5.4"] {
+            let err = check_in(&engines, Some("opencode"), Some(id), None).unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS);
+            assert!(err.message.contains("is not one the Engine lists"));
+            assert!(!err.message.contains("lists no Model"), "{id}");
+        }
+        assert!(
+            check_in(
+                &engines,
+                Some("opencode"),
+                Some("opencode-go/glm-5.4"),
+                None
+            )
+            .is_ok()
+        );
+    }
+
     #[test]
     fn oa1_models_list_offers_each_adapters_engine() {
         let engines = list().engines;
@@ -853,5 +879,104 @@ mod tests {
         let err = adapter(Some("pi")).unwrap_err();
         assert_eq!(err.code, code::INVALID_PARAMS);
         assert!(err.message.contains("pi"));
+    }
+
+    #[test]
+    fn ar9_opencode_big_pickle_is_not_classified_as_subscription() {
+        let limits = crate::limits::Limits::new(Vec::new());
+        let candidates = auto_candidates(|id| id == "opencode", &History::default(), &limits);
+        let big_pickle = candidates
+            .iter()
+            .find(|c| c.model == "opencode/big-pickle")
+            .unwrap();
+        assert_eq!(big_pickle.tier, auto_route::Tier::PayAsYouGo);
+        assert!(big_pickle.last_resort);
+        let readers: Vec<(&'static str, crate::limits::Reader)> =
+            vec![("claude-code", std::sync::Arc::new(|_| Ok(Vec::new())))];
+        let with_reader = crate::limits::Limits::new(readers);
+        let candidates = auto_candidates(
+            |id| id == "opencode" || id == "claude-code",
+            &History::default(),
+            &with_reader,
+        );
+        let opencode_non_free: Vec<_> = candidates
+            .iter()
+            .filter(|c| c.engine == "opencode" && !opencode::is_free(&c.model))
+            .collect();
+        assert!(!opencode_non_free.is_empty());
+        assert!(
+            opencode_non_free
+                .iter()
+                .all(|c| c.tier == auto_route::Tier::PayAsYouGo)
+        );
+        let claude = candidates
+            .iter()
+            .find(|c| c.engine == "claude-code")
+            .unwrap();
+        assert_eq!(claude.tier, auto_route::Tier::Unread);
+    }
+
+    #[test]
+    fn ar6_claude_opus_falls_back_to_all_models_when_unread() {
+        let readers: Vec<(&'static str, crate::limits::Reader)> =
+            vec![("claude-code", std::sync::Arc::new(|_| Ok(Vec::new())))];
+        let limits = crate::limits::Limits::new(readers);
+        limits.set_now(0);
+        let all = auto_route::Reading::from_windows(
+            &[auto_route::Window {
+                used_pct: 40.0,
+                resets_at: 7 * 24 * 60 * 60,
+                window_secs: 7 * 24 * 60 * 60,
+            }],
+            0,
+            3.0,
+        );
+        limits.settle("claude-code", Ok(vec![(String::new(), all)]), 0);
+        let candidates = auto_candidates(|id| id == "claude-code", &History::default(), &limits);
+        let opus = candidates.iter().find(|c| c.model == "opus").unwrap();
+        assert_eq!(opus.tier, auto_route::Tier::Subscription);
+        assert!((opus.headroom.remaining_pct - 60.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn lc36_an_engine_named_claude_starts_on_claude_code() {
+        assert_eq!(
+            named(Some("claude".to_owned())).as_deref(),
+            Some("claude-code")
+        );
+        assert!(check_engine(Some("claude")).is_ok());
+    }
+
+    #[test]
+    fn lc36_the_model_named_beside_claude_is_checked_against_claude_codes_offer() {
+        assert!(check_listed(Some("claude"), Some("opus"), None).is_ok());
+        let err = check_listed(Some("claude"), Some("nope"), None).unwrap_err();
+        let same = check_listed(Some("claude-code"), Some("nope"), None).unwrap_err();
+        assert_eq!(err.message, same.message);
+    }
+
+    #[test]
+    fn lc36_an_unlisted_engine_fails_naming_the_listed_ids() {
+        for err in [
+            check_engine(Some("gpt")).unwrap_err(),
+            check_listed(Some("gpt"), None, None).unwrap_err(),
+        ] {
+            assert!(
+                err.message
+                    .contains("engine \"gpt\" is not one the Daemon lists")
+            );
+            assert!(err.message.contains("claude-code"));
+        }
+    }
+
+    #[test]
+    fn lc36_claude_code_and_no_engine_are_unchanged() {
+        assert_eq!(
+            named(Some("claude-code".to_owned())).as_deref(),
+            Some("claude-code")
+        );
+        assert_eq!(named(None), None);
+        assert!(check_engine(None).is_ok());
+        assert!(check_listed(None, Some("opus"), None).is_ok());
     }
 }

@@ -562,6 +562,8 @@ async fn past_the_bound() -> (Fixture, String) {
     let node = f.spawn(None, Some("build it")).await.unwrap();
     until_file(&f.dir.path().join("ready")).await;
     until_delivery(&f, &node.id, "uncertain").await;
+    f.until(|tree| status_of(tree, &node.id).kind == Kind::Idle)
+        .await;
     assert!(f.inbox().is_empty());
     let id = node.id.clone();
     (f, id)
@@ -800,7 +802,7 @@ async fn h11_a_slash_command_ignores_acceptance_before_its_write_or_from_another
     assert_eq!(read(&typed(&f)), bytes);
 }
 
-fn verbatim(text: &str) -> String {
+pub(crate) fn verbatim(text: &str) -> String {
     format!("\x1b[200~{text}\x1b[201~\r")
 }
 

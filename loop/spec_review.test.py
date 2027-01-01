@@ -14,11 +14,11 @@ HEAD = 'a' * 40
 class SpecReview(unittest.TestCase):
     def task(self, *files):
         def gh(*args):
-            if args[:2] == ('issue', 'view'):
-                return dict(title='Order', body='Mode: implement')
+            if args[1].endswith('/issues/1'):
+                return dict(title='Order', body='Mode: implement', user=dict(login='saadshahd'))
             return [list(files)]
 
-        view = dict(number=9, state='OPEN', headRefOid=HEAD, isDraft=False, isCrossRepository=False, body='Refs #1\nScenarios: U1\n')
+        view = dict(number=9, state='OPEN', headRefOid=HEAD, isDraft=False, isCrossRepository=False, author=dict(login='app/claude'), body='Refs #1\nScenarios: U1\n')
         with (tempfile.TemporaryDirectory() as root, patch.object(builder, 'ROOT', Path(root)),
               patch.object(builder, 'view', lambda pr: view), patch.object(builder, 'carried', lambda *_: False),
               patch.object(builder.orders, 'gh', gh), patch.object(builder.orders, 'marked', lambda *_: [])):

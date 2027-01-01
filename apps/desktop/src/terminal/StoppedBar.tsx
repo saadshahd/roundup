@@ -8,23 +8,39 @@ import { createAgentRestart } from "../rail/menu/agentRestart";
 import { createModeRestart } from "../rail/menu/modeRestart";
 import { railCommand } from "../rail/railCommands";
 import { isMode } from "../rail/layout";
-import { isYolo } from "../state/doorNode";
+import { isAsleep, isYolo } from "../state/doorNode";
 import { useConnectedProject } from "../state/connectedProject";
 import { railAge } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
+import { QuotaStop } from "./QuotaStop";
 import { copy } from "./copy";
 
 export const StoppedBar = (props: { selected: () => RailNode | null }) => {
   const { rail } = useConnectedProject();
 
-  const stopped = createMemo(() => {
+  const ended = createMemo(() => {
     const node = props.selected();
-    const overview = node?.kind === "agent" ? node.overview : undefined;
 
-    return node && overview !== undefined && rail.exitOf(node) !== null ? { node, id: overview.id, readAt: overview.read_at } : null;
+    return node && !isAsleep(node) && rail.exitOf(node) !== null ? node : null;
   });
 
-  return <Show when={stopped()}>{(s) => <Bar node={s().node} id={s().id} readAt={s().readAt} />}</Show>;
+  const stopped = createMemo(() => {
+    const node = ended();
+    const overview = node?.kind === "agent" ? node.overview : undefined;
+
+    return node && overview !== undefined ? { node, id: overview.id, readAt: overview.read_at } : null;
+  });
+
+  const quota = createMemo(() => {
+    const node = ended();
+
+    return node?.kind === "agent" || node?.kind === "workstream" ? node : null;
+  });
+
+  return <>
+    <Show when={stopped()}>{(s) => <Bar node={s().node} id={s().id} readAt={s().readAt} />}</Show>
+    <Show when={quota()}>{(node) => <QuotaStop node={node()} />}</Show>
+  </>;
 };
 
 const Bar = (props: { node: RailNode; id: string; readAt: number | undefined }) => {

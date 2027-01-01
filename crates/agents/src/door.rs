@@ -20,7 +20,9 @@ impl Shared {
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 let Some(shared) = me.upgrade() else { break };
-                let wanted = shared.on_core(here!(), |shared| shared.scan_wanted()).await;
+                let wanted = shared
+                    .on_state(here!(), |state| state.shared().scan_wanted())
+                    .await;
                 drop(shared);
                 if !wanted && !settling {
                     woken.await;
@@ -28,7 +30,9 @@ impl Shared {
                 }
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
-                settling = shared.on_core(here!(), |shared| shared.scan_wanted()).await;
+                settling = shared
+                    .on_state(here!(), |state| state.shared().scan_wanted())
+                    .await;
                 shared.scan_once().await;
             }
         });
@@ -53,9 +57,9 @@ impl Shared {
 
     pub(super) async fn scan_once(self: &Arc<Self>) {
         let live = self
-            .on_core(here!(), |shared| {
-                let runs = shared.runs();
-                let Ok(mut doors) = shared.scan.doors.lock() else {
+            .on_state(here!(), |state| {
+                let runs = state.runs();
+                let Ok(mut doors) = state.shared().scan.doors.lock() else {
                     log::warn!("agents: the scan doors lock is poisoned");
                     return None;
                 };
@@ -100,8 +104,8 @@ impl Shared {
             })
             .collect();
         let changed: Vec<(String, Vec<Stray>)> = self
-            .on_core(here!(), move |shared| {
-                let mut runs = shared.runs();
+            .on_state(here!(), move |state| {
+                let mut runs = state.runs();
                 let empty: &[Stray] = &[];
                 let any_diff = runs.iter().any(|(id, agent)| {
                     agent.facts.strays.as_slice()
@@ -131,6 +135,7 @@ impl Shared {
 
 pub(super) enum First {
     Saved,
+    Fresh,
     Prompt(String),
     Reserved(String),
 }
@@ -146,8 +151,8 @@ impl Agents {
                 let (watched, expected) = (id.to_owned(), attempt.to_owned());
                 let verdict = self
                     .shared
-                    .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                        let runs = shared.runs();
+                    .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                        let runs = state.runs();
                         match runs.slot(&watched) {
                             Some(Slot::Running(run))
                                 if run.attempt() == expected && !run.ended() && !run.closing() =>
@@ -180,7 +185,7 @@ impl Agents {
         let named = id.to_owned();
         let name = self
             .shared
-            .on_core(here!(), move |shared| shared.rail().name_or_gone(&named))
+            .on_state(here!(), move |state| state.rail().name_or_gone(&named))
             .await?;
         self.shared
             .clone()
@@ -211,7 +216,15 @@ impl Agents {
         self.shared.first_prompt_bound
     }
 
-    pub async fn stop_before_restart(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+    pub async fn stop_before_restart(
+        &self,
+        actor: Actor,
+        id: &str,
+        engine: Option<&str>,
+    ) -> Result<(), RpcError> {
+        models::check_engine(engine)?;
+        self.check_on(engine)?;
+        self.check_installed(engine)?;
         self.shared.stop(actor, id).await
     }
 
@@ -243,11 +256,12 @@ impl Agents {
                 "only a Mode Agent at the root or under its root starter can be restarted",
             ));
         }
+        let same = params.engine.is_none() || params.engine == parked.engine();
         let params = StartDoorParams {
             prompt: None,
             id: id.to_owned(),
-            model: parked.model().or(params.model.clone()),
-            effort: parked.effort(),
+            model: parked.model().filter(|_| same).or(params.model.clone()),
+            effort: parked.effort().filter(|_| same),
             permission_mode: params
                 .permission_mode
                 .or_else(|| self.launcher.selected_permission_mode(id)),
@@ -287,26 +301,7 @@ impl Agents {
             .adapter_of(id)
             .await
             .is_ok_and(models::Adapter::delivers_prompt);
-        let started = async {
-            loop {
-                let observed = self.shared.events.observed.notified();
-                let (watched, expected) = (id.to_owned(), attempt.clone());
-                let seen = self
-                    .shared
-                    .on_core(here!(), move |shared| {
-                        matches!(
-                            shared.runs().slot(&watched),
-                            Some(Slot::Running(run)) if run.attempt() == expected
-                                && if carried { run.answers_launch() } else { run.session_started().is_some() }
-                        )
-                    })
-                    .await;
-                if seen {
-                    return;
-                }
-                observed.await;
-            }
-        };
+        let started = self.launch_answered(id, &attempt, carried);
         if tokio::time::timeout(bound, started).await.is_err() {
             let cause = format!(
                 "{id}: Mode Agent did not start a session within {}s",
@@ -334,6 +329,27 @@ impl Agents {
         })
     }
 
+    async fn launch_answered(&self, id: &str, attempt: &str, carried: bool) {
+        loop {
+            let observed = self.shared.events.observed.notified();
+            let (watched, expected) = (id.to_owned(), attempt.to_owned());
+            let seen = self
+                .shared
+                .on_state(here!(), move |state| {
+                    matches!(
+                        state.runs().slot(&watched),
+                        Some(Slot::Running(run)) if run.attempt() == expected
+                            && if carried { run.answers_launch() } else { run.session_started().is_some() }
+                    )
+                })
+                .await;
+            if seen {
+                return;
+            }
+            observed.await;
+        }
+    }
+
     pub(super) async fn start_door(
         &self,
         ctx: &Ctx,
@@ -347,6 +363,23 @@ impl Agents {
         let first = params.prompt.take().map_or(First::Saved, First::Prompt);
         self.start_with_role(ctx, params, first, true, Role::Door, NodeKind::Workstream)
             .await
+    }
+
+    pub(super) async fn start_door_fresh(
+        &self,
+        ctx: &Ctx,
+        params: StartDoorParams,
+        prompt: Option<String>,
+    ) -> Result<RailNode, RpcError> {
+        self.start_with_role(
+            ctx,
+            params,
+            prompt.map_or(First::Fresh, First::Prompt),
+            true,
+            Role::Door,
+            NodeKind::Workstream,
+        )
+        .await
     }
 
     #[async_recursion::async_recursion]
@@ -369,17 +402,18 @@ impl Agents {
         kind: NodeKind,
     ) -> Result<RailNode, RpcError> {
         let size = self.terminal_size(cols, rows)?;
+        let engine = models::named(engine);
         models::check_engine(engine.as_deref())?;
         self.check_on(engine.as_deref())?;
         models::check_permissions(&ctx.actor, permission_mode)?;
-        let _lifecycle = self.shared.door_lifecycle.read().await;
+        let lifecycle = self.shared.door_lifecycle.read().await;
         let id = id.as_str();
         let agent = crate::rail::agent_id(id)?;
         let wire = id.to_owned();
         let (saved, parked) = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let rail = state.rail();
                 let parked = rail.node(agent)?;
                 if parked.kind() != kind {
                     return Err(RpcError::conflict(format!(
@@ -397,12 +431,13 @@ impl Agents {
         } else {
             named_engine.clone().or_else(|| parked.engine())
         };
-        let (model, effort) = if !saved && !own {
+        let same = named_engine.is_none() || named_engine == parked.engine();
+        let (model, effort) = if !saved && !own && same {
             (parked.model(), parked.effort())
         } else {
             (model, effort)
         };
-        let pair = self.choose(role, engine, model, effort)?;
+        let pair = self.choose(role, engine, model, effort).await?;
         if resumes {
             if own {
                 let current = models::current();
@@ -425,8 +460,8 @@ impl Agents {
                     pair.route_reason.clone(),
                 );
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().set_pair(
+                    .on_state(here!(), move |state| {
+                        state.rail().set_pair(
                             agent,
                             written_engine.as_deref(),
                             written_model.as_deref(),
@@ -441,29 +476,35 @@ impl Agents {
                 .await;
         }
         let carried = models::adapter(Some(&pair.engine))?.delivers_prompt();
+        let given = role == Role::Door && matches!(&first, First::Prompt(text) if !text.is_empty());
         let first = match first {
-            First::Saved => None,
+            First::Saved | First::Fresh => None,
             First::Reserved(_) if !carried => Some(String::new()),
             First::Prompt(text) | First::Reserved(text) => Some(text),
         };
         if self.attach_live(id).await {
             ctx.emit(EventData::RailChanged);
+            if given {
+                return Err(RpcError::conflict(format!(
+                    "{id} is already active; its prompt was not delivered"
+                )));
+            }
             return self.shared.node_on_core(id).await;
         }
         let listed = self.shared.terminals.list().await;
         let (wire, now) = (id.to_owned(), self.now());
         let attempt = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let id = wire.as_str();
-                let mut rail = shared.rail();
+                let mut rail = state.rail();
                 let node = rail.node(agent)?;
                 if node.kind() != kind {
                     return Err(RpcError::conflict(format!(
                         "{id} has the wrong Rail kind for this start"
                     )));
                 }
-                let mut runs = shared.runs();
+                let mut runs = state.runs();
                 if let Some(slot) = runs.slot(id) {
                     let live = match slot {
                         Slot::Running(run) => {
@@ -489,13 +530,14 @@ impl Agents {
                     pair.route_reason.as_deref(),
                 )?;
                 let attempt = rail.allocate_attempt(agent)?;
-                shared.wiring.note_start(&pair.engine, now)?;
-                shared.events.observed.notify_waiters();
+                state.shared().wiring.note_start(&pair.engine, now)?;
+                state.shared().events.observed.notify_waiters();
+                state.shared().clear_launch_stop(id);
                 runs.put(
                     id,
                     Slot::Starting {
                         attempt: attempt.clone(),
-                        since: (shared.clock)(),
+                        since: (state.shared().clock)(),
                         named: false,
                         parked: VecDeque::new(),
                     },
@@ -526,9 +568,9 @@ impl Agents {
         {
             let (wire, started) = (id.to_owned(), attempt);
             self.shared
-                .on_core(here!(), move |shared| -> Result<(), RpcError> {
-                    let mut rail = shared.rail();
-                    let mut runs = shared.runs();
+                .on_state(here!(), move |state| -> Result<(), RpcError> {
+                    let mut rail = state.rail();
+                    let mut runs = state.runs();
                     if runs
                         .slot(&wire)
                         .is_some_and(|slot| slot.attempt() == started)
@@ -543,6 +585,32 @@ impl Agents {
             return Err(err);
         }
         ctx.emit(EventData::RailChanged);
+        drop(lifecycle);
+        if given {
+            let outcome = if carried {
+                let answered = self.launch_answered(id, &attempt, true);
+                tokio::time::timeout(self.shared.first_prompt_bound, answered)
+                    .await
+                    .map_or(FirstSteerCompletion::Uncertain, |()| {
+                        FirstSteerCompletion::Submitted
+                    })
+            } else {
+                self.first_steer_completion(id, &attempt).await?
+            };
+            match outcome {
+                FirstSteerCompletion::Submitted => {}
+                FirstSteerCompletion::Refused => {
+                    return Err(RpcError::not_accepted(format!(
+                        "{id} started, but its prompt was not delivered; send it again"
+                    )));
+                }
+                FirstSteerCompletion::Uncertain => {
+                    return Err(RpcError::unknown_outcome(format!(
+                        "{id} started, but its prompt has no receipt"
+                    )));
+                }
+            }
+        }
         self.shared.node_on_core(id).await
     }
 }

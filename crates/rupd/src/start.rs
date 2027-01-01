@@ -13,6 +13,13 @@ const LOCK_WAIT: Duration = Duration::from_secs(9);
 
 pub fn start() -> io::Result<()> {
     let begun = std::time::Instant::now();
+    #[cfg(target_os = "macos")]
+    if let Err(err) = native::allow_raised_threads() {
+        let _ = writeln!(
+            io::stderr(),
+            "rupd: threads stay at default priority: {err}"
+        );
+    }
     let workers = std::thread::available_parallelism().map_or(1, usize::from);
     let started = std::sync::atomic::AtomicUsize::new(0);
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -196,6 +203,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     daemon.end_snoozes();
     daemon.save_drafts();
     daemon.delete_leftover_worktrees();
+    daemon.resume_removals();
     tokio::spawn(crate::drain::run(root, path.clone()));
     if !attached {
         return crate::connection::serve_watched(listener, daemon, running).await;

@@ -61,6 +61,16 @@ pub(crate) fn pr_alias(method: &str, mut params: Value) -> Result<Value, RpcErro
     }
 }
 
+fn whose_number(err: RpcError, kind: &str, number: &str) -> RpcError {
+    if err.code != code::NOT_FOUND {
+        return err;
+    }
+    RpcError::not_found(format!(
+        "{}; no {kind} {number} exists in this Project's repository (the number is GitHub's, not an Agent's id)",
+        err.message
+    ))
+}
+
 fn first_line(stderr: &str) -> String {
     first_line_hiding(stderr, secret_values())
 }
@@ -282,7 +292,8 @@ impl Daemon {
                 &["pr", "view", number, "--json", PR_FIELDS],
                 None,
             )
-            .await?,
+            .await
+            .map_err(|err| whose_number(err, "PR", number))?,
         )?;
         Ok(Pr {
             number: raw.number,
@@ -304,7 +315,8 @@ impl Daemon {
                 &["issue", "view", number, "--json", ISSUE_FIELDS],
                 None,
             )
-            .await?,
+            .await
+            .map_err(|err| whose_number(err, "Issue", number))?,
         )?;
         Ok(Issue {
             number: raw.number,
@@ -356,7 +368,8 @@ impl Daemon {
             &["pr", "edit", &n, "--body-file", "-"],
             Some(&p.body),
         )
-        .await?;
+        .await
+        .map_err(|err| whose_number(err, "PR", &n))?;
         self.pr_now(&n).await
     }
 
@@ -510,7 +523,9 @@ impl Daemon {
         } else {
             &["pr", "merge", n, "--auto", "--merge"]
         };
-        gh(&self.project, args, None).await?;
+        gh(&self.project, args, None)
+            .await
+            .map_err(|err| whose_number(err, "PR", n))?;
         self.pr_now(n).await
     }
 }
@@ -907,6 +922,47 @@ pub(crate) mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.code, code::NOT_FOUND);
+    }
+
+    async fn missing(method: &str) -> (RpcError, String) {
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(
+            bin.path(),
+            "echo 'Could not resolve to a PullRequest with the number of 1218.' >&2; exit 1",
+        );
+        FAKE.with(|f| *f.borrow_mut() = Some(fake));
+        let daemon = crate::tests::daemon_in(project.path());
+        let err = call(&daemon, method, json!({"number": 1218, "body": "b"}))
+            .await
+            .unwrap_err();
+        (err, argv(&bin))
+    }
+
+    #[tokio::test]
+    async fn a5168j_a_missing_pr_says_the_number_is_githubs_not_an_agent_id() {
+        for method in [
+            "github.prGet",
+            "github.prReady",
+            "github.prAutoMerge",
+            "github.prSetBody",
+        ] {
+            let (err, argv) = missing(method).await;
+            assert_eq!(err.code, code::NOT_FOUND, "{method}");
+            assert!(err.message.contains("Could not resolve"), "{method}");
+            assert!(err.message.contains("no PR 1218 exists"), "{method}");
+            assert!(err.message.contains("not an Agent's id"), "{method}");
+            assert_eq!(argv.lines().count(), 1, "{method}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a5168j_a_missing_issue_says_the_same() {
+        let (err, argv) = missing("github.issueGet").await;
+        assert_eq!(err.code, code::NOT_FOUND);
+        assert!(err.message.contains("no Issue 1218 exists"));
+        assert!(err.message.contains("not an Agent's id"));
+        assert_eq!(argv.lines().count(), 1);
     }
 
     #[allow(clippy::disallowed_methods)]

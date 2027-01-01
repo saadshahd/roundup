@@ -28,6 +28,8 @@ mod gt50_close_tests;
 #[cfg(test)]
 mod gt51_loss_tests;
 #[cfg(test)]
+mod gt52_click_cursor_tests;
+#[cfg(test)]
 mod gt7_link_tests;
 #[cfg(test)]
 mod gtc1_command_list_tests;

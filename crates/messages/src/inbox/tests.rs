@@ -53,17 +53,21 @@ pub(crate) struct BatchInbox {
     pub batches: Mutex<Vec<Vec<Written>>>,
     pub fail: AtomicBool,
     pub stale: AtomicBool,
+    pub session: Mutex<Option<String>>,
 }
 
 #[async_trait]
 impl NoteInbox for BatchInbox {
+    async fn session(&self, _: &str) -> Option<String> {
+        lock(&self.session).clone()
+    }
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
     fn fact_is_stale(&self, _: &str, _: &str) -> bool {
         self.stale.load(Ordering::SeqCst)
     }
-    fn write(&self, _: &str, notes: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, notes: &[Entry]) -> Result<(), Inbox> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(Inbox::Missing);
         }
@@ -148,7 +152,7 @@ impl NoteInbox for TwoDoors {
     fn in_reach(&self, door: &str, job: &str) -> bool {
         job.starts_with(&door[..1])
     }
-    fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
+    async fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
         Ok(())
     }
 }
@@ -258,6 +262,53 @@ async fn b5763c_reopen_closes_a_known_inflight_repeat_without_a_write() {
         }
     }
     assert_eq!(delivered, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn b5763e_a_new_attempt_of_the_session_takes_an_equal_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, rail, inbox) = setup(dir.path());
+    *lock(&inbox.session) = Some("same-session".into());
+    let first = pending(&messages, &Actor::user(), "go on");
+    send(
+        &messages.inner,
+        "m",
+        (1, 2),
+        Pick::Next,
+        vec![first.clone()],
+        Inbox::Ok,
+    )
+    .await
+    .unwrap();
+    messages.confirm_inbox("m", &[first.id]);
+
+    lock(&rail.nodes)[0].door_mut().unwrap().attempt = contracts::agent::Ordinal::parse("2");
+    lock(&messages.inner.store)
+        .set_generation(
+            "m",
+            store::ReceiverState {
+                attempt: 2,
+                revision: 2,
+                closed_revision: -1,
+                closed: false,
+            },
+        )
+        .unwrap();
+    let again = pending(&messages, &Actor::user(), "go on");
+    lock(&messages.inner.store).bind(again.id, (2, 1)).unwrap();
+    send(
+        &messages.inner,
+        "m",
+        (2, 2),
+        Pick::Next,
+        vec![again.clone()],
+        Inbox::Ok,
+    )
+    .await
+    .unwrap();
+
+    let written: Vec<u32> = lock(&inbox.batches).iter().flatten().map(|w| w.0).collect();
+    assert_eq!(written, [first.id, again.id]);
 }
 
 #[tokio::test(start_paused = true)]

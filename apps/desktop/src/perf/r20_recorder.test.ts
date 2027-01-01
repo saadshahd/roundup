@@ -32,16 +32,28 @@ it("r20_hop_report_accounts_for_the_echo_round_trip", async () => {
   const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
   const recorder = createRecorder(() => at, "test", () => "t-a", () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }));
   const emulator = recorder.createEmulator("t-a");
+  const write = emulator.write;
+  let emitted = 0;
+  let parsed = 0;
+  let caughtUp = () => {};
+
+  emulator.write = (bytes, done) => write(bytes, () => {
+    done?.();
+    parsed += bytes.length;
+    caughtUp();
+  });
   const screens = createRoot(() => createScreens({ ...connected, app: recorder.traced(connected.app) }, () => emulator));
   const host = document.body.appendChild(document.createElement("div"));
 
   screens.show("t-a", host);
   await subscribed(app, "t-a");
-  await new Promise<void>(resolve => emulator.write(new Uint8Array(), resolve));
 
   const output = async (bytes: Uint8Array) => {
+    emitted += bytes.length;
+    const all = new Promise<void>(resolve => { caughtUp = () => { if (parsed === emitted) resolve(); }; });
+
     app.emitBytes("t-a", bytes);
-    await new Promise<void>(resolve => emulator.write(new Uint8Array(), resolve));
+    await all;
   };
 
   let release!: () => void;

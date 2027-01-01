@@ -1,8 +1,10 @@
 import type { RailNode } from "@contracts/agent/RailNode";
-import { isDoor } from "../../state/doorNode";
+import { isAsleep } from "../../state/doorNode";
 import type { AppSeam } from "../../app/seam";
 import { isRunning, type RailState } from "../../state/rail";
 import { railCommand } from "../railCommands";
+import { plainFailure } from "../../app/refusalCopy";
+import { coreFailureText } from "../../coreFailure";
 import { copy } from "../copy";
 
 export const createAgentRestart = (app: AppSeam, rail: RailState, onFailure: (message: string, item?: string) => void) => {
@@ -10,6 +12,7 @@ export const createAgentRestart = (app: AppSeam, rail: RailState, onFailure: (me
 
   const restart = async (node: RailNode, mode: "normal" | "yolo", applied?: () => void): Promise<void> => {
     const id = node.id;
+    const asleep = isAsleep(node);
     const exited = !isRunning(node, rail.exitOf(node));
 
     if (resuming.has(id)) return;
@@ -21,17 +24,19 @@ export const createAgentRestart = (app: AppSeam, rail: RailState, onFailure: (me
     try {
       const outcome = await railCommand(rail, {
         item: id,
+        surface: asleep ? "pane" : "rail",
         draw: () => {
           const release = rail.launch(id);
-          const lift = exited ? rail.drawExit(id, null) : () => {};
+          const lift = exited && !asleep ? rail.drawExit(id, null) : () => {};
 
           return () => { lift(); release(); };
         },
         call: () => app.rpc("agent.resume", { id, mode }),
-        unknown: async () => {
+        unknown: async error => {
           await rail.refresh({ terminals: true });
 
           if (rail.failure() !== null) onFailure(copy.resumeOutcomeUnknownTheDaemonMayHaveResumed, id);
+          else if (asleep && !rail.launching(id) && isAsleep(rail.nodes.find(each => each.id === id))) onFailure(coreFailureText(plainFailure(error)), id);
         },
       });
 

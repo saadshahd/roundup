@@ -5,7 +5,7 @@ import { copy as appCopy } from "./copy";
 import { refusedForNoId } from "./callId";
 import type { OutputMessage, OutputSubscription } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
-import { isDoor } from "../state/doorNode";
+import { doorTerminals, isDoor } from "../state/doorNode";
 
 type Watch = { open: boolean; subscription: OutputSubscription | null };
 
@@ -110,7 +110,7 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
   };
 
   const plan = () => {
-    const panes = new Set(rail.nodes.flatMap((node) => isDoor(node) && node.terminal_id !== null ? [node.terminal_id] : []));
+    const panes = doorTerminals(rail.nodes);
     const wanted = new Set(rail.terminals().filter((terminal) => !panes.has(terminal.id)).map((terminal) => terminal.id));
 
     return {
@@ -128,7 +128,7 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     if (cleared.length) setUnseen(draft => { for (const id of cleared) delete draft[id]; });
   };
 
-  const reconcile = (): void => reconcileTo(plan());
+  const reconcile = (): void => { if (!disposed()) reconcileTo(plan()); };
 
   createEffect(plan, reconcileTo);
 

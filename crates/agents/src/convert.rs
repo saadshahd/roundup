@@ -11,9 +11,9 @@ impl Agents {
         let wire = id.to_owned();
         let live = self
             .shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
                 let id = wire.as_str();
-                let mut rail = shared.rail();
+                let mut rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(id)?)?;
                 if node.kind() != NodeKind::Agent
                     || node.parent.is_some()
@@ -25,7 +25,7 @@ impl Agents {
                         "{id} is not a root Agent with a saved conversation"
                     )));
                 }
-                Ok(matches!(shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended()))
+                Ok(matches!(state.runs().slot(id), Some(Slot::Running(run)) if !run.ended()))
             })
             .await?;
         if live
@@ -38,7 +38,6 @@ impl Agents {
                         conversation: None,
                         fork: false,
                         prompt: None,
-                        tells_own_stop: true,
                         publication: RailPublication::Immediate,
                         mode: Some(ResumeMode::Normal),
                         permission_mode: self.launcher.selected_permission_mode(id),
@@ -49,8 +48,8 @@ impl Agents {
         {
             let wire = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    shared
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    state
                         .rail()
                         .convert_kind(crate::rail::agent_id(&wire)?, false)?;
                     Ok(())
@@ -82,9 +81,9 @@ impl Agents {
         let (wire, name) = (id.clone(), name.to_owned());
         let mode = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let id = wire;
-                let mut rail = shared.rail();
+                let mut rail = state.rail();
                 let agent = rail.node(crate::rail::agent_id(&id)?)?;
                 if agent.kind() != NodeKind::Agent || agent.mode_prompt().is_some() {
                     return Err(RpcError::conflict(format!("{id} is not an ordinary Agent")));
@@ -144,8 +143,8 @@ impl Agents {
         let attribution = start_attribution.clone();
         let mode = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let mut rail = state.rail();
                 let mode = rail.insert_agent(crate::rail::NewAgent {
                     name: &name,
                     start_attribution: attribution.as_ref(),
@@ -184,8 +183,8 @@ impl Agents {
         let wire = id.clone();
         let changed = self
             .shared
-            .on_core(here!(), move |shared| -> Result<bool, RpcError> {
-                let mut rail = shared.rail();
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                let mut rail = state.rail();
                 let node = rail.node(crate::rail::agent_id(&wire)?)?;
                 if node.kind() != NodeKind::Agent
                     || (node.parent.is_some() && (prompt.is_some() || node.mode_prompt().is_none()))

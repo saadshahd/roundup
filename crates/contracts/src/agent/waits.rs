@@ -40,8 +40,41 @@ pub struct Wait {
 pub struct WaitEndParams {
     #[schemars(description = "The waiting Agent; an Agent names only itself.")]
     pub id: String,
-    #[schemars(description = "The Wait's `id` from the Agent's node on `rail.tree`.")]
+    #[serde(deserialize_with = "wait_id")]
+    #[schemars(schema_with = "wait_id_schema")]
+    #[specta(type = String)]
     pub wait: String,
+}
+
+fn wait_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let sent = serde_json::Value::deserialize(deserializer)?;
+    match &sent {
+        serde_json::Value::Number(n) if n.is_u64() => Ok(n.to_string()),
+        serde_json::Value::String(s) if is_wait_id(s) => Ok(s.clone()),
+        _ => Err(serde::de::Error::custom(format!(
+            "wait must be a whole number or a Wait id such as wake:12, not {sent}"
+        ))),
+    }
+}
+
+fn is_wait_id(text: &str) -> bool {
+    let digits = match text.split_once(':') {
+        Some(("wake" | "ask" | "shell" | "todo", rest)) => rest,
+        Some(_) => "",
+        None if text == "background_agents" => return true,
+        None => text,
+    };
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn wait_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "description": "The Wait's `id` from the Agent's node on `rail.tree`: an integer, or a string of digits, optionally after a kind and a colon.",
+        "anyOf": [
+            {"type": "integer", "minimum": 0},
+            {"type": "string", "pattern": "^((wake|ask|shell|todo):)?[0-9]+$|^background_agents$"}
+        ]
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

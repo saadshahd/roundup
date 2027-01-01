@@ -25,7 +25,7 @@ const restart = async (mounted: Awaited<ReturnType<typeof mountBubbles>>, listed
 
 const writes = (mounted: Awaited<ReturnType<typeof mountBubbles>>) => mounted.app.calls.filter(call => call.method === "terminal.write");
 
-beforeEach(() => { window.localStorage.clear(); });
+beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear(); });
 
 afterEach(cleanup);
 
@@ -196,6 +196,8 @@ it("u12649d_focus_follows_the_incarnation_or_leaves_with_it", async () => {
   await waitFor(() => expect(shown()).toEqual({ 1: "cargo test", 2: "zsh" }));
   const ended = mounted.emulators.made.get("1");
 
+  fireEvent.click(needTab("1"));
+  flush();
   ended?.focus();
   flush();
   await restart(mounted);
@@ -205,6 +207,7 @@ it("u12649d_focus_follows_the_incarnation_or_leaves_with_it", async () => {
 });
 
 it("u12649b_input_before_and_during_a_restart_reaches_only_its_own_shell", async () => {
+  placesStorage("/p").write({ 1: { x: 16, y: 16, w: 600, h: 300, min: false }, 2: { x: 32, y: 32, w: 600, h: 300, min: true } });
   const mounted = await mountBubbles("a", [A, B, C]);
 
   await waitFor(() => expect(shown()).toEqual({ 1: "cargo test", 2: "zsh" }));

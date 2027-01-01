@@ -5,6 +5,7 @@ use rpc::code;
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
+use crate::fetches::Fetches;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
@@ -522,9 +523,11 @@ fn track_origin(f: &Fixture) -> PathBuf {
 
 #[tokio::test]
 async fn lr8672e_remove_drops_landed_leftovers_without_a_prompt() {
-    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let fetches = Fetches::new();
+    let f = Fixture::in_git_project("sleep 30", fetches.git());
     let second = track_origin(&f);
     let (id, path, _) = on(&f, None).await;
+    fetches.ended(f.dir.path(), 2).await;
     commit_file(&path, "agent.txt", "a");
     std::fs::write(path.join("loose.txt"), "x").unwrap();
     git(&second, &["fetch", "-q", path.to_str().unwrap(), "HEAD"]);
@@ -540,9 +543,11 @@ async fn lr8672e_remove_drops_landed_leftovers_without_a_prompt() {
 
 #[tokio::test]
 async fn lr8672e_remove_with_an_unlanded_file_saves_it_and_not_what_landed() {
-    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let fetches = Fetches::new();
+    let f = Fixture::in_git_project("sleep 30", fetches.git());
     let second = track_origin(&f);
     let (id, path, branch) = on(&f, None).await;
+    fetches.ended(f.dir.path(), 2).await;
     std::fs::write(path.join("held.txt"), "x").unwrap();
     std::fs::write(path.join("mine.txt"), "y").unwrap();
     std::fs::write(second.join("held.txt"), "x").unwrap();

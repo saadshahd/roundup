@@ -8,6 +8,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use tokio::sync::{OnceCell, Semaphore};
 
 pub const GIT_READS: usize = 4;
+pub const GIT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 pub const FOLDS: usize = 3;
 pub const DELETES: usize = 1;
 pub const PINGS: usize = 1;
@@ -21,20 +22,51 @@ impl Lane {
         Self(Arc::new(Semaphore::new(permits)))
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the lane module owns the raw spawns"
-    )]
     pub async fn joined<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, tokio::task::JoinError> {
         let permit = Arc::clone(&self.0).acquire_owned().await;
+        Self::run(permit, work).await
+    }
+
+    pub async fn joined_within<T: Send + 'static>(
+        &self,
+        wait: std::time::Duration,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<Result<T, tokio::task::JoinError>> {
+        let permit = tokio::time::timeout(wait, Arc::clone(&self.0).acquire_owned())
+            .await
+            .ok()?;
+        Some(Self::run(permit, work).await)
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the lane module owns the raw spawns"
+    )]
+    async fn run<T: Send + 'static>(
+        permit: Result<tokio::sync::OwnedSemaphorePermit, tokio::sync::AcquireError>,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, tokio::task::JoinError> {
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             work()
         })
         .await
+    }
+
+    pub(crate) async fn blocking_within<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, crate::worktree::WorktreeError> {
+        match self.joined_within(GIT_WAIT, work).await {
+            Some(Ok(done)) => Ok(done),
+            Some(Err(err)) => std::panic::resume_unwind(err.into_panic()),
+            None => Err(crate::worktree::WorktreeError::Failed(
+                "the git lane was busy; retry".into(),
+            )),
+        }
     }
 
     pub async fn blocking<T: Send + 'static>(

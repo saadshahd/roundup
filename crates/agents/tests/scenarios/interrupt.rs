@@ -632,3 +632,101 @@ async fn h12701_an_unacknowledged_interrupt_logs_why_the_screen_did_not_end_it()
         "{line}"
     );
 }
+
+async fn delayed(script: &str, delay: Duration) -> (Arc<Fixture>, String) {
+    let mut f = Fixture::running(script);
+    f.agents = f
+        .agents
+        .with_clock(|| 0)
+        .with_interrupt_bound(BOUND)
+        .with_read_delay(delay);
+    let f = Arc::new(f);
+    let node = f.spawn(None, None).await.unwrap();
+    until_file(&f.dir.path().join("ready")).await;
+    signal(&f, &node.id, "UserPromptSubmit").await;
+    (f, node.base.id)
+}
+
+#[tokio::test]
+async fn h13345_a_screen_read_that_completes_after_the_bound_still_ends_the_turn() {
+    let (f, id) = delayed(QUIET, BOUND + BOUND / 2).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(reply, Value::Null);
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h13345_a_running_screen_is_not_extended_and_a_late_read_that_still_runs_fails() {
+    let (f, id) = delayed(BUSY, Duration::ZERO).await;
+    let start = std::time::Instant::now();
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(start.elapsed() < BOUND + BOUND / 2, "{:?}", start.elapsed());
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+
+    let (f, id) = delayed(BUSY, BOUND + BOUND / 4).await;
+    let start = std::time::Instant::now();
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(
+        start.elapsed() >= BOUND + BOUND / 4,
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+
+    let (f, id) = delayed(QUIET, BOUND * 5).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let start = std::time::Instant::now();
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(start.elapsed() < BOUND * 3, "{:?}", start.elapsed());
+    let tree = f
+        .until(|tree| status_of(tree, &id).kind == Kind::Idle)
+        .await;
+    assert_eq!(
+        status_of(&tree, &id).finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h13345_an_unacknowledged_interrupt_logs_the_reads_it_completed() {
+    log_to_stderr();
+    let (f, id) = delayed(BUSY, BOUND + BOUND / 4).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    let line = logged()
+        .into_iter()
+        .find(|line| line.contains(&format!("{id}: the title did not change")))
+        .unwrap();
+    assert!(line.contains("reads completed: 1"), "{line}");
+    assert!(line.contains("read pending at the bound: yes"), "{line}");
+    assert!(line.contains("longest read wait: "), "{line}");
+}
+
+#[tokio::test]
+async fn h13354_a_running_screen_read_in_time_is_not_extended_by_a_next_read() {
+    let (f, id) = delayed(BUSY, BOUND * 3 / 5).await;
+    let start = std::time::Instant::now();
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(
+        start.elapsed() < BOUND + BOUND / 10,
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}

@@ -256,14 +256,21 @@ impl ProgramFold {
             Observation::Program { .. } => None,
             Observation::Tick if self.ending == Ending::Running => {
                 let now = (self.clock)();
+                let stall = self.stall_at().filter(|_| self.deferred.is_none());
                 match self.deferred.take_if(|entry| now >= entry.at) {
-                    Some(due) => self.follow(due.shown),
+                    Some(due) => self.follow(due.shown, true),
+                    None if stall.is_some_and(|at| now >= at) => {
+                        self.settle(Kind::Working, crate::STALLED.into(), false)
+                    }
+                    None if self.stalled() => None,
                     None => self.settle_turn(Turn::tick),
                 }
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
                 self.active_at = (self.clock)();
                 self.count_tools(&payload);
+                self.deferred
+                    .take_if(|entry| entry.shown.kind == Kind::Idle);
                 self.settle_turn(|turn, now| turn.hook(&payload, now))
             }
             Observation::ScreenAsked { from, label }
@@ -334,15 +341,25 @@ impl ProgramFold {
         }
     }
 
+    fn stalled(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|s| s.kind == Kind::Working && s.label == crate::STALLED)
+    }
+
+    fn stall_at(&self) -> Option<i64> {
+        self.quiet_since()
+            .filter(|_| !self.stalled())
+            .map(|at| at + crate::STALL_MS)
+    }
+
     fn quiet_since(&self) -> Option<i64> {
-        (self.program_reader.is_some()
-            && self.ending == Ending::Running
-            && self.open_tools == 0
-            && self
-                .status
-                .as_ref()
-                .is_some_and(|status| status.kind == Kind::Working))
-        .then_some(self.active_at)
+        let working = self
+            .status
+            .as_ref()
+            .filter(|status| status.kind == Kind::Working)?;
+        (self.program_reader.is_some() && self.ending == Ending::Running && self.open_tools == 0)
+            .then_some(self.active_at.max(working.since))
     }
 
     fn fold_program(
@@ -386,7 +403,7 @@ impl ProgramFold {
                 self.reported = Some(kind);
                 None
             }
-            ProgramAction::Follow(shown) => self.follow(shown),
+            ProgramAction::Follow(shown) => self.follow(shown, false),
             ProgramAction::Defer(shown, defer_ms) => {
                 let now = (self.clock)();
                 let at = self
@@ -394,7 +411,7 @@ impl ProgramFold {
                     .as_ref()
                     .map_or(now + defer_ms, |entry| entry.at);
                 if now >= at {
-                    return self.follow(shown);
+                    return self.follow(shown, true);
                 }
                 self.deferred = Some(Deferred { at, shown });
                 None
@@ -402,7 +419,7 @@ impl ProgramFold {
         }
     }
 
-    fn follow(&mut self, shown: Shown) -> Option<Status> {
+    fn follow(&mut self, shown: Shown, finishing: bool) -> Option<Status> {
         let now = (self.clock)();
         let before = self.reported.replace(shown.kind);
         let still_busy = matches!(before, Some(Kind::Working | Kind::NeedsYou));
@@ -413,7 +430,7 @@ impl ProgramFold {
             turn.follow(shown, now);
         }
         let shown = turn.shown();
-        self.settle_shown(shown, false)
+        self.settle_shown(shown, finishing)
     }
 
     fn view(&self) -> View {
@@ -436,7 +453,8 @@ impl ProgramFold {
                 .turn
                 .as_ref()
                 .and_then(Turn::look_until)
-                .or(self.deferred.as_ref().map(|entry| entry.at)),
+                .or(self.deferred.as_ref().map(|entry| entry.at))
+                .or(self.stall_at()),
             needs_snapshot: false,
             quiet_since: self.quiet_since(),
             last_signal: self.program_reader.is_some().then_some(self.active_at),

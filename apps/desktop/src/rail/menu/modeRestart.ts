@@ -9,7 +9,7 @@ import type { ExitState, RailState } from "../../state/rail";
 export const createModeRestart = (app: AppSeam, rail: RailState, resume: (node: RailNode, exit: ExitState | null) => void) => {
   const [restarts, setRestarts] = createStore<Record<string, { request: string; pending: boolean } | undefined>>({});
 
-  const restartMode = async (id: string, request = restarts[id]?.request ?? crypto.randomUUID()): Promise<{ kind: "acknowledged" | "pending" } | { kind: "failed" | "unknown"; message: string }> => {
+  const restartMode = async (id: string, request = restarts[id]?.request ?? crypto.randomUUID(), engine?: string): Promise<{ kind: "acknowledged" | "pending" } | { kind: "failed" | "unknown"; message: string }> => {
     let claimed = false;
     setRestarts(entries => { if (!entries[id]?.pending) { entries[id] = { request, pending: true }; claimed = true; } });
 
@@ -19,10 +19,10 @@ export const createModeRestart = (app: AppSeam, rail: RailState, resume: (node: 
       const outcome = await railCommand(rail, {
         item: id,
         draw: () => rail.launch(id),
-        call: () => app.rpc("agent.restartMode", { id, request }),
+        call: () => app.rpc("agent.restartMode", { id, request, ...engine !== undefined && { engine } }),
         terminals: true,
-        retry: () => { void restartMode(id); },
-        retryUnknown: () => { void restartMode(id); },
+        retry: () => { void restartMode(id, undefined, engine); },
+        retryUnknown: () => { void restartMode(id, undefined, engine); },
       });
 
       if (outcome.kind === "applied") {

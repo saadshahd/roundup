@@ -444,12 +444,13 @@ fn hashed_letters(run: &[char]) -> u64 {
 impl Sentence {
     fn is_put(&self) -> bool {
         let marked = |mark: &str| self.marks.contains(&mark);
+        if !marked("asks") || ["heading", "table", "quote"].into_iter().any(marked) {
+            return false;
+        }
         let choices_follow = marked("then list") || marked("then code");
         let flat = flat_straight(&self.text);
         let starts = |word: &str| flat.starts_with(&format!(" {word} "));
-        marked("asks")
-            && !["heading", "table", "quote"].into_iter().any(marked)
-            && (choices_follow || (self.text.contains(QUESTION) && !is_offer(&self.text)))
+        (choices_follow || (self.text.contains(QUESTION) && !is_offer(&self.text)))
             && (has(&flat, &PUTS) || starts("which") || starts("want to"))
             && !has(&flat, &DEPENDS)
     }

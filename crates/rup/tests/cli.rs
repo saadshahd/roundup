@@ -123,13 +123,19 @@ fn command_key(usage: &str) -> String {
 }
 
 fn tool_key(name: &str) -> String {
-    squash(name)
+    squash(if name == "extension_run" {
+        "action_run"
+    } else {
+        name
+    })
 }
 
 #[tokio::test]
 async fn i2_every_spelling_of_help_prints_the_same_text_on_stdout_and_exits_0() {
     let dir = tempfile::tempdir().unwrap();
-    let run = on(&dir.path().join("none"));
+    let socket = dir.path().join("s.sock");
+    let _requests = stand_in(&socket, false, vec![("action.list", json!([]))], &[]);
+    let run = on(&socket);
     let first = run.rup(&[]).await;
     assert_eq!(code(&first), 0);
     assert!(err(&first).is_empty());

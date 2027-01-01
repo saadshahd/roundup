@@ -1,8 +1,9 @@
 import { plainFailure } from "../app/refusalCopy";
-import { isDoor } from "../state/doorNode";
+import { doorTerminals } from "../state/doorNode";
 import * as v from "valibot";
 import { flush } from "solid-js";
 import type { RailNode } from "@contracts/agent/RailNode";
+import type { Numbered } from "../state/renumber";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { ancestorsOf } from "../state/railTopology";
 
@@ -92,8 +93,11 @@ export const defaultPlace = (extent: Extent): Place => {
 
 const placesSchema = v.record(v.string(), v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number(), min: v.boolean(), name: v.optional(v.string()), restore: v.optional(v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number() })) }));
 
+const numberingSchema = v.array(v.object({ id: v.string(), incarnation: v.string() }));
+
 export const placesStorage = (path: string) => {
   const key = `roundup:bubble-places:${path}`;
+  const numberingKey = `roundup:bubble-numbering:${path}`;
 
   return {
     read: (): Record<string, Place> => {
@@ -114,9 +118,24 @@ export const placesStorage = (path: string) => {
         return error instanceof Error ? plainFailure(error) : String(error);
       }
     },
+    numbering: (): Numbered[] => {
+      try {
+        const parsed = v.safeParse(numberingSchema, JSON.parse(window.sessionStorage.getItem(numberingKey) ?? "null"));
+
+        return parsed.success ? parsed.output : [];
+      } catch {
+        return [];
+      }
+    },
+    number: (terminals: readonly Numbered[]): void => {
+      try {
+        window.sessionStorage.setItem(numberingKey, JSON.stringify(terminals.map(({ id, incarnation }) => ({ id, incarnation }))));
+      } catch {}
+    },
     clear: (): void => {
       try {
         window.sessionStorage.removeItem(key);
+        window.sessionStorage.removeItem(numberingKey);
       } catch {}
     },
   };
@@ -174,7 +193,7 @@ export const reconciledPlaces = (
 export const shownFor = (terminals: readonly TerminalInfo[], nodes: readonly RailNode[], selected: string | null): TerminalInfo[] => {
   if (selected === null) return [];
 
-  const panes = new Set(nodes.flatMap((node) => !isDoor(node) || node.terminal_id === null ? [] : [node.terminal_id]));
+  const panes = doorTerminals(nodes);
   const owners = new Set([selected, ...ancestorsOf(nodes, selected).filter((id) => nodes.find((node) => node.id === id)?.kind === "workstream")]);
 
   return terminals.filter((terminal) => terminal.owner !== null && owners.has(terminal.owner) && !panes.has(terminal.id)).toSorted((a, b) => Number(a.id) - Number(b.id));

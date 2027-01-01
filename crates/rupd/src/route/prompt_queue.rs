@@ -19,14 +19,36 @@ impl Daemon {
         self.queue_prompt(conn, params).await
     }
 
-    fn waiting(message: u32) -> Result<Value, RpcError> {
+    fn waiting(message: u32, holder: &str) -> Result<Value, RpcError> {
         rpc::reply(&contracts::agent::PromptReply {
             waiting: Some(true),
             message: Some(message),
             text: Some(format!(
-                "Agent is working and the text is queued as Message {message}; it is written when the Agent is idle."
+                "Agent is {holder} and the text is queued as Message {message}; it is written when the Agent is idle."
             )),
         })
+    }
+
+    async fn status_word(&self, params: &Value) -> String {
+        let id = params.get("id").and_then(Value::as_str);
+        let status = self.rail().await.ok().and_then(|nodes| {
+            nodes
+                .into_iter()
+                .find(|node| Some(node.id.as_str()) == id)
+                .and_then(|node| node.status().cloned())
+        });
+        match status {
+            Some(status)
+                if status.kind == contracts::Kind::Working && status.label == "starting" =>
+            {
+                "starting".to_owned()
+            }
+            Some(status) => serde_json::to_value(status.kind)
+                .ok()
+                .and_then(|word| word.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "working".to_owned()),
+            None => "working".to_owned(),
+        }
     }
 
     async fn pending_prompt(&self, conn: &Conn, params: &Value) -> Result<Option<u32>, RpcError> {
@@ -57,7 +79,7 @@ impl Daemon {
         params: &Value,
     ) -> Result<Value, RpcError> {
         if let Some(first) = self.pending_prompt(conn, params).await? {
-            return Self::waiting(first);
+            return Self::waiting(first, &self.status_word(params).await);
         }
         let queued = self
             .reader()
@@ -72,7 +94,7 @@ impl Daemon {
                 conn.actor.clone(),
             )
             .await?;
-        Self::waiting(queued.id)
+        Self::waiting(queued.id, &self.status_word(params).await)
     }
 
     pub(super) fn typed_waiting(message: u32) -> Result<Value, RpcError> {
@@ -118,7 +140,7 @@ impl Daemon {
         Err(refused.clone())
     }
 
-    pub(super) fn resent_after_restart(
+    pub(super) async fn resent_after_restart(
         &self,
         conn: &Conn,
         after: After,
@@ -161,7 +183,7 @@ impl Daemon {
             });
         if let Some(first) = first {
             return Ok(Some(if prompt {
-                Self::waiting(first.id)
+                Self::waiting(first.id, &self.status_word(params).await)
             } else {
                 rpc::reply(&first)
             }));

@@ -808,10 +808,11 @@ fn scw1_the_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell_call(
     let wrote = |path: &str| Writes {
         paths: vec![format!("/private/tmp/project/{path}")],
         shell: None,
+        ..Writes::default()
     };
     let shell = |end| Writes {
-        paths: Vec::new(),
         shell: Some(end),
+        ..Writes::default()
     };
     assert_eq!(
         read,
@@ -987,4 +988,13 @@ fn qc1_opencode_marks_a_stop_apart_from_a_permission() {
         blocked: None,
     });
     assert!(stop.changed.unwrap().waiting.unwrap().stop);
+}
+
+#[test]
+fn whc1c_the_opencode_plugin_sends_the_before_event_for_its_file_tools() {
+    let id = crate::AgentId::parse("7").unwrap();
+    let script = super::launch::plugin_script("rup", id, "1", None, None, false).unwrap();
+    assert!(script.contains("const WRITERS = [\"write\", \"edit\", \"patch\"];"));
+    assert!(script.contains("!WRITERS.includes(event?.tool)"));
+    assert!(script.contains("ctx.tool?.hook(\"execute.before\""));
 }

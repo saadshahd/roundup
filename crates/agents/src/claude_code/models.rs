@@ -128,10 +128,17 @@ pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
 }
 
 const WINDOW_MS: i64 = 5 * 60 * 60 * 1000;
+const UNIX_SECS_FLOOR: i64 = 1_000_000_000;
+const UNIX_SECS_CEIL: i64 = 100_000_000_000;
 
 pub fn quota_exhausted(payload: &serde_json::Value, now: i64) -> Option<i64> {
-    (payload["hook_event_name"] == "StopFailure" && payload["error"] == "rate_limit")
-        .then(|| payload["resets_at"].as_i64().unwrap_or(now + WINDOW_MS))
+    (payload["hook_event_name"] == "StopFailure" && payload["error"] == "rate_limit").then(|| {
+        match payload["resets_at"].as_i64() {
+            Some(at) if (UNIX_SECS_FLOOR..UNIX_SECS_CEIL).contains(&at) => at * 1000,
+            Some(at) => at,
+            None => now + WINDOW_MS,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -151,5 +158,28 @@ mod tests {
                     .all(|(id, label)| !id.is_empty() && !label.is_empty())
             );
         }
+    }
+
+    #[test]
+    fn u11246f_quota_exhausted_normalizes_unix_seconds_to_milliseconds() {
+        let secs = 1_800_000_000_i64;
+        let payload = serde_json::json!({
+            "hook_event_name": "StopFailure",
+            "error": "rate_limit",
+            "resets_at": secs
+        });
+        assert_eq!(quota_exhausted(&payload, 0), Some(secs * 1000));
+        let ms = secs * 1000;
+        let ms_payload = serde_json::json!({
+            "hook_event_name": "StopFailure",
+            "error": "rate_limit",
+            "resets_at": ms
+        });
+        assert_eq!(quota_exhausted(&ms_payload, 0), Some(ms));
+        let missing = serde_json::json!({
+            "hook_event_name": "StopFailure",
+            "error": "rate_limit"
+        });
+        assert_eq!(quota_exhausted(&missing, 1234), Some(1234 + WINDOW_MS));
     }
 }

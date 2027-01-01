@@ -1,6 +1,7 @@
 use super::*;
 use std::ops::ControlFlow;
 
+use crate::agent::Preface;
 use crate::core::here;
 use crate::first_prompt::FirstNote;
 use crate::steer_error::{SteerError, Typed};
@@ -15,14 +16,20 @@ impl Shared {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
-        let (completion, startup_context) = match self.runs().slot(id) {
-            Some(Slot::Running(run)) if run.attempt() == attempt => {
-                (run.first().completion(), run.startup_context())
-            }
-            _ => return,
-        };
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
+            let probe = (id.clone(), attempt.clone());
+            let Some((completion, startup_context)) = shared
+                .on_state(here!(), move |state| match state.runs().slot(&probe.0) {
+                    Some(Slot::Running(run)) if run.attempt() == probe.1 => {
+                        Some((run.first().completion(), run.startup_context()))
+                    }
+                    _ => None,
+                })
+                .await
+            else {
+                return;
+            };
             let mut prompt = prompt;
             if startup_context {
                 let context = async { shared.wiring.context(shared.tree()?, id.clone()).await };
@@ -46,9 +53,9 @@ impl Shared {
             let delivery = {
                 let (id, attempt) = (id.clone(), attempt.clone());
                 shared
-                    .on_core(here!(), move |shared| {
+                    .on_state(here!(), move |state| {
                         crate::rail::agent_id(&id)
-                            .and_then(|agent| shared.rail().first_instruction(agent, &attempt))
+                            .and_then(|agent| state.rail().first_instruction(agent, &attempt))
                     })
                     .await
             }
@@ -105,12 +112,12 @@ impl Shared {
                     Some(refusal) => {
                         let delivery = delivery.clone();
                         shared
-                            .on_core(here!(), move |shared| match refusal {
-                                None => shared.rail().instruction_state(
+                            .on_state(here!(), move |state| match refusal {
+                                None => state.rail().instruction_state(
                                     &delivery,
                                     contracts::agent::InstructionState::Submitted,
                                 ),
-                                Some(why) => shared.rail().refuse_instruction(&delivery, &why),
+                                Some(why) => state.rail().refuse_instruction(&delivery, &why),
                             })
                             .await
                     }
@@ -155,12 +162,12 @@ impl Shared {
     ) -> Result<u32, SteerError> {
         let (target, wanted) = (id.to_owned(), attempt.map(str::to_owned));
         let (name, terminal_id) = self
-            .on_core(here!(), move |shared| {
-                let name = shared
+            .on_state(here!(), move |state| {
+                let name = state
                     .rail()
                     .name_or_gone(&target)
                     .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-                let terminal_id = match shared.runs().slot(&target) {
+                let terminal_id = match state.runs().slot(&target) {
                     Some(Slot::Running(run))
                         if wanted
                             .as_deref()
@@ -200,7 +207,7 @@ impl Shared {
     /// with a listening inbox, which can come later than `idle` and sends no event of its own.
     async fn wait_for_channel(self: &Arc<Self>, id: &str, attempt: &str) {
         let mcp = self
-            .on_core(here!(), |shared| shared.rail().get_mcp())
+            .on_state(here!(), |state| state.rail().get_mcp())
             .await
             .is_ok_and(|mcp| models::mcp_on(self.mcp_env.as_deref(), mcp.on));
         // A Door's Messages already wait for its Channel (B51), so only an Agent's first prompt
@@ -218,8 +225,8 @@ impl Shared {
                 let observed = self.events.observed.notified();
                 let idle = {
                     let (id, attempt) = (id.to_owned(), attempt.to_owned());
-                    self.on_core(here!(), move |shared| {
-                        let runs = shared.runs();
+                    self.on_state(here!(), move |state| {
+                        let runs = state.runs();
                         runs.agent(&id)
                             .filter(|agent| {
                                 agent.slot.attempt() == attempt
@@ -258,7 +265,7 @@ impl Shared {
                 let observed = self.events.observed.notified();
                 let (target, wanted) = (id.to_owned(), attempt.to_owned());
                 let settled = self
-                    .on_core(here!(), move |shared| match shared.runs().slot(&target) {
+                    .on_state(here!(), move |state| match state.runs().slot(&target) {
                         Some(Slot::Running(run))
                             if run.attempt() == wanted && !run.ended() && !run.closing() =>
                         {
@@ -314,7 +321,7 @@ impl Shared {
     async fn press_enter_once(self: &Arc<Self>, id: &str, terminal_id: &str) {
         let (target, terminal) = (id.to_owned(), terminal_id.to_owned());
         let allowed = self
-            .on_core(here!(), move |shared| match shared.runs().slot(&target) {
+            .on_state(here!(), move |state| match state.runs().slot(&target) {
                 Some(Slot::Running(run)) => {
                     run.terminal_id() == terminal
                         && !run.ended()
@@ -363,12 +370,12 @@ impl Agents {
         let (target, wanted) = (id.to_owned(), attempt.to_owned());
         let (name, subscribed) = self
             .shared
-            .on_core(here!(), move |shared| {
-                let name = shared
+            .on_state(here!(), move |state| {
+                let name = state
                     .rail()
                     .name_or_gone(&target)
                     .map_err(|error| PromptError::Rail(error.into()))?;
-                let runs = shared.runs();
+                let runs = state.runs();
                 let subscribed = match runs.slot(&target) {
                     Some(Slot::Running(run)) if run.attempt() == wanted => {
                         Some(run.first().subscribe())
@@ -421,8 +428,12 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
-    pub fn take_door_interrupt(&self, id: &str) -> bool {
-        self.shared.take_door_interrupt(id)
+    pub async fn take_preface(&self, id: &str) -> Option<&'static str> {
+        let key = id.to_owned();
+        self.shared
+            .on_state(here!(), move |state| state.shared().take_preface(&key))
+            .await
+            .map(Preface::text)
     }
 
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
@@ -431,8 +442,8 @@ impl Agents {
         };
         let (engine, session) = self
             .shared
-            .on_core(here!(), move |shared| {
-                let rail = shared.rail();
+            .on_state(here!(), move |state| {
+                let rail = state.rail();
                 let engine = rail.node(agent).ok().and_then(|node| node.engine());
                 let session = rail.conversation(agent).ok().flatten().map(|(id, _)| id);
                 (engine, session)
@@ -444,7 +455,7 @@ impl Agents {
         let target = id.to_owned();
         let attempt = match self
             .shared
-            .on_core(here!(), move |shared| match shared.runs().slot(&target) {
+            .on_state(here!(), move |state| match state.runs().slot(&target) {
                 Some(Slot::Running(run))
                     if run.side_channel_open()
                         && !run.ended()
@@ -488,8 +499,8 @@ impl Agents {
             opencode::Reply::Unacked(why) => {
                 let target = id.to_owned();
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        if let Some(Slot::Running(run)) = shared.runs().slot_mut(&target)
+                    .on_state(here!(), move |state| {
+                        if let Some(Slot::Running(run)) = state.runs().slot_mut(&target)
                             && run.attempt() == attempt
                         {
                             run.trip_side_channel();
@@ -546,37 +557,6 @@ impl Refusal {
 
 const REFUSAL_LINES: usize = 10;
 
-pub(super) fn door_lined(
-    runs: &mut HashMap<AgentId, Agent>,
-    id: &str,
-    notes: &[claude_code::inbox::Entry],
-) -> Option<Vec<claude_code::inbox::Entry>> {
-    let Some(Slot::Running(run)) = runs.slot_mut(id) else {
-        return None;
-    };
-    if notes.is_empty() || !run.door_interrupted() {
-        return None;
-    }
-    run.set_door_interrupted(false);
-    Some(
-        notes
-            .iter()
-            .enumerate()
-            .map(|(at, note)| claude_code::inbox::Entry {
-                id: note.id,
-                kind: note.kind,
-                from: note.from.clone(),
-                text: if at == 0 {
-                    format!("{DOOR_INTERRUPT_LINE}\n{}", note.text)
-                } else {
-                    note.text.clone()
-                },
-                one_line: note.one_line,
-            })
-            .collect(),
-    )
-}
-
 pub(super) fn inbox_write_lined(
     launcher: &claude_code::Launcher,
     runs: &mut HashMap<AgentId, Agent>,
@@ -584,19 +564,24 @@ pub(super) fn inbox_write_lined(
     notes: &[claude_code::inbox::Entry],
     yolo: bool,
 ) -> Result<Vec<(u32, Vec<u8>)>, contracts::agent::Inbox> {
-    let lined = door_lined(runs, id, notes);
-    let written = launcher.inbox_write(id, lined.as_deref().unwrap_or(notes), yolo);
-    if written.is_err()
-        && lined.is_some()
-        && let Some(Slot::Running(run)) = runs.slot_mut(id)
+    let preface = notes
+        .first()
+        .and(runs.agent_mut(id))
+        .and_then(|agent| agent.facts.preface.take());
+    let mut lined = notes.to_vec();
+    if let (Some(preface), Some(note)) = (preface, lined.first_mut())
+        && !(preface == Preface::Slept && note.from == Actor::user().id)
     {
-        run.set_door_interrupted(true);
+        note.text = format!("{}\n{}", preface.text(), note.text);
+    }
+    let written = launcher.inbox_write(id, &lined, yolo);
+    if written.is_err()
+        && let Some(agent) = runs.agent_mut(id)
+    {
+        agent.facts.preface = preface;
     }
     written
 }
-
-pub const DOOR_INTERRUPT_LINE: &str =
-    "Interrupted by a Door, not the user. This text is the go-ahead.";
 
 impl Shared {
     fn last_screen(&self, terminal_id: &str) -> Vec<String> {
@@ -628,24 +613,31 @@ impl Shared {
 
     async fn name_of(self: &Arc<Self>, id: &str) -> Result<String, crate::rail::error::StoreError> {
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| shared.rail().name_or_gone(&id))
+        self.on_state(here!(), move |state| state.rail().name_or_gone(&id))
             .await
     }
 
-    pub(super) fn take_door_interrupt(&self, id: &str) -> bool {
-        match self.runs().slot_mut(id) {
-            Some(Slot::Running(run)) if run.door_interrupted() => {
-                run.set_door_interrupted(false);
-                true
-            }
-            _ => false,
+    pub(super) fn take_preface(&self, id: &str) -> Option<Preface> {
+        self.runs().agent_mut(id)?.facts.preface.take()
+    }
+
+    pub(super) fn owe_preface(&self, id: &str, preface: Preface) {
+        if let Some(agent) = self.runs().agent_mut(id) {
+            agent.facts.preface = Some(preface);
         }
     }
 
-    fn restore_door_interrupt(&self, id: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.set_door_interrupted(true);
-        }
+    pub(super) async fn drop_slept_line(self: &Arc<Self>, id: &str) {
+        let id = id.to_owned();
+        self.on_state(here!(), move |state| {
+            if let Some(agent) = state.runs().agent_mut(&id) {
+                agent
+                    .facts
+                    .preface
+                    .take_if(|preface| *preface == Preface::Slept);
+            }
+        })
+        .await;
     }
 
     fn refuses_typing(&self, id: &str) -> Option<Kind> {
@@ -684,7 +676,7 @@ impl Shared {
         };
         if first.is_none() && record.is_none() && !verbatim && {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.session_pending(&target))
+            self.on_state(here!(), move |state| state.session_pending(&target))
                 .await
         } {
             return self.queue_before_session(id, text).await;
@@ -706,7 +698,7 @@ impl Shared {
                     retry_enter: record_retry_enter,
                     now: tokio::time::Instant::now(),
                 };
-                self.on_core(here!(), move |shared| Shared::admit(shared, &want))
+                self.on_state(here!(), move |state| Shared::admit(state, &want))
                     .await?
             };
             let mut completion = match admitted {
@@ -722,8 +714,8 @@ impl Shared {
             let (target, attempt, text) = (id.to_owned(), attempt.clone(), text.to_owned());
             let first = first.is_some();
             let revision = record.as_ref().and_then(|r| r.revision.clone());
-            self.on_core(here!(), move |shared| {
-                let mut rail = shared.rail();
+            self.on_state(here!(), move |state| {
+                let mut rail = state.rail();
                 if first {
                     crate::rail::agent_id(&target)
                         .and_then(|id| rail.first_instruction(id, &attempt))
@@ -737,14 +729,16 @@ impl Shared {
             .await
         }
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        let door_line = first.is_none() && record.is_none() && !verbatim && {
+        let preface = if first.is_none() && record.is_none() && !verbatim {
             let target = id.to_owned();
-            self.on_core(here!(), move |shared| shared.take_door_interrupt(&target))
+            self.on_state(here!(), move |state| state.shared().take_preface(&target))
                 .await
+        } else {
+            None
         };
         let lined;
-        let text = if door_line {
-            lined = format!("{DOOR_INTERRUPT_LINE}\n{text}");
+        let text = if let Some(preface) = preface {
+            lined = format!("{}\n{text}", preface.text());
             lined.as_str()
         } else {
             text
@@ -816,16 +810,16 @@ impl Shared {
                 crate::ORDER_RETRIES
             } else {
                 let delivery = delivery.clone();
-                self.on_core(here!(), move |shared| {
-                    shared.rail().note_instruction_try(&delivery)
+                self.on_state(here!(), move |state| {
+                    state.rail().note_instruction_try(&delivery)
                 })
                 .await
                 .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?
             };
             if tries >= crate::ORDER_RETRIES {
                 let (delivery, cause) = (delivery.clone(), error.message.clone());
-                self.on_core(here!(), move |shared| {
-                    shared.rail().refuse_instruction(&delivery, &cause)
+                self.on_state(here!(), move |state| {
+                    state.rail().refuse_instruction(&delivery, &cause)
                 })
                 .await
                 .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
@@ -879,8 +873,8 @@ impl Shared {
                             return Ok(());
                         };
                         let saved = self
-                            .on_core(here!(), move |shared| {
-                                shared.rail().instruction_state(
+                            .on_state(here!(), move |state| {
+                                state.rail().instruction_state(
                                     &delivery,
                                     contracts::agent::InstructionState::Submitted,
                                 )
@@ -897,18 +891,22 @@ impl Shared {
                 }
             }
         };
-        if door_line && matches!(failure, SteerError::Refused(_)) {
-            self.restore_door_interrupt(id);
+        if let (Some(preface), SteerError::Refused(_)) = (preface, &failure) {
+            let target = id.to_owned();
+            self.on_state(here!(), move |state| {
+                state.shared().owe_preface(&target, preface)
+            })
+            .await;
         }
         let name = self.name_of(id).await.unwrap_or(name);
         let ended = {
             let (target, terminal) = (id.to_owned(), terminal_id.clone());
-            self.on_core(here!(), move |shared| {
-                match shared.runs().slot_mut(&target) {
+            self.on_state(here!(), move |state| {
+                match state.runs().slot_mut(&target) {
                     Some(Slot::Running(run)) if run.terminal_id() == terminal => {
                         run.take_steer();
                         // An unacknowledged Steer can release input without a Kind change.
-                        shared.events.observed.notify_waiters();
+                        state.shared().events.observed.notify_waiters();
                         run.ended() || run.closing()
                     }
                     _ => true,

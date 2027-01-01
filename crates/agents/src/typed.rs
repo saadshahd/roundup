@@ -39,9 +39,9 @@ impl Agents {
 
     pub async fn unlocked(&self) {
         self.shared
-            .on_core(here!(), |shared| {
-                drop(shared.rail());
-                drop(shared.runs());
+            .on_state(here!(), |state| {
+                drop(state.rail());
+                drop(state.runs());
             })
             .await;
     }
@@ -74,6 +74,37 @@ impl Agents {
         Ok(door)
     }
 
+    pub async fn door_switches(&self, id: &str, engine: Option<&str>) -> Result<bool, RpcError> {
+        let Some(named) = engine.filter(|named| *named != models::AUTO) else {
+            return Ok(false);
+        };
+        let agent = crate::rail::agent_id(id)?;
+        let named = named.to_owned();
+        self.shared
+            .on_state(here!(), move |state| -> Result<bool, RpcError> {
+                let rail = state.rail();
+                let parked = rail.node(agent)?;
+                let parked_engine = parked.engine().unwrap_or_else(models::current);
+                Ok(parked.kind() == NodeKind::Workstream && named != parked_engine)
+            })
+            .await
+    }
+
+    pub async fn start_switched_door(
+        &self,
+        ctx: &Ctx,
+        start: StartDoorParams,
+        prompt: Option<String>,
+    ) -> Result<RailNode, RpcError> {
+        let id = start.id.clone();
+        self.shared
+            .guard_reach_on_core(&ctx.actor, &id, false)
+            .await?;
+        let door = self.start_door_fresh(ctx, start, prompt).await?;
+        Self::touch_rail(ctx, &id)?;
+        Ok(door)
+    }
+
     pub async fn create_workstream(
         &self,
         ctx: &Ctx,
@@ -96,8 +127,8 @@ impl Agents {
         let attribution = start_attribution.clone();
         let node = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let node = shared.rail().insert_ordered(
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let node = state.rail().insert_ordered(
                     NodeKind::Workstream,
                     &name,
                     parent.as_deref(),
@@ -106,12 +137,12 @@ impl Agents {
                     attribution.as_ref(),
                 )?;
                 if typed {
-                    shared
+                    state
                         .rail()
                         .set_user_named(crate::rail::agent_id(&node.id)?)?;
                 }
                 if let Some(creator) = creator {
-                    shared
+                    state
                         .rail()
                         .set_creator(crate::rail::agent_id(&node.id)?, &creator)?;
                 }
@@ -122,7 +153,7 @@ impl Agents {
         ctx.emit(EventData::RailChanged);
         let id = node.id.clone();
         self.shared
-            .on_core(here!(), move |shared| shared.node(&id))
+            .on_state(here!(), move |state| state.shared().node(&id))
             .await
     }
 
@@ -144,34 +175,27 @@ impl Agents {
         request: contracts::agent::RemoveParams,
     ) -> Result<Option<contracts::agent::Removal>, RpcError> {
         let shared = &self.shared;
-        let contracts::agent::RemoveParams {
-            id,
-            operation,
-            scope,
-        } = request;
+        let contracts::agent::RemoveParams { id, operation, .. } = request;
         if operation.is_some() {
             return Err(RpcError::forbidden(
                 "reversible removal requires the Project Daemon",
             ));
         }
-        let scope = scope.unwrap_or_default();
         let (wire, actor) = (id.clone(), ctx.actor.clone());
-        let kind = shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                shared.guard_reach(&actor, &wire, false)?;
-                Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?.kind())
+        let takes_rows_below = shared
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                state.guard_reach(&actor, &wire, false)?;
+                let rail = state.rail();
+                let kind = rail.node(crate::rail::agent_id(&wire)?)?.kind();
+                Ok(kind == NodeKind::Workstream
+                    || rail
+                        .tree()?
+                        .iter()
+                        .any(|n| n.parent.as_deref() == Some(&wire)))
             })
             .await?;
-        if scope == RemoveScope::All && kind != NodeKind::Workstream {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "scope all requires a Workstream",
-            ));
-        }
-        if kind == NodeKind::Workstream {
-            let removal = shared
-                .remove_workstream(ctx.actor.clone(), &id, scope)
-                .await?;
+        if takes_rows_below {
+            let removal = shared.remove_workstream(ctx.actor.clone(), &id).await?;
             for item in &removal.removed {
                 Self::touch_rail(ctx, &item.id)?;
             }

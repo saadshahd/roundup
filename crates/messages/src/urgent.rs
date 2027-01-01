@@ -33,7 +33,7 @@ impl Messages {
                     lock(&self.inner.urgent).remove(&id);
                     continue;
                 }
-                if lock(&self.inner.typing).contains(&id) {
+                if lock(&self.inner.typing).contains(&id) || store.in_flight(id)? {
                     continue;
                 }
                 if let Some(delivered) = store.deliver_urgent(id)? {
@@ -50,14 +50,12 @@ impl Messages {
         for message in taken {
             ctx.emit(EventData::MessageDelivered(message.into()));
         }
-        if !lines.is_empty()
-            && self
-                .inner
-                .inbox
-                .get()
-                .is_some_and(|inbox| inbox.take_door_interrupt(&p.id))
-        {
-            lines.insert(0, agents::DOOR_INTERRUPT_LINE.to_owned());
+        let preface = match self.inner.inbox.get() {
+            Some(inbox) if !lines.is_empty() => inbox.take_preface(&p.id).await,
+            _ => None,
+        };
+        if let Some(preface) = preface {
+            lines.insert(0, preface.to_owned());
         }
         Ok(contracts::message::Urgent {
             text: lines.join("\n"),

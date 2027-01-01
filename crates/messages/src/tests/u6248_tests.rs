@@ -18,11 +18,11 @@ impl crate::NoteInbox for Gated {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn admits(&self, _: &str, from: &Actor) -> bool {
+    async fn admits(&self, _: &str, from: &Actor) -> bool {
         from.kind == ActorKind::User || self.input_started.load(Ordering::SeqCst)
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 
@@ -151,6 +151,71 @@ async fn eo1a_a_note_the_ended_attempt_never_took_is_written_to_the_next_one() {
         crate::delivery::deliver_pending(inner, "m").await;
     }
     assert_eq!(writes(&inbox), vec![vec![note.id], vec![note.id]]);
+}
+
+#[tokio::test]
+async fn eo1c_a_note_in_flight_at_a_restart_is_delivered_by_its_receipt_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let note = {
+        let (messages, ..) = open(dir.path());
+        let note = pending(&messages, &Actor::daemon(), "from daemon");
+        lock(&messages.inner.store)
+            .record_flight(note.id, note.id)
+            .unwrap();
+        note
+    };
+    let (messages, inbox, _) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let inner = &messages.inner;
+    let status = || lock(&inner.store).get(note.id).unwrap().unwrap().status;
+
+    crate::delivery::deliver_pending(inner, "m").await;
+    crate::delivery::on_status(inner, "m", "1", "3", Kind::Working).await;
+    crate::delivery::deliver_pending(inner, "m").await;
+    assert_eq!(status(), MessageStatus::Pending);
+    assert!(writes(&inbox).is_empty());
+
+    messages.confirm_inbox("m", &[note.id]);
+    assert_eq!(status(), MessageStatus::Delivered);
+}
+
+#[tokio::test]
+async fn eo1c_a_prompt_typed_by_hand_is_not_written_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let (messages, ..) = open(dir.path());
+        messages
+            .hold_typed_prompt(&Actor::user(), "m", "the answer")
+            .await
+            .unwrap();
+    }
+    let (messages, inbox, now) = open(dir.path());
+    for _ in 0..3 {
+        crate::delivery::deliver_pending(&messages.inner, "m").await;
+        now.fetch_add(failure::RECEIPT_GRACE_MS, Ordering::SeqCst);
+    }
+    assert!(writes(&inbox).is_empty());
+    assert_eq!(messages.failure_to_show("m"), Some(failure::UNCONFIRMED));
+}
+
+#[tokio::test]
+async fn eo1d_a_receipt_read_after_the_attempt_ended_stops_the_next_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let note = {
+        let (messages, inbox, _) = open(dir.path());
+        inbox.input_started.store(true, Ordering::SeqCst);
+        let note = pending(&messages, &Actor::daemon(), "from daemon");
+        crate::delivery::deliver_pending(&messages.inner, "m").await;
+        assert_eq!(writes(&inbox), vec![vec![note.id]]);
+        note
+    };
+    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 1));
+    inbox.input_started.store(true, Ordering::SeqCst);
+    messages.confirm_inbox("m", &[note.id]);
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert!(writes(&inbox).is_empty());
+    let read = lock(&messages.inner.store).get(note.id).unwrap().unwrap();
+    assert_eq!(read.status, MessageStatus::Delivered);
 }
 
 #[tokio::test]

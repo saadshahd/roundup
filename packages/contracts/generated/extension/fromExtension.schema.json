@@ -200,6 +200,33 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "left": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "right": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "split"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "text": {
               "type": "string",
               "maxLength": 200
@@ -231,6 +258,28 @@
             "text": {
               "type": "string",
               "maxLength": 200
+            },
+            "quiet": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "error": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "link": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathLink"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "kind": {
               "type": "string",
@@ -330,6 +379,28 @@
               ],
               "maxLength": 1
             },
+            "off": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "main": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "row": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ButtonRow"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "button"
@@ -364,6 +435,16 @@
               "type": [
                 "boolean",
                 "null"
+              ]
+            },
+            "action": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PanelAction"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "kind": {
@@ -556,6 +637,12 @@
               "type": "string",
               "maxLength": 200
             },
+            "off": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "key": {
               "type": [
                 "string",
@@ -680,6 +767,12 @@
               },
               "maxItems": 24
             },
+            "joined": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "path"
@@ -746,6 +839,31 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "summary": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "details"
+            }
+          },
+          "required": [
+            "kind",
+            "summary"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "hints": {
               "type": "array",
               "items": {
@@ -768,11 +886,33 @@
           "additionalProperties": false,
           "properties": {
             "icon": {
-              "$ref": "#/$defs/Icon"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Icon"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "title": {
               "type": "string",
               "maxLength": 200
+            },
+            "second": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
             },
             "children": {
               "type": "array",
@@ -856,7 +996,6 @@
           },
           "required": [
             "kind",
-            "icon",
             "title"
           ]
         },
@@ -1086,6 +1225,9 @@
             "tone": {
               "$ref": "#/$defs/Shade"
             },
+            "copy": {
+              "type": "boolean"
+            },
             "kind": {
               "type": "string",
               "const": "value-chip"
@@ -1231,6 +1373,142 @@
             "recent",
             "earlier"
           ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SelectOption"
+              },
+              "maxItems": 100
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "action": {
+              "$ref": "#/$defs/PanelAction"
+            },
+            "kind": {
+              "type": "string",
+              "const": "select"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "name",
+            "options",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "action": {
+              "$ref": "#/$defs/PanelAction"
+            },
+            "kind": {
+              "type": "string",
+              "const": "toggle"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "name",
+            "on",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 8000
+            },
+            "action": {
+              "$ref": "#/$defs/PanelAction"
+            },
+            "kind": {
+              "type": "string",
+              "const": "text-area"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "name",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "done": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "progress"
+            }
+          },
+          "required": [
+            "kind",
+            "done",
+            "total",
+            "label"
+          ]
         }
       ]
     },
@@ -1242,6 +1520,23 @@
         "red",
         "accent",
         "green"
+      ]
+    },
+    "PathLink": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text",
+        "url"
       ]
     },
     "Tone": {
@@ -1448,6 +1743,28 @@
           "const": "sparkles"
         }
       ]
+    },
+    "ButtonRow": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "side": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "selected": {
+          "type": "boolean"
+        }
+      }
     },
     "Column": {
       "type": "object",
@@ -1891,6 +2208,16 @@
         "mark": {
           "$ref": "#/$defs/PathMark"
         },
+        "keeps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "type": "string",
           "maxLength": 200
@@ -1920,12 +2247,64 @@
             "string",
             "null"
           ],
-          "maxLength": 200
+          "maxLength": 600
+        },
+        "note_link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathLink"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "action": {
           "anyOf": [
             {
               "$ref": "#/$defs/PanelAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "show": {
+          "$ref": "#/$defs/StepShow"
+        },
+        "open": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "button": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepButton"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathFile"
             },
             {
               "type": "null"
@@ -1946,24 +2325,10 @@
         "now-yours",
         "failed",
         "next",
-        "optional"
-      ]
-    },
-    "PathLink": {
-      "type": "object",
-      "properties": {
-        "text": {
-          "type": "string",
-          "maxLength": 200
-        },
-        "url": {
-          "type": "string",
-          "maxLength": 2000
-        }
-      },
-      "required": [
-        "text",
-        "url"
+        "optional",
+        "skipped",
+        "added",
+        "at-fault"
       ]
     },
     "PathAt": {
@@ -2029,7 +2394,75 @@
             "kind",
             "name"
           ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "label"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
         }
+      ]
+    },
+    "StepShow": {
+      "type": "string",
+      "enum": [
+        "always",
+        "open"
+      ]
+    },
+    "StepButton": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "action": {
+          "$ref": "#/$defs/PanelAction"
+        },
+        "after": {
+          "$ref": "#/$defs/ButtonAfter"
+        }
+      },
+      "required": [
+        "label",
+        "action"
+      ]
+    },
+    "ButtonAfter": {
+      "type": "string",
+      "enum": [
+        "text",
+        "note"
+      ]
+    },
+    "PathFile": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text",
+        "path"
       ]
     },
     "FactLine": {
@@ -2038,6 +2471,16 @@
         "label": {
           "type": "string",
           "maxLength": 200
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathLink"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "value": {
           "type": "string",
@@ -2196,6 +2639,23 @@
       "enum": [
         "find",
         "spike"
+      ]
+    },
+    "SelectOption": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "label"
       ]
     }
   },

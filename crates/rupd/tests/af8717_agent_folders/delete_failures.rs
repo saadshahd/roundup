@@ -85,7 +85,7 @@ async fn af8717m_a_delete_that_fails_after_the_folder_went_is_not_a_failure() {
 }
 
 #[tokio::test]
-async fn af8717m_a_delete_that_fails_before_the_folder_went_returns_the_row() {
+async fn rsr1a_a_delete_that_fails_before_the_folder_went_keeps_the_row_gone() {
     let run = Run::start_with(|dir| failing_remove(dir, "")).await;
     let node = agents(&run, 1).await.remove(0);
     let id = node["id"].as_str().unwrap();
@@ -93,14 +93,30 @@ async fn af8717m_a_delete_that_fails_before_the_folder_went_returns_the_row() {
     wait_launched(&folder).await;
     unsaved_work(&folder);
     let before = picture(&folder);
+    let mut events = rpc::Client::connect(&run.daemon.socket).await.unwrap();
+    events.request("events.subscribe", json!({})).await.unwrap();
 
     run.user
         .request("rail.remove", json!({"id": id, "operation": "chosen"}))
         .await
         .unwrap();
     settle(&run, id, false).await;
-    settle(&run, id, true).await;
+    let failed = tokio::time::timeout(Duration::from_secs(15), async {
+        while let Some(event) = events.next_event().await {
+            if let contracts::EventData::RailRemovalFailed { text, .. } = event.data {
+                return Some(text);
+            }
+        }
+        None
+    })
+    .await
+    .unwrap()
+    .expect("one failure line");
 
+    for word in ["folder", "git", "branch"] {
+        assert!(!failed.to_lowercase().contains(word), "{failed}");
+    }
+    assert!(!rail_ids(&run).await.contains(&id.to_owned()));
     assert_eq!(picture(&folder), before);
     assert_eq!(
         saved_tree_files(run.dir.path()),

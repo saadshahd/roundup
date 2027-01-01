@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use contracts::agent::{NodeKind, RemoveScope};
+use contracts::agent::NodeKind;
 use contracts::terminal::ExitedEvent;
 use contracts::{Actor, EventData, Kind};
 
@@ -147,17 +147,12 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
         .unwrap();
     let before = tool_calls(&shared).clone();
 
-    let removal = shared
-        .remove_workstream(Actor::user(), &ws, RemoveScope::This)
-        .await
-        .unwrap();
+    let removal = shared.remove_workstream(Actor::user(), &ws).await.unwrap();
 
     assert!(removal.removed.iter().any(|item| item.id == finished));
-    assert!(removal.kept.iter().any(|item| item.id == living));
-    assert_eq!(
-        shared.node(&living).unwrap().parent.as_deref(),
-        Some(outer.as_str())
-    );
+    assert!(removal.removed.iter().any(|item| item.id == living));
+    assert!(removal.kept.is_empty());
+    assert!(shared.node(&living).is_err());
     assert_eq!(
         shared.node(&survivor).unwrap().parent.as_deref(),
         Some(sibling.as_str())
@@ -165,15 +160,14 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
     let calls = tool_calls(&shared);
     assert!(!calls.contains_key(&ws));
     assert!(!calls.contains_key(&finished));
-    assert_eq!(calls.len(), 2);
-    for id in [&living, &survivor] {
-        assert_eq!(calls.get(id), before.get(id));
-    }
+    assert!(!calls.contains_key(&living));
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls.get(&survivor), before.get(&survivor));
 }
 
 #[tokio::test]
 async fn a16_a_failed_stop_of_a_door_leaves_its_children_in_place() {
-    let shared = shared_with_a_failing_kill();
+    let (_dir, shared) = shared_with_a_failing_kill();
     let group = shared
         .rail()
         .insert(NodeKind::Workstream, "g", None, None)
@@ -202,7 +196,7 @@ async fn a16_a_failed_stop_of_a_door_leaves_its_children_in_place() {
 }
 #[tokio::test]
 async fn a16_a_failed_kill_of_a_terminal_returns_the_error_and_deletes_nothing() {
-    let shared = shared_with_a_failing_kill();
+    let (_dir, shared) = shared_with_a_failing_kill();
     let id = terminal_node(&shared, None);
 
     let err = shared.remove(Actor::daemon(), &id).await.unwrap_err();
@@ -229,7 +223,7 @@ async fn d9_workstream_removal_enters_all_sixteen_stops_before_any_is_released()
         entered,
         release: tokio::sync::Semaphore::new(0),
     });
-    let mut shared = shared_with_a_failing_kill();
+    let (_dir, mut shared) = shared_with_a_failing_kill();
     Arc::get_mut(&mut shared).unwrap().ending.kill = shutdown.clone();
     let ws = shared
         .rail()
@@ -247,8 +241,7 @@ async fn d9_workstream_removal_enters_all_sixteen_stops_before_any_is_released()
             serde_json::json!({"hook_event_name": "SessionEnd"}),
         ));
     }
-    let removal =
-        shared.remove_workstream_with(Actor::daemon(), &ws, RemoveScope::This, |_, _| Ok(()));
+    let removal = shared.remove_workstream_with(Actor::daemon(), &ws, |_, _| Ok(()));
     tokio::pin!(removal);
     tokio::time::timeout(Duration::from_secs(5), async {
         for _ in 0..16 {
@@ -290,7 +283,7 @@ async fn a34_a_failed_stop_waits_for_every_accepted_stop_before_returning() {
         entered,
         release: tokio::sync::Semaphore::new(0),
     });
-    let mut shared = shared_with_a_failing_kill();
+    let (_dir, mut shared) = shared_with_a_failing_kill();
     Arc::get_mut(&mut shared).unwrap().ending.kill = shutdown.clone();
     let ws = shared
         .rail()
@@ -320,11 +313,10 @@ async fn a34_a_failed_stop_waits_for_every_accepted_stop_before_returning() {
         .terminal_id = None;
     let applied = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let applied_by_transaction = applied.clone();
-    let removal =
-        shared.remove_workstream_with(Actor::daemon(), &ws, RemoveScope::This, move |_, _| {
-            applied_by_transaction.store(true, std::sync::atomic::Ordering::SeqCst);
-            Ok(())
-        });
+    let removal = shared.remove_workstream_with(Actor::daemon(), &ws, move |_, _| {
+        applied_by_transaction.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    });
     tokio::pin!(removal);
     for _ in 0..2 {
         tokio::select! {
@@ -417,7 +409,7 @@ async fn a3342a_a_failed_deletion_keeps_the_entries() {
         db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT,'delete refused'); END;").unwrap();
         let error = if let Some(ws) = &ws {
             shared
-                .remove_workstream(Actor::user(), ws, RemoveScope::This)
+                .remove_workstream(Actor::user(), ws)
                 .await
                 .unwrap_err()
         } else {
@@ -429,10 +421,7 @@ async fn a3342a_a_failed_deletion_keeps_the_entries() {
         assert_eq!(tool_calls(&shared), before);
         db.execute_batch("DROP TRIGGER fail_delete").unwrap();
         if let Some(ws) = &ws {
-            shared
-                .remove_workstream(Actor::user(), ws, RemoveScope::This)
-                .await
-                .unwrap();
+            shared.remove_workstream(Actor::user(), ws).await.unwrap();
         } else {
             shared.remove(Actor::user(), &id).await.unwrap();
         }

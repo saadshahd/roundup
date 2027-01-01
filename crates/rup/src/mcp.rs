@@ -15,11 +15,14 @@ use rmcp::model::{
 use rmcp::service::{NotificationContext, RequestContext, RoleServer};
 use rmcp::{ErrorData, ServerHandler, Service, ServiceExt};
 pub(crate) use rpc::CALL_TIMEOUT;
+
+const SPAWN_WORKTREE_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 use rpc::RpcError;
 use schemars::JsonSchema;
 use serde_json::Value;
 
 pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
+pub(crate) const RESTART_WAIT: Duration = Duration::from_secs(45);
 const RECONNECT_STEP: Duration = Duration::from_millis(250);
 
 #[macro_use]
@@ -28,8 +31,8 @@ pub(crate) mod display;
 pub(crate) mod todo_page;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
-    agent_set_order, agent_set_visibility, agent_spawn, agent_wait_end, agent_wake, message_report,
-    todo_list, workstream_clear_finished,
+    agent_set_order, agent_set_visibility, agent_spawn, agent_wait_end, agent_wake, extension_run,
+    message_report, todo_list, workstream_clear_finished,
 };
 
 const TOOLS_TTL_MS: u64 = 3_600_000;
@@ -103,13 +106,14 @@ impl Offered {
 #[derive(Debug)]
 enum Gone {
     Unreachable(String, Option<&'static str>),
+    Denied(String),
     Away,
 }
 
 impl std::fmt::Display for Gone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Gone::Unreachable(why, _) => f.write_str(why),
+            Gone::Unreachable(why, _) | Gone::Denied(why) => f.write_str(why),
             Gone::Away => f.write_str(machine::AWAY),
         }
     }
@@ -467,6 +471,11 @@ impl Shim {
         let socket = self.socket.display();
         let handshake = async {
             let client = rpc::Client::connect(&self.socket).await.map_err(|err| {
+                if err.kind() == std::io::ErrorKind::PermissionDenied {
+                    return Gone::Denied(format!(
+                        "no Daemon at {socket}: the sandbox denied the socket ({err})"
+                    ));
+                }
                 let cause = if self.socket.exists() {
                     "Daemon not answering"
                 } else {
@@ -503,7 +512,7 @@ impl Shim {
                 ConstantBuilder::default()
                     .with_delay(RECONNECT_STEP)
                     .with_max_times(
-                        (RECONNECT_WAIT.as_millis() / RECONNECT_STEP.as_millis()) as usize,
+                        (RESTART_WAIT.as_millis() / RECONNECT_STEP.as_millis()) as usize,
                     ),
             )
             .when(|gone| matches!(gone, Gone::Unreachable(_, _)))
@@ -605,7 +614,7 @@ impl Shim {
         offer: &Offered,
         arguments: Option<JsonObject>,
     ) -> Result<Result<String, RpcError>, Gone> {
-        let params = offer.params(&self.actor.id, arguments);
+        let params = offer.params(&self.actor.id, arguments.clone());
         if machine::active() && machine::WAITS.contains(&&*offer.tool.name) {
             return Ok(
                 match machine::spool(&self.actor.id, offer.method, |_| {
@@ -631,6 +640,9 @@ impl Shim {
             }
         };
         crate::pending::hand_over(&client, &self.socket).await;
+        if offer.method == "action.run" {
+            return Ok(extension_call(&client, &self.actor.id, arguments).await);
+        }
         if offer.delivery == Delivery::WaitsForUser {
             return Ok(client
                 .request(offer.method, &params)
@@ -646,8 +658,8 @@ impl Shim {
             Ok(sent) => sent,
             Err(error) => return Ok(Err(error)),
         };
-        let Ok(result) =
-            tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &sent)).await
+        let bound = call_bound(offer.method, &params);
+        let Ok(result) = tokio::time::timeout(bound, client.request(offer.method, &sent)).await
         else {
             let busy = std::fs::read_to_string(self.socket.with_file_name("hot-cpu"))
                 .ok()
@@ -670,7 +682,7 @@ impl Shim {
             return Ok(Err(RpcError::unknown_outcome(format!(
                 "{} got no answer from the Daemon within {} s; the Daemon is busy and was not heard from{busy}{advice}; the work may still finish{started}",
                 offer.tool.name,
-                CALL_TIMEOUT.as_secs()
+                bound.as_secs()
             ))));
         };
         let result = match result {
@@ -679,6 +691,72 @@ impl Shim {
         };
         Ok(result.map(|result| success_text(offer.method, &display, result)))
     }
+}
+
+fn call_bound(method: &str, params: &Value) -> Duration {
+    let worktree = params.get("worktree").is_some_and(|value| !value.is_null());
+    if method == "agent.spawn" && worktree {
+        SPAWN_WORKTREE_CALL_TIMEOUT
+    } else {
+        CALL_TIMEOUT
+    }
+}
+
+async fn extension_call(
+    client: &rpc::Client,
+    agent: &str,
+    arguments: Option<JsonObject>,
+) -> Result<String, RpcError> {
+    let arguments = Value::Object(arguments.unwrap_or_default());
+    let word = |key: &str| {
+        arguments
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                RpcError::new(
+                    rpc::code::INVALID_PARAMS,
+                    format!("extension_run needs `{key}`, a string"),
+                )
+            })
+    };
+    let (extension, command) = (word("extension")?, word("command")?);
+    let mut args: Vec<contracts::action::ActionPair> = match arguments.get("args") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(args) => serde_json::from_value(args.clone()).map_err(|err| {
+            RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                format!("`args` is a list of {{key, value}} pairs: {err}"),
+            )
+        })?,
+    };
+    let rows = crate::cli::extension::listed(client)
+        .await
+        .map_err(|failure| match failure {
+            crate::cli::Failure::Rpc(err) => err,
+            crate::cli::Failure::Usage(why) | crate::cli::Failure::Gone(why) => {
+                RpcError::new(rpc::code::UNKNOWN_OUTCOME, why)
+            }
+        })?;
+    let names_agent = rows.iter().any(|row| {
+        row.name == format!("{extension}.{command}")
+            && row.args.iter().any(|arg| arg.key == "agent")
+    });
+    if names_agent && !args.iter().any(|pair| pair.key == "agent") {
+        args.push(contracts::action::ActionPair {
+            key: "agent".into(),
+            value: agent.into(),
+        });
+    }
+    if let Some(refused) = crate::cli::extension::refusal(&extension, &command, &args, &rows) {
+        return Err(RpcError::new(rpc::code::INVALID_PARAMS, refused.text));
+    }
+    let run = contracts::action::RunParams {
+        name: format!("{extension}.{command}"),
+        args,
+    };
+    let result = client.request("action.run", &run).await?;
+    Ok(success_text("action.run", &Value::Null, result))
 }
 
 struct CacheHinted(std::sync::Arc<Shim>);
@@ -800,6 +878,7 @@ impl ServerHandler for Shim {
                         let line = cause.map_or(String::new(), |cause| format!("\n{cause}"));
                         format!("{}: {gone}; the call was not sent{line}", request.name)
                     }
+                    Gone::Denied(_) => format!("{}: {gone}; the call was not sent", request.name),
                     Gone::Away => gone.to_string(),
                 };
                 Ok(CallToolResult::error(vec![ContentBlock::text(body)]).into())
@@ -873,6 +952,8 @@ fn offers(door: bool) -> Vec<Offered> {
     offers
 }
 
+#[cfg(test)]
+mod reply_tests;
 #[cfg(test)]
 mod tests;
 

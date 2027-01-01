@@ -43,8 +43,8 @@ impl Agents {
 
     async fn import_listing(&self, found: Listing) -> Result<ImportList, RpcError> {
         self.shared
-            .on_core(here!(), move |shared| {
-                Self::import_listing_on(&shared.rail(), found)
+            .on_state(here!(), move |state| {
+                Self::import_listing_on(&state.rail(), found)
             })
             .await
     }
@@ -111,8 +111,8 @@ impl Agents {
             let wire = ctx.actor.id.clone();
             let node = self
                 .shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?)
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    Ok(state.rail().node(crate::rail::agent_id(&wire)?)?)
                 })
                 .await?;
             let directory = self.dir.join("import-lists");
@@ -131,8 +131,8 @@ impl Agents {
         let wire = agent.to_owned();
         let node = self
             .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                Ok(shared.rail().node(crate::rail::agent_id(&wire)?)?)
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                Ok(state.rail().node(crate::rail::agent_id(&wire)?)?)
             })
             .await?;
         if node.kind() != NodeKind::Agent {
@@ -261,8 +261,8 @@ impl Agents {
                     let source = selection.source.clone();
                     let published = self
                         .shared
-                        .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                            Ok(shared.rail().closed_source(&source)?)
+                        .on_state(here!(), move |state| -> Result<_, RpcError> {
+                            Ok(state.rail().closed_source(&source)?)
                         })
                         .await?
                         .filter(|(_, _, published)| *published);

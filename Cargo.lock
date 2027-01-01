@@ -3382,6 +3382,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "mach2"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "173eb56ebc9c6be115dcacdefc557bd5f7d3692ea44e98dcfc0bd257c6292ab9"
+
+[[package]]
 name = "macro_rules_attribute"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3457,6 +3463,7 @@ dependencies = [
  "serde_json",
  "storage",
  "tempfile",
+ "terminal",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -3596,6 +3603,7 @@ dependencies = [
  "gpu-terminal-host",
  "libc",
  "log",
+ "mach2",
  "muda",
  "objc2",
  "objc2-app-kit",
@@ -3660,6 +3668,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.1.1",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -5096,6 +5105,7 @@ dependencies = [
  "log",
  "memchr",
  "messages",
+ "native",
  "notify",
  "pads",
  "parking_lot",
@@ -5695,6 +5705,37 @@ checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
  "errno",
  "libc",
+]
+
+[[package]]
+name = "sim"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "clap",
+ "futures",
+ "libc",
+ "nix",
+ "rand",
+ "serde_json",
+ "sim-page",
+ "tempfile",
+ "time",
+]
+
+[[package]]
+name = "sim-page"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "sim-shim"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "sim-page",
 ]
 
 [[package]]

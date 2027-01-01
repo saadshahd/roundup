@@ -39,9 +39,10 @@ pub struct BoardItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum BoardOp {
-    Add {
-        item: Box<BoardItem>,
-    },
+    #[schemars(
+        description = "Add `item`, an object holding the item's `id` and Excalidraw `element`."
+    )]
+    Add { item: Box<BoardItem> },
     #[schemars(
         description = "Replace an item's Excalidraw element: a move, resize, reshape, recolour or text edit."
     )]
@@ -50,15 +51,18 @@ pub enum BoardOp {
         #[specta(type = specta_typescript::Unknown)]
         element: Value,
     },
-    Delete {
-        id: String,
-    },
-    Lock {
-        id: String,
-    },
-    Unlock {
-        id: String,
-    },
+    #[schemars(
+        description = "Takes `id` at its top level, as {\"op\":\"delete\",\"id\":\"w1\"}, not inside `item`."
+    )]
+    Delete { id: String },
+    #[schemars(
+        description = "Takes `id` at its top level, as {\"op\":\"lock\",\"id\":\"w1\"}, not inside `item`."
+    )]
+    Lock { id: String },
+    #[schemars(
+        description = "Takes `id` at its top level, as {\"op\":\"unlock\",\"id\":\"w1\"}, not inside `item`."
+    )]
+    Unlock { id: String },
     #[schemars(
         description = "Place a Board library item: its elements become ordinary items you own, with fresh ids and the item's top-left corner at `x`, `y`. `item` is the Library item's id or name; one that names no item, or two, fails with no change."
     )]

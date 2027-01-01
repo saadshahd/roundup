@@ -2,16 +2,14 @@ import { createMemo, createSignal, flush, Show } from "solid-js";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import { Field } from "../ui/Field";
 import { copy } from "./copy";
-import { fileValue, kindValue, moduleKey, noiseKey } from "./ChangedTree";
-import { narrow, OVERVIEW } from "./lens";
-import type { Grouped } from "./modules";
+import { groupKey, narrow, type Grouped } from "./modules";
 
 type Around = {
   files: () => readonly ChangedFile[];
   listing: () => Grouped;
   opened: () => string | undefined;
   view: () => HTMLElement | undefined;
-  focusTree: (key: string) => void;
+  focusTree: (key: string, path?: string) => void;
   treeFocus: () => string | undefined;
   choose: (key: string, file?: string) => void;
 };
@@ -45,7 +43,9 @@ export const createFind = (around: Around) => {
     const tree = list();
 
     if (tree) tree.scrollTop = scrolled;
-    around.focusTree(origin ?? around.opened() ?? OVERVIEW);
+    const back = origin ?? around.opened();
+
+    if (back !== undefined) around.focusTree(back);
   };
 
   const type = (value: string) => {
@@ -54,19 +54,16 @@ export const createFind = (around: Around) => {
   };
 
   const firstRow = () => {
-    const module = grouped().modules[0];
-    const noise = grouped().noise[0];
+    const group = grouped()[0];
 
-    return module ? moduleKey(module.name) : noise ? kindValue(noise.kind) : undefined;
+    return group && groupKey(group);
   };
 
   const firstFile = () => {
-    const module = grouped().modules[0];
-    const noise = grouped().noise[0];
+    const group = grouped()[0];
+    const file = group?.files[0];
 
-    if (module?.files[0]) return { key: moduleKey(module.name), path: module.files[0].path, value: fileValue(moduleKey(module.name), module.files[0].path) };
-
-    return noise?.files[0] ? { key: noiseKey(noise.files[0].path), path: noise.files[0].path, value: noiseKey(noise.files[0].path) } : undefined;
+    return group && file && { key: groupKey(group), path: file.path };
   };
 
   const keys = (event: KeyboardEvent) => {
@@ -88,7 +85,7 @@ export const createFind = (around: Around) => {
       if (hit) {
         around.choose(hit.key, hit.path);
         flush();
-        around.focusTree(hit.value);
+        around.focusTree(hit.key, hit.path);
       }
     }
   };

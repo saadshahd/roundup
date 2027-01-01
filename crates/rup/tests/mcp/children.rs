@@ -351,7 +351,7 @@ async fn u5531a_door_tool_round_trip_and_reopen() {
         .expect("the same child still has its verified Terminal");
     assert!(original_terminal["incarnation"].is_string());
     assert!(original_terminal["program_pid"].is_number());
-    assert_ne!(terminal["incarnation"], original_terminal["incarnation"]);
+    assert_eq!(terminal["incarnation"], original_terminal["incarnation"]);
     assert_eq!(terminal["program_pid"], original_terminal["program_pid"]);
     assert_eq!(terminal["running"], true);
     let original = before
@@ -685,6 +685,30 @@ async fn b11734_message_send_over_the_mcp_transport_says_to_pass_body() {
     assert!(text.contains("missing field `body`"), "{text}");
     assert!(text.contains("-32602"), "{text}");
     assert!(text.contains("words go in `body`"), "{text}");
+    let listed = fx.user.request("message.list", json!({})).await.unwrap();
+    assert!(listed.as_array().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn b13318_message_send_over_the_mcp_transport_says_to_pass_body_and_to() {
+    let fx = b53_fixture().await;
+    let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
+
+    let refused = shim
+        .call(
+            "message_send",
+            json!({"Message": "hi", "Recipient": fx.child}),
+        )
+        .await;
+
+    assert_eq!(refused.is_error, Some(true));
+    let text = refused.content[0].as_text().unwrap().text.clone();
+    assert!(text.contains("missing field `body`"), "{text}");
+    assert!(text.contains("id in `to`"), "{text}");
+    assert!(
+        text.contains("`Message`") && text.contains("`Recipient`"),
+        "{text}"
+    );
     let listed = fx.user.request("message.list", json!({})).await.unwrap();
     assert!(listed.as_array().unwrap().is_empty());
 }

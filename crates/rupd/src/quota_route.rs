@@ -22,7 +22,9 @@ impl Daemon {
         ) else {
             return;
         };
-        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now())
+        let now = self.agents.now();
+        let Some(until) = agents::claude_code::quota_exhausted(payload, now)
+            .or_else(|| agents::agy_quota_exhausted(payload, now))
             .or_else(|| self.agents.note_spent(id, payload))
         else {
             return;
@@ -73,6 +75,9 @@ impl Day {
         let Some((engine, model)) = self.agents.note_quota_exhausted(id, until).await? else {
             return Ok(());
         };
+        if self.agents.is_door(id).await {
+            return Ok(());
+        }
         let _continuing = self.agents.continuing(id);
         let pad = format!("note-{id}");
         let read = self

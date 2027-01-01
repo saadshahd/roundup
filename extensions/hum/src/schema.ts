@@ -68,6 +68,7 @@ const Shipped = z.object({
 	runBranchPrefix: branchPrefix.describe("Each run builds on the branch this prefix and its item id make."),
 	claimPrefix: branchPrefix.describe("A claim is the first push of the branch this prefix and its item id make."),
 	readyLabel: name.describe("The label that marks an issue ready for hum."),
+	reviewCheck: name.describe("The base's required check whose pass on a merged head counts as a review of that change."),
 	mergeMethod: z.enum(MERGE_METHODS).describe("How a released pull request merges."),
 	alwaysPullRequest: z
 		.boolean()
@@ -204,12 +205,19 @@ type Interaction = z.infer<typeof Interaction>;
 const StateMetaFields = z.strictObject({
 	interaction: Interaction.optional(),
 	skip: z.strictObject({ target: name }).optional(),
+	issue: z.enum(["merged", "filed"]).optional(),
+	github: z.literal(true).optional(),
+	lands: z.literal(true).optional(),
+	skippable: z.literal(true).optional(),
+	rule: z.string().optional(),
+	name: z.string().optional(),
 });
 
 const StateMeta = StateMetaFields;
 
 const StateNode = z.strictObject({
 	type: z.enum(["atomic", "final"]).optional(),
+	end: z.enum(["merged", "answer"]).optional(),
 	description: z.string().optional(),
 	tags: z.array(name).optional(),
 	meta: StateMeta.optional(),

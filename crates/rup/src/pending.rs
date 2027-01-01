@@ -20,6 +20,11 @@ fn read(path: &Path) -> Vec<PendingCall> {
 }
 
 pub fn hold(socket: &Path, actor: &Actor, tool: &str, input: &str) {
+    let cause = if socket.exists() {
+        "Daemon not answering"
+    } else {
+        "socket file missing"
+    };
     if actor.kind != ActorKind::Agent {
         return;
     }
@@ -30,8 +35,10 @@ pub fn hold(socket: &Path, actor: &Actor, tool: &str, input: &str) {
             .unwrap_or(0),
         agent: actor.id.clone(),
         tool: tool.to_owned(),
-        error: "no Daemon".to_owned(),
+        error: format!("no Daemon: {cause} at {}", socket.display()),
         input: input.to_owned(),
+        engine: None,
+        model: None,
     });
     let excess = calls.len().saturating_sub(KEEP);
     calls.drain(..excess);

@@ -18,15 +18,15 @@ impl crate::NoteInbox for Flaky {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn previous(&self, _: &str) -> Result<Option<String>, Inbox> {
+    async fn previous(&self, _: &str) -> Result<Option<String>, Inbox> {
         if self.unreadable.load(Ordering::SeqCst) {
             Err(Inbox::Missing)
         } else {
             Ok(None)
         }
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 
@@ -159,11 +159,11 @@ impl crate::NoteInbox for Gated {
     async fn check(&self, _: &str) -> Inbox {
         Inbox::Ok
     }
-    fn admits(&self, _: &str, _: &Actor) -> bool {
+    async fn admits(&self, _: &str, _: &Actor) -> bool {
         self.open.load(Ordering::SeqCst)
     }
-    fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
-        self.inner.write(agent, notes)
+    async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
+        self.inner.write(agent, notes).await
     }
 }
 
@@ -248,7 +248,7 @@ async fn u6296a_a_message_to_a_busy_receiver_shows_its_reason() {
         let got = lock(&inner.store).get(note.id).unwrap().unwrap();
         failure::with_waiting(inner, got).unwrap()
     };
-    assert_eq!(seen.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
+    assert_eq!(seen.waiting.as_deref(), Some(failure::BUSY_WORKING));
     assert_eq!(messages.delivery_failure("m"), None);
     assert!(written(&inbox).is_empty());
 
@@ -279,7 +279,7 @@ async fn u6404a_a_stopped_receiver_gets_its_message_under_a_hold_and_a_running_o
         let got = lock(&inner.store).get(note.id).unwrap().unwrap();
         failure::with_waiting(inner, got).unwrap()
     };
-    assert_eq!(seen.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
+    assert_eq!(seen.waiting.as_deref(), Some(failure::BUSY_WORKING));
     assert!(written(&inbox).is_empty());
 
     let mut waiting = running;
@@ -306,7 +306,7 @@ async fn ts10_a_stalled_receiver_gets_its_message() {
         let got = lock(&inner.store).get(note.id).unwrap().unwrap();
         failure::with_waiting(inner, got).unwrap()
     };
-    assert_eq!(seen.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
+    assert_eq!(seen.waiting.as_deref(), Some(failure::BUSY_WORKING));
     assert!(written(&inbox).is_empty());
 
     working.door_mut().unwrap().status.as_mut().unwrap().label = agents::STALLED.into();
@@ -336,7 +336,7 @@ async fn u6307a_a_busy_receiver_keeps_the_messages_own_reason() {
     };
     assert_eq!(reason(first.id).as_deref(), Some(failure::AWAITING_INPUT));
     assert_eq!(reason(unread.id).as_deref(), Some(failure::UNREADABLE));
-    assert_eq!(reason(plain.id).as_deref(), Some(failure::RECEIVER_BUSY));
+    assert_eq!(reason(plain.id).as_deref(), Some(failure::BUSY_WORKING));
     assert!(written(&inbox).is_empty());
 }
 

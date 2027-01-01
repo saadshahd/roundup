@@ -5,7 +5,9 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 export const childrenOf = (panel: Panel | undefined): string[] => {
 	const root = panel?.elements[panel.root];
 
-	return root?.kind === "stack" ? root.children : [];
+	return root?.kind === "stack" ? root.children.flatMap((id) => { const child = panel?.elements[id];
+
+ return child?.kind === "fold" ? child.children : [id]; }) : [];
 };
 
 const textOf = (element: Element | undefined): string | undefined => (element?.kind === "sentence" ? element.parts.map((part) => part.text).join("") : element?.kind === "chip" || element?.kind === "text" ? element.text : undefined);

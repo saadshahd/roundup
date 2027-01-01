@@ -4,12 +4,14 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
+mod a12862a;
 mod a24;
 mod a26;
 mod a33;
 mod a34;
 mod a8473e;
 mod a8473g;
+mod asl;
 mod ate;
 mod ax11230d;
 mod ay15_restart;
@@ -21,6 +23,7 @@ mod cr8718;
 mod dcl3g;
 mod dcl9;
 mod door;
+mod fetches;
 mod fork_open;
 mod fpc;
 mod g10;
@@ -41,6 +44,8 @@ mod na11639b;
 mod naming;
 mod ny3;
 mod ny4;
+mod oc12963_owned_changes_budget;
+mod oc13154_lane_full;
 mod oc8788_state_held;
 mod orders;
 mod osr;
@@ -64,6 +69,7 @@ mod regenerate_name;
 mod remove;
 pub(crate) mod resume;
 mod resume_worktree_budget;
+mod rl13238_fetch_ref_lock;
 mod rm9142;
 mod rn9318;
 mod rq1;

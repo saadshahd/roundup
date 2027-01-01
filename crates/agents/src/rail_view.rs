@@ -5,31 +5,8 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use super::*;
 use crate::core::here;
 use crate::id::AgentId;
+use crate::shown_status::{asleep_since, shown_status};
 use contracts::agent::{Ordinal, Role};
-
-/// State the Terminal watchers and the RPC calls share.
-/// A33: an `idle` Status of an Agent that waits on blocker `wait` reads `blocked`; every other
-/// Kind keeps its own.
-pub(super) fn waiting_on(status: &Status, wait: Option<u32>) -> Status {
-    match (status.kind, wait) {
-        (Kind::Idle, Some(blocker)) => Status {
-            kind: Kind::Blocked,
-            label: format!("waits on #{blocker}"),
-            since: status.since,
-            finished: status.finished.clone(),
-            waiting: None,
-        },
-        _ => status.clone(),
-    }
-}
-
-pub(super) fn shown_status(
-    status: &Status,
-    wait: Option<u32>,
-    ask: Option<&crate::ask_holder::Hold>,
-) -> Status {
-    crate::ask_holder::shown(&waiting_on(status, wait), ask)
-}
 
 /// A guarded effect keeps Agent locks until its IO finishes. A contending async
 /// worker yields its reactor duties before waiting, so Signals and effect completion
@@ -81,6 +58,12 @@ impl std::ops::Deref for RunsGuard<'_> {
 impl std::ops::DerefMut for RunsGuard<'_> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.shared.rail_view.touch();
+        &mut self.guard
+    }
+}
+
+impl RunsGuard<'_> {
+    fn unmarked(&mut self) -> &mut HashMap<AgentId, Agent> {
         &mut self.guard
     }
 }
@@ -158,6 +141,9 @@ pub(super) struct State {
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
+    rail_reader: Mutex<rail::Rail>,
+    #[cfg(test)]
+    pub(super) build_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     queued: Mutex<VecDeque<Queued>>,
     pub(super) wakes: wakes::Wakes,
     pub(super) snoozes: Arc<tokio::sync::Notify>,
@@ -173,7 +159,12 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(opened: i64, data_dir: PathBuf, launcher: Launcher) -> Self {
+    pub(super) fn new(
+        opened: i64,
+        data_dir: PathBuf,
+        launcher: Launcher,
+        rail_reader: rail::Rail,
+    ) -> Self {
         crate::model_listing::keep_in(&data_dir);
         Self {
             locks: Default::default(),
@@ -184,6 +175,9 @@ impl State {
             view: arc_swap::ArcSwapOption::empty(),
             published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
+            rail_reader: Mutex::new(rail_reader),
+            #[cfg(test)]
+            build_hold: Mutex::new(None),
             queued: Default::default(),
             wakes: Default::default(),
             snoozes: Default::default(),
@@ -276,7 +270,12 @@ impl Shared {
         };
         let wait = agent.facts.wait;
         let before = std::mem::replace(&mut agent.facts.ask, hold);
+        let moved = before != agent.facts.ask;
+        let live = matches!(&agent.slot, Slot::Running(run) if !run.ended());
         self.republish(wire, agent, (wait, before), (wait, agent.facts.ask.clone()));
+        if moved && !live {
+            self.announce(Actor::daemon(), EventData::RailChanged);
+        }
     }
 
     pub(crate) fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) -> bool {
@@ -307,108 +306,6 @@ impl Shared {
         match run.status_event(wire, after) {
             Ok(event) => self.announce(Actor::daemon(), event),
             Err(err) => log::warn!("agents: could not announce {wire}'s wait: {err}"),
-        }
-    }
-
-    fn keep_transcript(&self, id: &str, conversation: &str, cwd: &Path) {
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        let (me, id, conversation, cwd) = (
-            self.me.clone(),
-            id.to_owned(),
-            conversation.to_owned(),
-            cwd.to_path_buf(),
-        );
-        runtime.spawn_blocking(move || {
-            let Some(shared) = me.upgrade() else {
-                return;
-            };
-            let mut moved = shared.read_transcript(&id, &conversation, &cwd);
-            let Some(key) = AgentId::parse(&id) else {
-                return;
-            };
-            let watch = {
-                let runs = shared.runs();
-                runs.get(&key)
-                    .and_then(|agent| agent.facts.transcript.as_ref())
-                    .filter(|transcript| transcript.watch.is_none())
-                    .map(|transcript| transcript.read.clone())
-            };
-            if let Some(read) = watch {
-                let (me, watched, conversation_at, cwd_at) = (
-                    shared.me.clone(),
-                    id.clone(),
-                    conversation.clone(),
-                    cwd.clone(),
-                );
-                let handle = shared.rail_view.launcher.watch_transcript(&read, move || {
-                    if let Some(shared) = me.upgrade()
-                        && shared.read_transcript(&watched, &conversation_at, &cwd_at)
-                    {
-                        shared.bus.emit(Actor::daemon(), EventData::RailChanged);
-                    }
-                });
-                if let Some(agent) = shared.runs().get_mut(&key)
-                    && let Some(transcript) = agent.facts.transcript.as_mut()
-                    && transcript.conversation == conversation
-                {
-                    transcript.watch = handle;
-                }
-                moved |= shared.read_transcript(&id, &conversation, &cwd);
-            }
-            if moved {
-                shared.bus.emit(Actor::daemon(), EventData::RailChanged);
-            }
-        });
-    }
-
-    fn read_transcript(&self, id: &str, conversation: &str, cwd: &Path) -> bool {
-        let Some(key) = AgentId::parse(id) else {
-            return false;
-        };
-        let mut work = {
-            let mut runs = self.runs();
-            let agent = runs.entry(key).or_insert_with(|| Agent {
-                slot: Slot::Gone,
-                facts: crate::agent::Facts::default(),
-            });
-            let transcript = agent.facts.transcript.get_or_insert_with(|| {
-                crate::claude_code::overview_cache::Transcript::new(conversation)
-            });
-            if transcript.conversation != conversation {
-                *transcript = crate::claude_code::overview_cache::Transcript::new(conversation);
-            }
-            if transcript.reading {
-                transcript.dirty = true;
-                return false;
-            }
-            transcript.reading = true;
-            transcript.dirty = false;
-            transcript.read.clone()
-        };
-        let mut moved = false;
-        loop {
-            moved |= self.rail_view.launcher.refresh_transcript(
-                &mut work,
-                cwd,
-                conversation,
-                crate::claude_code::overview_cache::LOOKUP_RETRY,
-            );
-            let mut runs = self.runs();
-            let Some(transcript) = runs
-                .get_mut(&key)
-                .and_then(|agent| agent.facts.transcript.as_mut())
-                .filter(|transcript| transcript.conversation == conversation)
-            else {
-                return moved;
-            };
-            transcript.read = work.clone();
-            if std::mem::take(&mut transcript.dirty) {
-                continue;
-            }
-            transcript.reading = false;
-            return moved;
         }
     }
 
@@ -446,7 +343,7 @@ impl Shared {
     pub(super) fn present(
         &self,
         mut node: RailNode,
-        runs: &HashMap<AgentId, Agent>,
+        runs: &HashMap<AgentId, published::RunSnapshot>,
         rail: &rail::Rail,
         drafts: &HashMap<String, u32>,
         finished: u64,
@@ -477,48 +374,54 @@ impl Shared {
         let Some(door) = node.role.door_mut() else {
             return Ok(node);
         };
+        let (stored_end, stored_status) = (door.ended_by.take(), door.status.take());
         let id = &node.base.id;
-        let entry = runs.agent(id);
+        let entry = AgentId::parse(id).and_then(|key| runs.get(&key));
         let slot = entry
             .map(|agent| &agent.slot)
-            .filter(|slot| !matches!(slot, Slot::Gone));
+            .filter(|slot| !matches!(slot, published::SlotSnapshot::Gone));
         door.final_text = match slot {
-            Some(Slot::Running(run)) => {
-                run.view()
-                    .turn
-                    .as_deref()
-                    .map(|turn| contracts::agent::FinalText {
-                        turn: turn.to_owned(),
-                        attempt: run.attempt().to_string(),
-                        finished: run.view().finished.to_string(),
-                        kind: run.view().final_text,
-                    })
+            Some(published::SlotSnapshot::Running(run)) => {
+                run.turn.as_deref().map(|turn| contracts::agent::FinalText {
+                    turn: turn.to_owned(),
+                    attempt: run.attempt.clone(),
+                    finished: run.finished.to_string(),
+                    kind: run.final_text,
+                })
             }
             _ => None,
         };
         door.status_revision = match slot {
-            Some(Slot::Running(run)) => Some(run.status_revision().clone()),
+            Some(published::SlotSnapshot::Running(run)) => Some(run.status_revision.clone()),
             // B36: inheriting the ended run's revision closes Messages on the new Attempt.
-            Some(Slot::Starting { .. } | Slot::Resuming { .. }) => Some(Ordinal::first()),
+            Some(
+                published::SlotSnapshot::Starting { .. } | published::SlotSnapshot::Resuming { .. },
+            ) => Some(Ordinal::first()),
             _ => None,
         };
+        let starting = |since| Status {
+            kind: Kind::Working,
+            label: "starting".into(),
+            since,
+            finished: finished.to_string(),
+            waiting: None,
+        };
         let live = match slot {
-            Some(Slot::Running(run)) if run.relaunching() => Some(run.relaunch_status(finished)),
-            Some(Slot::Running(run)) => run.view().status.as_ref().map(|status| {
+            Some(published::SlotSnapshot::Running(run)) if run.relaunching => Some(starting(
+                run.status.as_ref().map_or(0, |status| status.since),
+            )),
+            Some(published::SlotSnapshot::Running(run)) => run.status.as_ref().map(|status| {
                 shown_status(
                     status,
-                    entry.and_then(|agent| agent.facts.wait),
-                    entry.and_then(|agent| agent.facts.ask.as_ref()),
+                    entry.and_then(|agent| agent.wait),
+                    entry.and_then(|agent| agent.ask.as_ref()),
                 )
             }),
-            Some(Slot::Starting { since, .. } | Slot::Resuming { since, .. }) => Some(Status {
-                kind: Kind::Working,
-                label: "starting".into(),
-                since: *since,
-                finished: finished.to_string(),
-                waiting: None,
-            }),
-            Some(Slot::ResumeCleanup {
+            Some(
+                published::SlotSnapshot::Starting { since, .. }
+                | published::SlotSnapshot::Resuming { since, .. },
+            ) => Some(starting(*since)),
+            Some(published::SlotSnapshot::ResumeCleanup {
                 terminal_id,
                 pending,
                 ..
@@ -532,14 +435,27 @@ impl Shared {
                     waiting: None,
                 })
             }
-            None | Some(Slot::Closing | Slot::Gone) => None,
+            None | Some(published::SlotSnapshot::Closing | published::SlotSnapshot::Gone) => None,
         };
         let nothing_to_resume = started_here
             && slot.is_none()
             && !door.can_resume
             && self.ending.terminals_known.load(Ordering::SeqCst);
+        let asleep_here = slot.is_none() && stored_end == Some(contracts::agent::EndedBy::Asleep);
         door.status = Some(live.unwrap_or_else(|| {
-            crate::ending::without_terminal(nothing_to_resume, self.rail_view.opened, finished)
+            let since = self.rail_view.opened;
+            if !asleep_here {
+                return crate::ending::without_terminal(nothing_to_resume, since, finished);
+            }
+            let slept = stored_status.unwrap_or_else(|| asleep_since(since));
+            shown_status(
+                &Status {
+                    finished: finished.to_string(),
+                    ..slept
+                },
+                entry.and_then(|agent| agent.wait),
+                entry.and_then(|agent| agent.ask.as_ref()),
+            )
         }));
         if let Some(status) = self
             .rail_view
@@ -556,58 +472,60 @@ impl Shared {
         }
         // A22: exited (no live process, and no start in flight), with A21 data to resume.
         let exited = match slot {
-            Some(Slot::Running(run)) => run.ended() && !run.relaunching(),
+            Some(published::SlotSnapshot::Running(run)) => run.ended && !run.relaunching,
             Some(
-                Slot::Starting { .. }
-                | Slot::Resuming { .. }
-                | Slot::ResumeCleanup { .. }
-                | Slot::Closing,
+                published::SlotSnapshot::Starting { .. }
+                | published::SlotSnapshot::Resuming { .. }
+                | published::SlotSnapshot::ResumeCleanup { .. }
+                | published::SlotSnapshot::Closing,
             ) => false,
-            None | Some(Slot::Gone) => true,
+            None | Some(published::SlotSnapshot::Gone) => true,
         };
-        door.ended_by = match slot {
-            Some(Slot::Running(run)) => run.ended_by(),
-            _ => None,
-        };
+        door.ended_by = entry.and_then(|agent| agent.slot_end).unwrap_or(stored_end);
+        door.kept_terminal = entry.and_then(|agent| agent.kept_terminal.clone());
         door.has_conversation = door.can_resume;
         door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);
         door.can_resume &= exited;
         door.yolo = match slot {
-            Some(Slot::Running(run)) => run.yolo(),
+            Some(published::SlotSnapshot::Running(run)) => run.yolo,
             Some(
-                Slot::Resuming { old: Some(old), .. } | Slot::ResumeCleanup { old: Some(old), .. },
-            ) => old.yolo(),
+                published::SlotSnapshot::Resuming { old_yolo, .. }
+                | published::SlotSnapshot::ResumeCleanup { old_yolo, .. },
+            ) => *old_yolo,
             _ => false,
         };
         if door.can_resume
-            && !matches!(slot, Some(Slot::Running(run)) if run.closing())
+            && !matches!(slot, Some(published::SlotSnapshot::Running(run)) if run.closing)
             && let Some((conversation, cwd)) = rail.conversation(crate::rail::agent_id(id)?)?
         {
-            let transcript = entry.and_then(|agent| agent.facts.transcript.as_ref());
+            let transcript = entry.and_then(|agent| agent.transcript.as_ref());
             door.overview = transcript
                 .filter(|transcript| transcript.conversation == conversation)
-                .and_then(|transcript| transcript.read.overview().cloned().map(Box::new));
-            if transcript.is_none_or(|transcript| transcript.wants_task(&conversation)) {
+                .and_then(|transcript| transcript.overview.clone().map(Box::new));
+            if transcript.is_none_or(|transcript| {
+                transcript.conversation != conversation || transcript.wants_read
+            }) {
                 self.keep_transcript(id, &conversation, Path::new(&cwd));
             }
         }
+        door.waits = entry.map(|agent| agent.waits.clone()).unwrap_or_default();
         // R3696c: a Workstream holds a channel, inbox, tool call or stray only while a
         // Door runs under its id.
         if workstream && slot.is_none() {
             return Ok(node);
         }
+        let running_cwd = match slot {
+            Some(published::SlotSnapshot::Running(run)) => Some(run.cwd.as_str()),
+            _ => None,
+        };
         let switchable = door.has_conversation
-            || (matches!(slot, Some(Slot::Running(_)))
-                && Agents::opencode_store_lookup(door, runs, id).is_some());
-        door.waits = crate::waits::listed(entry, slot);
-        door.channel = channel_in(entry);
+            || (matches!(slot, Some(published::SlotSnapshot::Running(_)))
+                && Agents::opencode_store_lookup(door, running_cwd).is_some());
+        door.channel = entry.and_then(|agent| agent.channel);
         door.inbox = self.events.inbox.fact(id);
-        if let Some(Facts {
-            tool_call, strays, ..
-        }) = entry.map(|agent| &agent.facts)
-        {
-            door.tool_call = tool_call.as_ref().map(|tracked| tracked.call.clone());
-            door.stray = strays.clone();
+        if let Some(agent) = entry {
+            door.tool_call = agent.tool_call.clone();
+            door.stray = agent.strays.clone();
         }
         if let Role::Agent(agent) = &mut node.role {
             agent.can_switch_permissions = switchable;
@@ -617,13 +535,13 @@ impl Shared {
 
     pub(super) async fn node_on_core(self: &Arc<Self>, wire: &str) -> Result<RailNode, RpcError> {
         let wire = wire.to_owned();
-        self.on_core(here!(), move |shared| shared.node(&wire))
+        self.on_state(here!(), move |state| state.shared().node(&wire))
             .await
     }
 
     pub(super) fn node(&self, wire: &str) -> Result<RailNode, RpcError> {
         let rail = self.rail();
-        let runs = self.runs();
+        let runs = published::RunSnapshot::only(wire, &self.runs());
         let finished = finished_of(&rail, wire)?;
         self.present(
             rail.node(crate::rail::agent_id(wire)?)?,
@@ -774,7 +692,7 @@ impl Agents {
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
     pub async fn set_waits(&self, waits: HashMap<String, u32>) {
         self.shared
-            .on_core(here!(), move |shared| shared.set_waits(waits))
+            .on_state(here!(), move |state| state.set_waits(waits))
             .await;
     }
 
@@ -790,7 +708,7 @@ impl Agents {
     pub async fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
         let changed = changed.to_vec();
         self.shared
-            .on_core(here!(), move |shared| shared.set_changed_waits(&changed))
+            .on_state(here!(), move |state| state.set_changed_waits(&changed))
             .await;
     }
 
@@ -830,7 +748,7 @@ impl Agents {
                 crate::pin_range::fact_lines(&pin.facts)
             )));
         }
-        if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {
+        if let Some(message) = crate::pin_range::refusal(&node.name, &pin.facts, &verdicts) {
             return Err(invalid(message));
         }
         let mut named = std::collections::HashSet::new();
@@ -922,8 +840,10 @@ impl Agents {
         let (actor, target, stored) = (ctx.actor.clone(), id.clone(), order.clone());
         let node = self
             .shared
-            .on_core(here!(), move |shared| {
-                shared.store_order(&actor, &target, &stored, captured.as_ref())
+            .on_state(here!(), move |state| {
+                state
+                    .shared()
+                    .store_order(&actor, &target, &stored, captured.as_ref())
             })
             .await?;
         ctx.touch(contracts::Verb::Wrote, &format!("agent:{id}"))?;
@@ -933,7 +853,7 @@ impl Agents {
         let steers = ctx.actor.id != id;
         let (text, delivery) = self
             .shared
-            .on_core(here!(), move |shared| {
+            .on_state(here!(), move |state| {
                 let text = order::steer(&order, None);
                 let Some(attempt) = attempt else {
                     return Ok((text, None));
@@ -942,14 +862,14 @@ impl Agents {
                     Order::Work { title, .. } => title.clone(),
                     Order::Clarification { .. } => None,
                 };
-                let _ = shared.observe(
+                let _ = state.shared().observe(
                     Actor::daemon(),
                     &target,
                     attempt.as_str(),
                     crate::Observation::Order(title),
                 );
                 if steers {
-                    shared.hint_order(&target, attempt.as_str(), text)
+                    state.shared().hint_order(&target, attempt.as_str(), text)
                 } else {
                     Ok((text, None))
                 }
@@ -966,8 +886,8 @@ impl Agents {
             let sent = self.shared.coordinate(from, &id, None, text).await;
             if let (Ok(_), Some(delivery)) = (&sent, delivery) {
                 self.shared
-                    .on_core(here!(), move |shared| {
-                        shared.rail().instruction_state(
+                    .on_state(here!(), move |state| {
+                        state.rail().instruction_state(
                             &delivery,
                             contracts::agent::InstructionState::Submitted,
                         )
@@ -984,7 +904,7 @@ impl Agents {
             }
         }
         self.shared
-            .on_core(here!(), move |shared| shared.node(&node.id))
+            .on_state(here!(), move |state| state.shared().node(&node.id))
             .await
     }
 }
@@ -993,7 +913,8 @@ impl Agents {
 mod tests;
 
 mod order_checks;
-mod published;
+pub(crate) mod published;
+mod transcripts;
 mod wakes;
 pub(crate) use order_checks::{
     cut_title, valid_explicit_order, valid_order, visibility_protection, visibility_reason,

@@ -6,7 +6,7 @@ import { mountRail, rowOf, settled } from "./railFixture";
 afterEach(cleanup);
 
 it("u5690c_existing_clients_traverse_and_rename_a_group_without_launching", async () => {
-  const group = { ...workstream("group"), kind: "group" as const, status: null, work: null };
+  const group = { ...workstream("group"), kind: "group" as const, short_names: [], full_name: "", status: null, work: null };
   const { app, rail } = await mountRail([group, workstream("home", { parent: "group" }), agent("child", "working", "Working", { parent: "home", terminal_id: null })]);
   app.handlers["rail.rename"] = ({ name }) => ({ ...group, name });
   const row = rowOf("group");
@@ -29,7 +29,7 @@ it("u5690c_existing_clients_traverse_and_rename_a_group_without_launching", asyn
 
 
 it.each(["error", "needs-you"] as const)("u5690c_group_disclosure_preserves_keyboard_expansion_and_announces_hidden_%s", async kind => {
-  const group = { ...workstream("group"), kind: "group" as const, status: null, work: null };
+  const group = { ...workstream("group"), kind: "group" as const, short_names: [], full_name: "", status: null, work: null };
 
   const { rail, app } = await mountRail([group,
     workstream("home", { parent: "group" }),
@@ -57,7 +57,7 @@ it.each(["error", "needs-you"] as const)("u5690c_group_disclosure_preserves_keyb
 });
 
 it("u5690c_group_centre_opens_a_child_without_starting_a_program", async () => {
-  const group = { ...workstream("group"), kind: "group" as const, status: null, work: null };
+  const group = { ...workstream("group"), kind: "group" as const, short_names: [], full_name: "", status: null, work: null };
   const { rail, app } = await mountRail([group, agent("child", "idle", "Ready", { parent: "group", terminal_id: null })], [], undefined, undefined, { pane: true });
   rail.select("group");
   await settled();

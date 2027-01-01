@@ -76,6 +76,26 @@ fn u6909a_a_failure_that_ends_a_prompted_turn_still_shows() {
 }
 
 #[test]
+fn u6909b_a_failure_that_ends_a_message_started_turn_shows() {
+    let mut a = Clocked::new();
+    a.signal(0, "Stop");
+    assert_eq!(a.at(100, Observation::Delivered), Some(Kind::Working));
+    a.title(200, "◐");
+    a.title(5000, "✳");
+    assert_eq!(failure(&mut a, 5100).unwrap().kind, Kind::Error);
+    assert_eq!(failure(&mut a, 5200), None, "that turn has ended");
+
+    assert_eq!(a.at(6000, Observation::Delivered), Some(Kind::Working));
+    a.title(6100, "◐");
+    assert_eq!(
+        a.at(6100 + SPINNER_HOLD, Observation::Tick),
+        Some(Kind::Working),
+        "the turn that a retry started still runs"
+    );
+    assert_eq!(failure(&mut a, 20_000).unwrap().kind, Kind::Error);
+}
+
+#[test]
 fn a2b_a_lone_spinner_after_stop_reads_idle() {
     let mut a = Clocked::new();
     a.signal(0, "UserPromptSubmit");

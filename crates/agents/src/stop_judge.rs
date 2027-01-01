@@ -412,7 +412,9 @@ impl Shared {
                 started: stop.started,
                 question,
             };
-            if let Err(err) = shared.observe(Actor::daemon(), &id, &attempt, judged)
+            if let Err(err) = shared
+                .observe_on_core(Actor::daemon(), &id, &attempt, judged)
+                .await
                 && !matches!(err.code, code::NOT_FOUND | code::CONFLICT)
             {
                 log::warn!("agents: {id}: the model's reading of its stop is lost: {err}");
@@ -425,8 +427,8 @@ impl Shared {
     pub(crate) async fn log_stop_failure(self: &Arc<Self>, id: &str, effect: &str, cause: &str) {
         let key = id.to_owned();
         let name = self
-            .on_core(here!(), move |shared| {
-                shared.rail().name_or_gone(&key).unwrap_or_default()
+            .on_state(here!(), move |state| {
+                state.rail().name_or_gone(&key).unwrap_or_default()
             })
             .await;
         crate::stop_log::log_failure(

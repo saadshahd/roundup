@@ -28,7 +28,7 @@ async fn u7191d_resume_cleanup_frees_after_a_failure() {
                 },
             );
         }
-        let (done, result) = oneshot::channel();
+        let (done, result) = watch::channel(None);
         Shared::finish_cleanup(
             shared.clone(),
             id.clone(),
@@ -37,7 +37,7 @@ async fn u7191d_resume_cleanup_frees_after_a_failure() {
             done,
         )
         .await;
-        assert!(result.await.unwrap().is_err());
+        assert!(matches!(&*result.borrow(), Some(Err(_))));
         let runs = shared.runs();
         if freed {
             assert!(matches!(runs.slot(&id), Some(Slot::Running(_))));

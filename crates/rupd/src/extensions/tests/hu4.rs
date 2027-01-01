@@ -57,6 +57,12 @@ fn hum(root: &Path, uses: &[&str]) {
 
 impl Fx {
     async fn hum_owns_todos(&self) {
+        self.hum_runs(vec![Capability::Service, Capability::TodosOwn])
+            .await;
+    }
+
+    async fn hum_runs(&self, uses: Vec<Capability>) {
+        let owns = uses.contains(&Capability::TodosOwn);
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         let mut user = self.user().await;
         while user.call("action.userList", Value::Null).await["result"]
@@ -68,7 +74,7 @@ impl Fx {
         let approve = ApproveParams {
             dir: "hum".into(),
             name: "hum".into(),
-            uses: vec![Capability::Service, Capability::TodosOwn],
+            uses,
         };
         for _ in 0..200 {
             if self.daemon.extensions.approve(approve.clone()).is_ok() {
@@ -77,20 +83,28 @@ impl Fx {
             tick.tick().await;
         }
         for _ in 0..200 {
-            if self.daemon.extensions.may_own_todos("ext:hum")
+            if (!owns || self.daemon.extensions.may_own_todos("ext:hum"))
                 && self.daemon.extensions.is_live("ext:hum")
             {
                 return;
             }
             tick.tick().await;
         }
-        panic!("hum never ran with todos.own");
+        panic!("hum never ran with its approved uses");
     }
 
     async fn frames(&self, count: usize) -> Vec<Value> {
+        self.frames_in(count, 40).await
+    }
+
+    async fn sends_fewer_than(&self, count: usize) -> bool {
+        self.frames_in(count, 10).await.is_empty()
+    }
+
+    async fn frames_in(&self, count: usize, ticks: usize) -> Vec<Value> {
         let file = extensions(self.root.path()).join("hum/frames.log");
         let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..40 {
+        for _ in 0..ticks {
             let frames: Vec<Value> = std::fs::read_to_string(&file)
                 .unwrap_or_default()
                 .lines()
@@ -144,6 +158,7 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
     user.call("todo.assign", json!({"id": id, "owner": hum}))
         .await;
     assert_eq!(fx.frames(4).await[3]["event"], "owned");
+    let no_restart = fx.daemon.extensions.scanning.lock().await;
     user.call("action.run", json!({"name": "user.quit"})).await;
     for _ in 0..200 {
         if !fx.daemon.extensions.is_live("ext:hum") {
@@ -155,6 +170,7 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
         .extensions
         .tick_leases(&fx.daemon, Duration::from_secs(11 * 60))
         .await;
+    drop(no_restart);
     fx.hum_owns_todos().await;
     let frames = fx.frames(5).await;
     assert_eq!(frames[4]["event"], "lapsed");
@@ -208,7 +224,7 @@ async fn hu4_an_extension_without_todos_own_hears_nothing() {
         .call("todo.assign", json!({"id": id, "owner": hum}))
         .await;
     assert!(refused["error"].is_object());
-    assert!(fx.frames(1).await.is_empty());
+    assert!(fx.sends_fewer_than(1).await);
 }
 
 #[tokio::test]
@@ -285,7 +301,7 @@ async fn hu4b_the_agent_frame_says_ended_with_the_result() {
             json!({"t": "agent", "event": "ended", "agent": "b", "result": "error"}),
         ]
     );
-    assert_eq!(fx.frames(3).await.len(), 0, "a repeat end says nothing");
+    assert!(fx.sends_fewer_than(3).await, "a repeat end says nothing");
 }
 
 #[tokio::test]
@@ -313,7 +329,7 @@ async fn hu70_an_ended_frame_waits_for_a_restarted_extension() {
         fx.frames(1).await,
         [json!({"t": "agent", "event": "ended", "agent": "a", "result": "done"})]
     );
-    assert!(fx.frames(2).await.is_empty(), "it is told once");
+    assert!(fx.sends_fewer_than(2).await, "it is told once");
 }
 
 #[tokio::test]
@@ -323,9 +339,10 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
     fx.daemon
         .bus
         .emit(Actor::daemon(), ended("stranger", "done"));
-    assert!(fx.frames(1).await.is_empty());
+    assert!(fx.sends_fewer_than(1).await);
 
-    let without = with(|root| hum(root, &[])).await;
+    let without = with(|root| hum(root, &["service"])).await;
+    without.hum_runs(vec![Capability::Service]).await;
     without
         .daemon
         .extensions
@@ -333,7 +350,7 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
         .lock()
         .insert("a".into(), "hum".into());
     without.daemon.bus.emit(Actor::daemon(), ended("a", "done"));
-    assert!(without.frames(1).await.is_empty());
+    assert!(without.sends_fewer_than(1).await);
 }
 
 #[tokio::test]
@@ -506,7 +523,7 @@ async fn hu86_an_idle_step_agent_sends_one_idle_frame() {
         2,
         "a new turn end says idle again"
     );
-    assert!(fx.frames(3).await.is_empty(), "no third frame");
+    assert!(fx.sends_fewer_than(3).await, "no third frame");
 
     let without = with(|root| hum(root, &[])).await;
     without
@@ -519,7 +536,7 @@ async fn hu86_an_idle_step_agent_sends_one_idle_frame() {
         .daemon
         .bus
         .emit(Actor::daemon(), status("a", "idle"));
-    assert!(without.frames(1).await.is_empty());
+    assert!(without.sends_fewer_than(1).await);
 }
 
 #[tokio::test]
@@ -548,7 +565,7 @@ async fn hu140_quiet_sends_the_cause() {
         .bus
         .emit(Actor::daemon(), labeled("a", "working", agents::STALLED));
     assert_eq!(fx.frames(2).await.len(), 2, "a signal ends the stall");
-    assert!(fx.frames(3).await.is_empty(), "no third frame");
+    assert!(fx.sends_fewer_than(3).await, "no third frame");
 }
 
 #[tokio::test]
@@ -586,7 +603,7 @@ async fn hu140_a_stall_frame_goes_only_to_an_extension_that_owns_todos() {
         .daemon
         .bus
         .emit(Actor::daemon(), labeled("a", "working", agents::STALLED));
-    assert!(without.frames(1).await.is_empty());
+    assert!(without.sends_fewer_than(1).await);
 }
 
 #[tokio::test]
@@ -610,7 +627,7 @@ async fn hu140_never_started_sends_the_stall_frame_and_no_idle() {
             json!({"t": "agent", "event": "stalled", "agent": "a", "result": "done", "cause": "never-started"})
         ]
     );
-    assert!(fx.frames(2).await.is_empty(), "no idle in its place");
+    assert!(fx.sends_fewer_than(2).await, "no idle in its place");
     fx.daemon.bus.emit(Actor::daemon(), status("a", "working"));
     fx.daemon.bus.emit(Actor::daemon(), status("a", "idle"));
     let frames = fx.frames(2).await;

@@ -12,7 +12,7 @@ fn launcher(project: &Path) -> agents::claude_code::Launcher {
     std::fs::write(
         &fake,
         format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\n\
-         echo \"$$ $(pwd) $*\" >> {dir}/launches\nsleep 300 &\necho $! >> {dir}/children\nwait\n",
+         echo \"$$ $(pwd) $*\" >> {dir}/launches\nprintf '❯ '\nsleep 300 &\necho $! >> {dir}/children\nwait\n",
             dir = project.display()),
     )
     .unwrap();
@@ -69,6 +69,26 @@ async fn until(what: &str, mut holds: impl FnMut() -> bool) {
     let begun = std::time::Instant::now();
     while !holds() {
         assert!(begun.elapsed() < Duration::from_secs(10), "{what}");
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn pending_order(daemon: &Daemon, job: &str) -> u64 {
+    let begun = std::time::Instant::now();
+    loop {
+        let list = call(daemon, "message.list", json!({"to":job})).await;
+        let pending = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["status"] == "pending");
+        if let Some(message) = pending {
+            return message["id"].as_u64().unwrap();
+        }
+        assert!(
+            begun.elapsed() < Duration::from_secs(10),
+            "the Job's order is never pending: {list}"
+        );
         tokio::task::yield_now().await;
     }
 }
@@ -135,6 +155,15 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
             {"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"}}),
     )
     .await;
+    tokio::time::pause();
+    tokio::time::advance(agents::CHANNEL_DEADLINE + Duration::from_secs(1)).await;
+    tokio::time::resume();
+    let order = pending_order(&daemon, &job).await;
+    daemon
+        .sender
+        .get()
+        .unwrap()
+        .confirm_inbox(&job, &[order.try_into().unwrap()]);
     for event in ["UserPromptSubmit", "Stop"] {
         call(
             &daemon,
@@ -150,12 +179,13 @@ async fn ise8838f_a_reported_job_leaves_no_process_and_resumes_the_same_conversa
         .record_result(reported(&job, attempt.trim_matches('"')))
         .unwrap();
 
-    tokio::time::pause();
     let mut watch = agents::IdleWatch::default();
-    assert!(daemon.end_idle_jobs(&mut watch).await.is_empty());
-    tokio::time::advance(agents::IDLE_END_AFTER + Duration::from_secs(1)).await;
+    assert!(daemon.sleep_quiet_agents(&mut watch).await.is_empty());
+    tokio::time::pause();
+    tokio::time::advance(agents::QUIET_TIMES.reported_job + Duration::from_secs(1)).await;
+    tokio::time::resume();
     assert_eq!(
-        daemon.end_idle_jobs(&mut watch).await,
+        daemon.sleep_quiet_agents(&mut watch).await,
         std::slice::from_ref(&job)
     );
     until("no process of the Job is left", || {

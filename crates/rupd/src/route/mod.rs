@@ -24,6 +24,20 @@ fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
     error
 }
 
+fn is_bare_number(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_digit())
+}
+
+fn explain_numbered_pad(pad_read: Option<&str>, mut error: RpcError) -> RpcError {
+    if error.code == code::NOT_FOUND && pad_read.is_some_and(is_bare_number) {
+        error.message = format!(
+            "{}; a Pad is read by its name, a Todo by `todo_get`, a Terminal by `terminal_screen`",
+            error.message
+        );
+    }
+    error
+}
+
 #[cfg(test)]
 mod guest_tests;
 pub(crate) mod marks;
@@ -99,10 +113,6 @@ impl Daemon {
         Self::stamped(conn, frame)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a failure record waits for another write after the reply; a lane would keep a permit for that wait"
-    )]
     async fn dispatch_unstamped(
         &self,
         conn: &mut Conn,
@@ -139,6 +149,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let create_pad = policy::create_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
         let read_terminal = TERMINAL_ID_METHODS
             .contains(&method)
@@ -151,7 +162,17 @@ impl Daemon {
         } else {
             work.await
         };
-        let outcome = outcome.map_err(|err| explain_missing_terminal_id(method, err));
+        let outcome = outcome
+            .map_err(|err| explain_missing_terminal_id(method, err))
+            .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
+        let (outcome, existing_pad) = match (outcome, &create_pad) {
+            (Err(err), Some(name)) => {
+                let (err, exists) =
+                    crate::create_conflict::judge_create_conflict(&*self.pads, name, err);
+                (Err(err), exists)
+            }
+            (outcome, _) => (outcome, false),
+        };
         let removed_agent = match &outcome {
             Err(err) if err.code == code::NOT_FOUND => {
                 let mut removed = false;
@@ -162,19 +183,27 @@ impl Daemon {
             }
             _ => false,
         };
+        let agent_id_read = match (&outcome, read_terminal.as_deref()) {
+            (Err(err), Some(id)) if err.code == code::NOT_FOUND => {
+                self.agents.names_agent_on_rail(id).await
+            }
+            _ => false,
+        };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
             && !removed_agent
+            && !agent_id_read
+            && !existing_pad
             && !(err.code == code::NOT_FOUND
                 && read_terminal
                     .as_deref()
                     .is_some_and(|id| self.terminals.was_removed(id)))
             && !(err.code == code::NOT_FOUND
-                && pad_read
-                    .as_deref()
-                    .is_some_and(|name| self.pads.was_deleted(name).unwrap_or(false)))
+                && pad_read.as_deref().is_some_and(|name| {
+                    is_bare_number(name) || self.pads.was_deleted(name).unwrap_or(false)
+                }))
         {
             let recorded = self
                 .agents
@@ -184,8 +213,10 @@ impl Daemon {
                 let agents = Arc::clone(&self.agents);
                 let (agent, tool, failure) =
                     (conn.actor.id.clone(), method.to_owned(), err.clone());
-                tokio::task::spawn_blocking(move || {
-                    agents.record_failed_call_when_free(&agent, &tool, &failure, &input)
+                tokio::spawn(async move {
+                    agents
+                        .record_failed_call_when_free(&agent, &tool, &failure, &input)
+                        .await
                 });
             }
         }
@@ -321,8 +352,9 @@ impl Daemon {
         let stalled = self.agents.stalled(crate::facts::STALL_MS);
         let mut nodes = self.rail.tree()?;
         let undelivered = self.agents.undelivered_prompts();
+        let mut waits = self.agents.resume_waits().await;
         for node in &mut nodes {
-            let wait = self.agents.resume_wait(&node.base.id);
+            let wait = waits.remove(&node.base.id);
             let cause = undelivered.get(&node.base.id).cloned();
             if let Some(door) = node.door_mut() {
                 door.resume = wait;
@@ -343,7 +375,7 @@ impl Daemon {
             {
                 agent.takes_notes = Some(takes_notes);
                 if node.base.parent.is_none()
-                    && let Some(link) = self.agents.ci_link_of(&node.base.id)?
+                    && let Some(link) = self.agents.ci_link_of(&node.base.id).await?
                     && let Some(dir) = link.dir
                 {
                     self.extensions.placed_if_new(&node.base.id, &dir);
@@ -405,6 +437,12 @@ impl Daemon {
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
+                if params.get("id").is_some() {
+                    let named: contracts::terminal::TerminalId = rpc::params(params.clone())?;
+                    if let Some(id) = params.get_mut("id") {
+                        *id = Value::String(named.id);
+                    }
+                }
                 if row.gate == Gate::ChildRead
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                     && self.terminals.owner(id).is_none()
@@ -458,9 +496,21 @@ impl Daemon {
                 return rpc::reply(&());
             }
             Gate::RemoveSelection => {
-                return self
+                let outcome = self
                     .remove_selection(&conn.actor, rpc::params(params)?)
                     .await;
+                if let Ok(removal) = &outcome {
+                    for item in removal
+                        .get("removed")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|item| item.get("id").and_then(Value::as_str))
+                    {
+                        self.extensions.released(item);
+                    }
+                }
+                return outcome;
             }
             Gate::RailRemove => {
                 let removal: contracts::agent::RemoveParams = rpc::params(params.clone())?;
@@ -474,9 +524,7 @@ impl Daemon {
                     .iter()
                     .any(|n| n.id == id && n.kind() == contracts::agent::NodeKind::Workstream)
                 {
-                    return self
-                        .remove_workstream(&conn.actor, &id, removal.scope.unwrap_or_default())
-                        .await;
+                    return self.remove_workstream(&conn.actor, &id).await;
                 }
             }
             Gate::SetVisibility => {
@@ -503,11 +551,11 @@ impl Daemon {
             Gate::None | Gate::UserOnly | Gate::Attested | Gate::RefTarget => {}
         }
         let note_run = if row.after == After::MessageSend {
-            self.ci_note_run(&params)?
+            self.ci_note_run(&params).await?
         } else {
             None
         };
-        if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
+        if let Some(first) = self.resent_after_restart(conn, row.after, &params).await? {
             return first;
         }
         self.extensions.refuse_group_edit(method, &params)?;
@@ -532,7 +580,7 @@ impl Daemon {
             After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
-        let moved = policy::moves_rail_node(method)
+        let moved = policy::leaves_group(method)
             .then(|| params.get("id").and_then(Value::as_str).map(str::to_owned))
             .flatten();
         let (sent, params) = if reread {

@@ -13,6 +13,8 @@ mod door_terminal;
 mod door_terminals;
 #[path = "support/idle.rs"]
 mod idle;
+#[path = "support/left.rs"]
+mod left;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 mod saved_work;
@@ -32,6 +34,8 @@ mod cc2_builder_to_opus;
 mod cc7_child_has_enter_worktree;
 mod cn1_cn2_continues_start;
 mod cne1_cne2_end_note_continuation;
+mod con6_continue_on;
+mod con8_live_pickup;
 mod daemon_log;
 mod door_actions;
 mod door_writes;
@@ -57,11 +61,12 @@ mod order_base_changes;
 mod order_steering;
 mod pk15_pick_doors;
 mod pq11081_prompt_under_load;
+mod pu11_brief;
+mod pu13_door_switch;
 mod pu1_note;
 mod pu2_pickup;
 mod pu3_call_it_a_day;
 mod pu4_pickup;
-mod pu6_haiku_note;
 mod pu9_note_guard;
 mod r8883_refused_orders;
 mod rah_replacement_handoff;
@@ -74,4 +79,5 @@ mod sw11629c_unreported_job;
 mod ts19_prompt_queued;
 mod ts20_prompt_after_resume;
 mod ts21_prompt_after_resume_saw_turn_start;
+mod ts24_prompt_status;
 mod u7951a_restart_bounds_first_prompt;

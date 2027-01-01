@@ -14,6 +14,7 @@ pub(crate) fn see(payload: &Value) -> Seen<'_> {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Writes {
     pub(crate) paths: Vec<String>,
+    pub(crate) before: Vec<String>,
     pub(crate) shell: Option<Shell>,
 }
 
@@ -25,8 +26,16 @@ impl Writes {
             _ => None,
         };
         Self {
-            paths: Vec::new(),
             shell,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn ahead(self) -> Self {
+        Self {
+            before: self.paths,
+            paths: Vec::new(),
+            shell: self.shell,
         }
     }
 
@@ -45,7 +54,10 @@ impl Writes {
             .collect();
         paths.sort();
         paths.dedup();
-        Self { paths, shell: None }
+        Self {
+            paths,
+            ..Self::default()
+        }
     }
 }
 
@@ -99,7 +111,7 @@ pub fn cut_payload(payload: &Value) -> Value {
     }
 }
 
-impl crate::Shared {
+impl crate::core::State<'_> {
     pub(crate) fn hooks_wake(&self, id: &str, payload: &serde_json::Value) -> bool {
         agy::hook::owns(payload)
             || crate::codex::owns(payload)

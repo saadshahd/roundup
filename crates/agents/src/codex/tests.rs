@@ -872,7 +872,8 @@ fn scw3_the_codex_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell
     assert!(writes(end).paths.is_empty());
     let mut before = recorded[0].clone();
     before["hook_event_name"] = "PreToolUse".into();
-    assert_eq!(writes(&before), Default::default());
+    assert!(writes(&before).paths.is_empty());
+    assert_eq!(writes(&before).before, read.paths);
 }
 
 fn offered(config: Option<&str>) -> Vec<(String, String)> {

@@ -26,7 +26,7 @@ Use [aimock](https://github.com/CopilotKit/aimock), whose [v1.45.1 release](http
 Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3’s creator Provenance from the same real-Claude Todo creation. It needs the actual vendor MCP/tool-result round trip and strict aimock request match; a scripted vendor or a directly invoked Todo method cannot prove that the tool result reaches Claude’s next model request.
 
 **E12 isolated configuration preserves credential stripping.** Given a fresh test-owned `CLAUDE_CONFIG_DIR`, its `settings.json` env routes `ANTHROPIC_BASE_URL` to that test's loopback aimock and supplies a dummy credential through `apiKeyHelper` or `ANTHROPIC_AUTH_TOKEN`. The real model request reaches aimock while the dummy credential reaches neither the MCP shim nor hooks (`e12_model_routing_keeps_credentials_out_of_hooks_and_mcp`). Both tests in check 1 still pass; roundup continues stripping inherited `ANTHROPIC_*` (regression).
-- `permissions.defaultMode` is `default`; an unallowed tool raises `needs-you` through the PermissionRequest hook and stays so until the user allows it in the Terminal (`e12_default_permissions_raise_needs_you_until_allowed`).
+- `permissions.defaultMode` is `default`; an unallowed tool raises `needs-you` through the PermissionRequest hook and stays so until the user allows it in the Terminal (`a2693a_real_claude_skips_only_yolo_tool_permissions`).
 - Disable nonessential traffic (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`), autoupdates and official marketplace auto-install. Deny and observe non-loopback egress: a complete test performs no connection past loopback and no paid model call (`e12_a_complete_turn_has_only_loopback_traffic`). Dependency installation is outside this runtime assertion (policy).
 - Seed the test-owned `.claude.json`: `hasCompletedOnboarding: true`, `theme: "dark"`, `lastOnboardingVersion: "2.1.300"`, `customApiKeyResponses.approved: [<last 20 characters of dummy key>]` with `rejected: []`, `projects.<cwd>.hasTrustDialogAccepted: true`, `lastReleaseNotesSeen: "2.1.300"`, and `hasSeenAutoDefaultNudge`, `hasResetAutoModeOptInForDefaultOffer`, `hasSeenAutoModeEntryWarning` all `true`. Seed the canonical cwd alias too where the OS supplies one. A fresh interactive launch reaches prompt input without onboarding, trust, key-approval or auto-mode dialogs (`e12_a_fresh_configuration_accepts_the_first_prompt`). Never use a personal profile (policy).
 
@@ -44,47 +44,22 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3�
 ## Inventory for E10
 
 
-<details><summary><code>crates/rup/tests/a35.rs</code>: 8</summary>
-
-- `a35_a_missing_saved_conversation_is_a_recording_failure`
-- `a35_an_old_checkpoint_is_not_rewindable`
-- `a35_marks_do_not_follow_a_replaced_directory_symlink`
-- `a35_marks_keep_door_only_write_authorization`
-- `a35_marks_survive_a_restart`
-- `a35_the_original_conversation_is_untouched`
-- `a35_write_records_a_mark_per_agent`
-
-</details>
-
-<details><summary><code>crates/rup/tests/d9.rs</code>: 2</summary>
-
-
-</details>
-
-<details><summary><code>crates/rup/tests/e2e.rs</code>: 24</summary>
+<details><summary><code>crates/rup/tests/e2e.rs</code>: 10</summary>
 
 - `a16_removing_an_agent_leaves_its_pads_and_todos_untouched`
-- `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp`
 - `a33_an_idle_agent_with_a_blocked_todo_reads_blocked`
 - `a33_completing_the_blocker_reads_idle`
 - `a33_deleting_the_todo_reads_idle`
 - `b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp`
-- `d2_status_follows_the_hooks_in_order`
 - `d2_the_first_prompt_names_the_agent`
-- `d3_provenance_names_the_agent_that_created_the_todo`
-- `d3_the_todo_the_agent_created_is_listed`
 - `d4_ten_idle_agents_cost_the_daemon_less_than_150_mb`
 - `d8_ten_idle_agents_with_sampling_stay_under_the_budget`
-- `e3_the_fake_claude_runs_both_session_start_commands_and_reads_the_context`
-- `e6_a_late_shim_goes_missing_then_up`
 - `e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing`
-- `e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count`
-- `f3_a_door_spawns_into_a_worktree_when_the_setting_is_on`
-- `f3_a_door_starts_a_child_with_agent_spawn_and_the_child_is_the_doors_own`
 - `h15_every_hook_call_of_a_ten_tool_use_loop_is_answered_and_the_final_stop_leaves_the_agent_idle`
-- `m9_a_door_asked_for_a_workstream_makes_one`
 
 </details>
+
+
 
 <details><summary><code>crates/rup/tests/o12.rs</code>: 1</summary>
 
@@ -92,16 +67,15 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3�
 
 </details>
 
-<details><summary><code>crates/rupd/tests/b21_stopped_door.rs</code>: 6</summary>
 
-- `b21_a_failed_start_keeps_the_entries_waiting`
-- `b21_a_refusal_other_than_a_stopped_door_is_logged_and_retried`
-- `b21_a_removed_door_gets_no_waiting_digest`
-- `b21_a_reopened_door_waits_until_explicit_start`
-- `b21_a_stopped_door_waits_silently_and_gets_the_newest_entry_on_start`
+
+<details><summary><code>crates/rupd/tests/b21_stopped_door.rs</code>: 1</summary>
+
 - `b21_start_releases_each_changed_child_under_b22s_caps`
 
 </details>
+
+
 
 <details><summary><code>apps/desktop (web test files)</code>: 20</summary>
 
@@ -123,6 +97,8 @@ Cost observer (TC1): `e11_a_tool_result_matches_the_next_turn` also asserts D3�
 - `src/testing/u463_real_daemon.test.ts`
 
 </details>
+
+
 
 
 **E2704b retired.** B2704a's rename note is gone (UN1b): a renamed Agent reads its new name from `agent_context`, which `e2704a_destinations_follow_names_once` and `e9_the_context_text_starts_with_the_name_line` hold.
@@ -181,21 +157,21 @@ The following requirements narrow the existing named clauses for this inventory 
 | `e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing` | Keep | `e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing`; E6 | real Claude launches rup mcp and hooks; observe Pending→Up and absence of Missing throughout agents::CHANNEL_DEADLINE, catching startup/deadline races. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `a2693a_real_claude_resumes_yolo_and_restarts_normal` | Keep | `a2693a_real_claude_resumes_yolo_and_restarts_normal`; A2693a | real Claude --resume and fresh normal Restart with saved transcript; request/session identity and actual permission mode must follow selected launch. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `q11_plugins_survive_real_daemon_launch_resume_and_workstream_clear` | Keep | `q11_plugins_survive_real_daemon_launch_resume_and_workstream_clear`; Q11 | real Claude plugin load on initial launch and resume; inspect actual plugin/tool requests across both surviving launch paths. The Clear branch is retired by A32 (#4542). A process-free test cannot observe this vendor/process lifecycle boundary. |
-| `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp` | Keep | `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp`; A26 / F3 | real Claude calls rup mcp agent_spawn twice; verify caller-derived parent in both MCP results and Rail plus live child hooks, including a forged parent. A process-free test cannot observe this vendor/process lifecycle boundary. |
+| `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp` | Keep | `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door`; A26 / F3 | real Claude calls rup mcp agent_spawn twice; verify caller-derived parent in both MCP results and Rail plus live child hooks, including a forged parent. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `e14_roundup_launches_and_resumes_real_claude` | Keep | `e14_roundup_launches_and_resumes_real_claude`; E14 | real Claude Agent/Door launch and --resume; model/effort and previous conversation in actual HTTP requests detect ignored or overridden argv. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `e12_a_complete_turn_has_only_loopback_traffic` | Keep | `e12_a_complete_turn_has_only_loopback_traffic`; E12 | real Claude complete MCP turn inside an observed loopback-only network namespace; strace destinations detect vendor nonessential/external traffic. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `b2693b_real_yolo_receiver_takes_a_note_without_approval` | Keep | `b2693b_real_yolo_receiver_takes_a_note_without_approval`; B2693b | real Claude resumes YOLO then restarts normal; inbox transcript acknowledgement, model request, Delivered count and no roundup permission record prove receiver-mode transport. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `lc9_the_profile_holds_in_the_real_tui` | Cut | `retired recurring LC9 observer`; LC9 | LC9 explicitly requests a one-time implementing-PR measurement and no ongoing budget test; retire its recurring tool/relative-size assertions. LC1–LC6 launch tests remain unchanged. |
 | `m16_real_claude_runs_tests_with_bash_without_a_run` | Keep | `m16_real_claude_runs_tests_with_bash_without_a_run`; M16 | real Claude worker executes Bash tests after Door MCP spawn; actual test output without a Terminal run catches vendor tool restrictions. A process-free test cannot observe this vendor/process lifecycle boundary. |
-| `f3_a_door_starts_a_child_with_agent_spawn_and_the_child_is_the_doors_own` | Cut | `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_through_rup_mcp`; F3 / A26 | The three-deep case already asserts Door/child ownership and live child hooks; add the forged parent and absent Worktree assertions. |
+| `f3_a_door_starts_a_child_with_agent_spawn_and_the_child_is_the_doors_own` | Cut | `a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door`; F3 / A26 | The three-deep case already asserts Door/child ownership and live child hooks; add the forged parent and absent Worktree assertions. |
 | `e12_model_routing_keeps_credentials_out_of_hooks_and_mcp` | Keep | `e12_model_routing_keeps_credentials_out_of_hooks_and_mcp`; E12 | real Claude consumes isolated routing/dummy credentials; wrappers inspect environments of actual hook/MCP children and aimock authenticates the model request. A process-free test cannot observe this vendor/process lifecycle boundary. |
-| `e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count` | Keep | `e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count`; E6 | fail the real Claude-launched MCP subprocess while real SessionStart/Submit/Stop hooks succeed; Missing must remain independent of Agent Status. A process-free test cannot observe this vendor/process lifecycle boundary. |
+| `e6_no_shim_is_missing_with_the_status_unchanged_and_hooks_do_not_count` | Keep | `e6_no_shim_is_missing_hooks_do_not_count_and_a_late_channel_up_is_up`; E6 | fail the real Claude-launched MCP subprocess while real SessionStart/Submit/Stop hooks succeed; Missing must remain independent of Agent Status. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `e12_a_fresh_configuration_accepts_the_first_prompt` | Keep | `e12_a_fresh_configuration_accepts_the_first_prompt`; E12 | real interactive Claude TUI accepts bracketed-paste first input from a fresh isolated profile; seed-only assertions cannot catch new onboarding dialogs. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `a2693a_real_claude_skips_only_yolo_tool_permissions` | Keep | `a2693a_real_claude_skips_only_yolo_tool_permissions`; A2693a | real Claude tool permission machinery executes YOLO tools without PermissionRequest but retains other hooks; argv-only proof cannot detect vendor interpretation. A process-free test cannot observe this vendor/process lifecycle boundary. |
-| `e6_a_late_shim_goes_missing_then_up` | Keep | `e6_a_late_shim_goes_missing_then_up`; E6 | gate the real rup mcp subprocess across the Daemon channel deadline; observe Pending→Missing→Up after releasing the shim. A process-free test cannot observe this vendor/process lifecycle boundary. |
+| `e6_a_late_shim_goes_missing_then_up` | Keep | `e6_no_shim_is_missing_hooks_do_not_count_and_a_late_channel_up_is_up`; E6 | gate the real rup mcp subprocess across the Daemon channel deadline; observe Pending→Missing→Up after releasing the shim. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `x17_real_claude_takes_the_apps_scheme_at_start_and_on_a_switch` | Keep | `x17_real_claude_takes_the_apps_scheme_at_start_and_on_a_switch`; X17 | real Claude TUI OSC colour queries at start and live scheme switch; Terminal snapshots expose actual vendor palette response. A process-free test cannot observe this vendor/process lifecycle boundary. |
 | `b37_real_claude_receives_a_note_after_a_scripted_server_error` | Keep | `b37_real_claude_receives_a_note_after_a_scripted_server_error`; B37 | real Claude HTTP 500 produces StopFailure while its PTY stays live; next request in the same vendor session must carry the note. A process-free test cannot observe this vendor/process lifecycle boundary. |
-| `f3_a_door_spawns_into_a_worktree_when_the_setting_is_on` | Keep | `f3_a_door_spawns_into_a_worktree_when_the_setting_is_on`; F3 | real Claude MCP agent_spawn with Worktrees enabled; real git Worktree location and branch in the returned child verify provisioning through vendor transport. A process-free test cannot observe this vendor/process lifecycle boundary. |
+| `f3_a_door_spawns_into_a_worktree_when_the_setting_is_on` | Keep | `scl8673d_one_settlement_turn_clears_the_finished_items_and_restore_brings_them_back`; F3 | real Claude MCP agent_spawn with Worktrees enabled; real git Worktree location and branch in the returned child verify provisioning through vendor transport. A process-free test cannot observe this vendor/process lifecycle boundary. |
 
 **E5417 real-Claude waits hold on a busy runner.** Given a test started by `start_real` (`crates/rup/tests/e2e/daemon.rs`) on a runner as loaded as `check`'s `rust 5` shard, when it waits for an event from a real `claude` (its start, a Status change or its answer), then the wait is bounded by one named constant, `REAL_BOUND`, sized for a real `claude`'s start and answer and longer than the fake-`claude` `BOUND`, and no real-`claude` wait uses `BOUND` or a literal duration.
 - `next` takes its bound from the Project: a Project from `start_real` waits `REAL_BOUND`, one from `start` keeps `BOUND` (`e5417_a_real_project_waits_the_real_bound_and_a_fake_one_the_short_bound`, process-free).
@@ -207,5 +183,5 @@ Observer: the two named tests pass in `check` on the implementing PR's head, and
 - Both harnesses load the same shared fixtures after the test's own (aimock takes the first match, so the test's own script wins): the Rust `SHARED` list and the web `startModel` list name one fixture for each one-shot system prompt (stop judge, Links, Placement, Readback, Note), and each answers with a `StructuredOutput` call the schema accepts and that changes no assertion of the test (`e8570_both_harnesses_load_one_shared_set_for_every_one_shot`, process-free: it reads the two lists and the system prompts the Daemon sends).
 - A one-shot unmatched by any fixture is a loud first-try failure naming the call (its system prompt's first line and the `[structured-output-enforce]` retry that follows it), never a wait to `REAL_BOUND`: `Model::tool_result` and `Model::assert_matched`, and their web counterparts, name the unmatched request's system line, and a wait that ends on the bound prints the last request kind aimock saw (`e8570_an_unmatched_one_shot_names_itself_on_the_first_try`).
 - The inventory of request kinds the pinned Claude 2.1.300 sends outside the scripted turn is recorded in the shared fixtures' README with why each arrives only sometimes: the one-shots above fire only when the rules cannot read a Stop, a turn ends with links, a Placement is asked, a Door restarts or a Note is written, so a test passes until its timing reaches one (policy). Side requests the harness turns off (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_MAX_RETRIES=0`) are listed as off (policy).
-- No retry, `#[ignore]`, skip, lengthened bound or weakened assertion is added to any real-Claude test, and `door_mcp::dcl7_update_reconciles_todos_and_pads_through_mcp` and `u177_restarted_door.test.tsx` pass in `check` on the implementing PR's head (policy).
+- No retry, `#[ignore]`, skip, lengthened bound or weakened assertion is added to any real-Claude test, and `door_mcp::dcl7_update_door_todo_and_pad_calls_change_the_records` and `u177_restarted_door.test.tsx` pass in `check` on the implementing PR's head (policy).
 Observer: the two process-free tests above, and the two named tests passing in `check`.

@@ -1,6 +1,5 @@
 use super::*;
 use crate::core::here;
-use crate::handoff::Takes;
 use crate::spawn::SpawnRequest;
 use crate::worktree::WorktreeError;
 
@@ -14,46 +13,72 @@ impl Agents {
     ) -> Result<(PathBuf, Option<worktree::Worktree>), RpcError> {
         let (key, branch_name) = (id.to_owned(), branch.to_owned());
         let project_dir = self.project_dir().to_owned();
-        let reused = self
-            .shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                shared
-                    .rail()
-                    .closed_recovery_ready(Some(crate::rail::agent_id(&key)?))?;
-                let existing = shared
-                    .rail()
-                    .tree()?
-                    .into_iter()
-                    .filter_map(|node| Some((node.worktree()?, node.id.clone())))
-                    .find(|(existing, _)| existing.branch == branch_name);
-                if let Some((existing, holder)) = existing {
-                    let location = shared
-                        .rail()
-                        .worktree_location(crate::rail::agent_id(&holder)?)?;
-                    let (git, _) = shared.git.at(location.as_ref(), &project_dir);
-                    if !git.is_dir(Path::new(&existing.path)) {
-                        return Err(WorktreeError::Missing(existing.path).into());
-                    }
-                    let shared_worktree = contracts::agent::Worktree {
-                        adopted: true,
-                        ..existing
+        let reused = loop {
+            let (key, branch_name, project_dir) =
+                (key.clone(), branch_name.clone(), project_dir.clone());
+            let found = self
+                .shared
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    let Some(_turn) = crate::ending::try_adopt_turn() else {
+                        return Ok(None);
                     };
-                    shared.rail().set_worktree(
-                        crate::rail::agent_id(&key)?,
-                        &shared_worktree,
-                        location.as_ref(),
-                    )?;
-                    return Ok(Err(PathBuf::from(shared_worktree.path)));
-                }
-                let owned: Vec<PathBuf> = shared
-                    .rail()
-                    .tree()?
-                    .into_iter()
-                    .filter_map(|node| Some(PathBuf::from(node.worktree()?.path)))
-                    .collect();
-                Ok(Ok(owned))
-            })
-            .await?;
+                    state
+                        .rail()
+                        .closed_recovery_ready(Some(crate::rail::agent_id(&key)?))?;
+                    let existing = state
+                        .rail()
+                        .tree()?
+                        .into_iter()
+                        .filter_map(|node| Some((node.worktree()?, node.id.clone())))
+                        .filter(|(existing, _)| existing.branch == branch_name);
+                    let mut kept = None;
+                    for (existing, holder) in existing {
+                        let node = state.rail().node(crate::rail::agent_id(&holder)?)?;
+                        let location = state
+                            .rail()
+                            .worktree_location(crate::rail::agent_id(&holder)?)?;
+                        let (git, _) = state.shared().git.at(location.as_ref(), &project_dir);
+                        if !git.is_dir(Path::new(&existing.path)) {
+                            let runs = state.runs();
+                            let slot = runs.slot(&holder);
+                            let ended = matches!(&slot, Some(Slot::Running(run)) if run.ended());
+                            if ended
+                                || (node.terminal_id().is_none()
+                                    && !slot.as_ref().is_some_and(|slot| slot.is_starting()))
+                            {
+                                continue;
+                            }
+                            return Err(WorktreeError::Missing(existing.path).into());
+                        }
+                        kept = Some((existing, location));
+                        break;
+                    }
+                    if let Some((existing, location)) = kept {
+                        let shared_worktree = contracts::agent::Worktree {
+                            adopted: true,
+                            ..existing
+                        };
+                        state.rail().set_worktree(
+                            crate::rail::agent_id(&key)?,
+                            &shared_worktree,
+                            location.as_ref(),
+                        )?;
+                        return Ok(Some(Err(PathBuf::from(shared_worktree.path))));
+                    }
+                    let owned: Vec<PathBuf> = state
+                        .rail()
+                        .tree()?
+                        .into_iter()
+                        .filter_map(|node| Some(PathBuf::from(node.worktree()?.path)))
+                        .collect();
+                    Ok(Some(Ok(owned)))
+                })
+                .await?;
+            match found {
+                Some(found) => break found,
+                None => crate::ending::wait_adopt_turn().await,
+            }
+        };
         let owned = match reused {
             Ok(owned) => owned,
             Err(path) => return Ok((path, None)),
@@ -73,8 +98,8 @@ impl Agents {
             };
             let key = id.to_owned();
             self.shared
-                .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                    shared
+                .on_state(here!(), move |state| -> Result<_, RpcError> {
+                    state
                         .rail()
                         .set_worktree(crate::rail::agent_id(&key)?, &record, None)?;
                     Ok(())
@@ -116,12 +141,13 @@ impl Agents {
     }
 
     pub(super) fn repeated_spawn(
-        &self,
+        state: &crate::core::State<'_>,
         rail: &crate::rail::Rail,
         request: &SpawnRequest,
-        takes: Option<&Takes>,
+        retaking: bool,
     ) -> Result<Option<String>, RpcError> {
-        let (Some(name), Some(spawner), None) = (&request.given, &request.spawner, takes) else {
+        let (Some(name), Some(spawner), false) = (&request.given, &request.spawner, retaking)
+        else {
             return Ok(None);
         };
         for node in rail.tree()? {
@@ -131,7 +157,7 @@ impl Agents {
             {
                 continue;
             }
-            let runs = self.shared.runs();
+            let runs = state.runs();
             let starting = runs.slot(&node.id).is_some_and(Slot::is_starting);
             if node.terminal_id().is_none() && !starting {
                 continue;

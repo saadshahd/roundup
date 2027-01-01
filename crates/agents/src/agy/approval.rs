@@ -42,9 +42,10 @@ const PATH_KEYS: [&str; 7] = [
     "DirectoryPath",
     "File",
 ];
-const LOCAL_PROGRAMS: [&str; 18] = [
+const LOCAL_PROGRAMS: [&str; 23] = [
     "ls", "cat", "head", "tail", "grep", "rg", "wc", "sort", "diff", "pwd", "which", "echo",
-    "stat", "file", "tree", "basename", "dirname", "true",
+    "stat", "file", "tree", "basename", "dirname", "true", "cut", "tr", "jq", "realpath",
+    "readlink",
 ];
 const CARGO_LOCAL: [&str; 7] = [
     "test", "check", "clippy", "fmt", "nextest", "build", "metadata",
@@ -65,6 +66,29 @@ const GIT_READ: [&str; 14] = [
     "cat-file",
     "merge-base",
 ];
+const SAFE_GIT_CONFIG_KEYS: [&str; 5] = [
+    "color.ui",
+    "core.quotepath",
+    "core.abbrev",
+    "log.date",
+    "diff.algorithm",
+];
+const PYTHON_SCRIPTS: [&str; 4] = [
+    "packages/lint/scan.py",
+    "loop/affected.py",
+    "tools/path-case/guard.py",
+    "tools/file-size/guard.py",
+];
+const SAFE_NODE_SCRIPTS: [&str; 7] = [
+    "typecheck",
+    "lint",
+    "lint:styles",
+    "lint:cycles",
+    "slop",
+    "test",
+    "test:support",
+];
+const SAFE_NODE_TOOLS: [&str; 6] = ["vitest", "tsc", "oxlint", "stylelint", "fallow", "ast-grep"];
 
 const PYTHON_LISTINGS: [&str; 2] = [
     "importsubprocess;print(subprocess.run(['git','worktree','list'],capture_output=True,text=True).stdout)",
@@ -221,104 +245,476 @@ fn secret(text: &str) -> bool {
     SECRETS.iter().any(|secret| lower.contains(secret))
 }
 
-fn within(rules: &Rules, cwd: &Path, path: &str) -> bool {
-    if path.starts_with('~') || path.contains('$') {
-        return false;
-    }
-    let path = Path::new(path);
-    if path.components().any(|part| part == Component::ParentDir) {
-        return false;
-    }
-    if path.is_relative() {
-        return true;
-    }
+fn allowed_roots<'a>(rules: &'a Rules, cwd: &'a Path) -> Vec<&'a Path> {
     std::iter::once(cwd)
         .chain(rules.dirs.iter().map(PathBuf::as_path))
-        .any(|root| path.starts_with(root))
+        .collect()
+}
+
+fn resolve_within(allowed_roots: &[&Path], cwd: Option<&Path>, path: &str) -> Option<PathBuf> {
+    if path.is_empty() || path.starts_with('~') || path.contains('$') {
+        return None;
+    }
+    let parsed = Path::new(path);
+    if parsed.components().any(|part| part == Component::ParentDir) {
+        return None;
+    }
+    let resolved = if parsed.is_relative() {
+        cwd?.join(parsed)
+    } else {
+        parsed.to_path_buf()
+    };
+    allowed_roots
+        .iter()
+        .any(|root| resolved.starts_with(root))
+        .then_some(resolved)
+}
+
+fn within(rules: &Rules, cwd: &Path, path: &str) -> bool {
+    let roots = allowed_roots(rules, cwd);
+    resolve_within(&roots, Some(cwd), path).is_some()
+}
+
+fn within_opt(allowed_roots: &[&Path], cwd: Option<&Path>, path: &str) -> bool {
+    resolve_within(allowed_roots, cwd, path).is_some()
+}
+
+struct Segment {
+    text: String,
+    unsafe_redirect: bool,
+    persists_cwd: bool,
 }
 
 fn shell(rules: &Rules, cwd: &Path, command: &str) -> Tier {
     if secret(command) {
         return Tier::Hard;
     }
-    let mut tier = Tier::Auto;
     let Some(segments) = segments(command) else {
         return Tier::Outward;
     };
+    let roots = allowed_roots(rules, cwd);
+    let mut current_cwd = Some(cwd.to_path_buf());
+    let mut tier = Tier::Auto;
     for segment in segments {
-        let Some(words) = shlex::split(segment.trim()) else {
+        let Some(words) = shlex::split(segment.text.trim()) else {
             return Tier::Outward;
         };
         if words.is_empty() {
             continue;
         }
-        match segment_tier(rules, cwd, &words) {
+        let result = segment_tier(
+            rules,
+            &roots,
+            &mut current_cwd,
+            segment.persists_cwd,
+            &words,
+        );
+        match result {
             Tier::Hard => return Tier::Hard,
             Tier::Outward => tier = Tier::Outward,
+            Tier::Auto if segment.unsafe_redirect => tier = Tier::Outward,
             Tier::Auto => {}
         }
     }
     tier
 }
 
-fn segments(command: &str) -> Option<Vec<String>> {
-    let mut parts = vec![String::new()];
+fn segments(command: &str) -> Option<Vec<Segment>> {
+    let mut parts: Vec<Segment> = Vec::new();
+    let mut current = String::new();
+    let mut unsafe_redirect = false;
     let mut quote: Option<char> = None;
-    let mut chars = command.chars().peekable();
-    while let Some(c) = chars.next() {
+    let mut i = 0;
+    while i < command.len() {
+        let rest = &command[i..];
+        let c = rest.chars().next()?;
+        if quote != Some('\'') && (c == '`' || (c == '$' && rest.starts_with("$("))) {
+            return None;
+        }
+        if quote.is_none()
+            && (current.is_empty() || current.ends_with(|ch: char| ch.is_ascii_whitespace()))
+            && let Some(len) = match_safe_redirect(rest)
+        {
+            i += len;
+            continue;
+        }
         match (quote, c) {
             (None, '\'') | (None, '"') => quote = Some(c),
             (Some(open), _) if open == c => quote = None,
-            (None, '`') => return None,
-            (None, '$') if chars.peek() == Some(&'(') => return None,
-            (None, '\n' | ';' | '|' | '&') => parts.push(String::new()),
+            (None, '>') => {
+                unsafe_redirect = true;
+                current.push(c);
+                i += c.len_utf8();
+                continue;
+            }
+            (None, '&') if rest.starts_with("&&") => {
+                parts.push(Segment {
+                    text: std::mem::take(&mut current),
+                    unsafe_redirect,
+                    persists_cwd: true,
+                });
+                unsafe_redirect = false;
+                i += 2;
+                continue;
+            }
+            (None, '|') if rest.starts_with("||") => {
+                parts.push(Segment {
+                    text: std::mem::take(&mut current),
+                    unsafe_redirect,
+                    persists_cwd: false,
+                });
+                unsafe_redirect = false;
+                i += 2;
+                continue;
+            }
+            (None, '\n' | ';' | '|' | '&') => {
+                parts.push(Segment {
+                    text: std::mem::take(&mut current),
+                    unsafe_redirect,
+                    persists_cwd: matches!(c, '\n' | ';'),
+                });
+                unsafe_redirect = false;
+                i += c.len_utf8();
+                continue;
+            }
             _ => {}
         }
-        if !(quote.is_none() && matches!(c, '\n' | ';' | '|' | '&')) {
-            parts.last_mut()?.push(c);
-        }
+        current.push(c);
+        i += c.len_utf8();
     }
+    parts.push(Segment {
+        text: current,
+        unsafe_redirect,
+        persists_cwd: true,
+    });
     Some(parts)
 }
 
-fn segment_tier(rules: &Rules, cwd: &Path, words: &[String]) -> Tier {
+fn match_safe_redirect(rest: &str) -> Option<usize> {
+    const EXACT: [&str; 4] = ["2>&1", "1>&2", ">&2", ">&1"];
+    for token in EXACT {
+        if let Some(after) = rest.strip_prefix(token)
+            && ends_redirect(after)
+        {
+            return Some(token.len());
+        }
+    }
+    for prefix in ["2>", "1>", "&>", ">"] {
+        if let Some(after) = rest.strip_prefix(prefix) {
+            let trimmed = after.trim_start_matches([' ', '\t']);
+            let ws = after.len() - trimmed.len();
+            if let Some(tail) = trimmed.strip_prefix("/dev/null")
+                && ends_redirect(tail)
+            {
+                return Some(prefix.len() + ws + "/dev/null".len());
+            }
+        }
+    }
+    None
+}
+
+fn ends_redirect(after: &str) -> bool {
+    after
+        .chars()
+        .next()
+        .is_none_or(|c| c.is_ascii_whitespace() || matches!(c, ';' | '|' | '&'))
+}
+
+fn segment_tier(
+    rules: &Rules,
+    allowed_roots: &[&Path],
+    current_cwd: &mut Option<PathBuf>,
+    persists_cwd: bool,
+    words: &[String],
+) -> Tier {
     let Some(program) = words.first() else {
         return Tier::Auto;
     };
     let rest: Vec<&str> = words.iter().skip(1).map(String::as_str).collect();
     let has = |flag: &str| rest.contains(&flag);
+    let cwd = current_cwd.as_deref();
     match program.as_str() {
+        "cd" => {
+            let next = match rest.as_slice() {
+                [target] if *target != "-" => resolve_within(allowed_roots, cwd, target),
+                _ => None,
+            };
+            if persists_cwd || next.is_none() {
+                *current_cwd = next.clone();
+            }
+            if next.is_some() {
+                Tier::Auto
+            } else {
+                Tier::Outward
+            }
+        }
         "rm" => {
             let outside = rest
                 .iter()
                 .filter(|arg| !arg.starts_with('-'))
-                .any(|path| !within(rules, cwd, path));
+                .any(|path| !within_opt(allowed_roots, cwd, path));
             if outside { Tier::Hard } else { Tier::Outward }
         }
-        "git" => git(rules, &rest),
+        "git" => git(rules, allowed_roots, cwd, &rest),
         "gh" => github(rules, &rest),
         "cargo" if rest.first().is_some_and(|sub| CARGO_LOCAL.contains(sub)) => Tier::Auto,
-        "just" if rest.iter().all(|arg| !arg.contains(['/', '`', '$'])) => Tier::Auto,
-        "python3" | "python" => python(&rest),
+        "just" => just(allowed_roots, cwd, &rest),
+        "python3" | "python" => python(allowed_roots, cwd, &rest),
+        "pnpm" => pnpm(allowed_roots, cwd, &rest),
+        "npm" => npm(&rest),
+        "npx" => npx(&rest),
         "find" if !(has("-delete") || has("-exec")) => Tier::Auto,
-        program if LOCAL_PROGRAMS.contains(&program) => {
-            let redirected = words.iter().any(|word| word.contains('>'));
-            if redirected {
-                Tier::Outward
-            } else {
-                Tier::Auto
+        "uniq" => uniq(&rest),
+        "sed" => sed(&rest),
+        "mkdir" => file_args_within(
+            allowed_roots,
+            cwd,
+            &rest,
+            1,
+            "pv",
+            &["--parents", "--verbose"],
+        ),
+        "touch" => file_args_within(allowed_roots, cwd, &rest, 1, "cam", &["--no-create"]),
+        "cp" => file_args_within(
+            allowed_roots,
+            cwd,
+            &rest,
+            2,
+            "rRpfnva",
+            &["--recursive", "--no-clobber", "--force", "--verbose"],
+        ),
+        "mv" => file_args_within(
+            allowed_roots,
+            cwd,
+            &rest,
+            2,
+            "fnv",
+            &["--force", "--no-clobber", "--verbose"],
+        ),
+        program if LOCAL_PROGRAMS.contains(&program) => Tier::Auto,
+        _ => Tier::Outward,
+    }
+}
+
+fn just(allowed_roots: &[&Path], cwd: Option<&Path>, rest: &[&str]) -> Tier {
+    if rest.iter().any(|arg| arg.contains(['`', '$'])) {
+        return Tier::Outward;
+    }
+    let mut i = 0;
+    let mut seen_recipe = false;
+    while let Some(&arg) = rest.get(i) {
+        if !seen_recipe && arg.starts_with('-') {
+            match arg {
+                "-f" | "--justfile" | "-d" | "--working-directory" => {
+                    let Some(&path) = rest.get(i + 1) else {
+                        return Tier::Outward;
+                    };
+                    if !within_opt(allowed_roots, cwd, path) {
+                        return Tier::Outward;
+                    }
+                    i += 2;
+                }
+                arg if arg.starts_with("--justfile=") => {
+                    if !within_opt(allowed_roots, cwd, &arg["--justfile=".len()..]) {
+                        return Tier::Outward;
+                    }
+                    i += 1;
+                }
+                arg if arg.starts_with("--working-directory=") => {
+                    if !within_opt(allowed_roots, cwd, &arg["--working-directory=".len()..]) {
+                        return Tier::Outward;
+                    }
+                    i += 1;
+                }
+                arg if (arg.starts_with("-f") || arg.starts_with("-d")) && arg.len() > 2 => {
+                    if !within_opt(allowed_roots, cwd, &arg[2..]) {
+                        return Tier::Outward;
+                    }
+                    i += 1;
+                }
+                "-l" | "--list" | "-s" | "--show" | "--summary" | "-n" | "--dry-run" | "-q"
+                | "--quiet" | "-u" | "--unsorted" | "--color" => i += 1,
+                _ => return Tier::Outward,
             }
+            continue;
+        }
+        seen_recipe = true;
+        if arg.contains('/') && !within_opt(allowed_roots, cwd, arg) {
+            return Tier::Outward;
+        }
+        i += 1;
+    }
+    Tier::Auto
+}
+
+fn pnpm(allowed_roots: &[&Path], cwd: Option<&Path>, rest: &[&str]) -> Tier {
+    if rest.iter().any(|arg| arg.contains(['`', '$'])) {
+        return Tier::Outward;
+    }
+    let mut i = 0;
+    while let Some(&arg) = rest.get(i) {
+        match arg {
+            "--filter" | "-F" => {
+                let Some(&filter) = rest.get(i + 1) else {
+                    return Tier::Outward;
+                };
+                if !within_opt(allowed_roots, cwd, filter) {
+                    return Tier::Outward;
+                }
+                i += 2;
+            }
+            arg if arg.starts_with("--filter=") => {
+                if !within_opt(allowed_roots, cwd, &arg["--filter=".len()..]) {
+                    return Tier::Outward;
+                }
+                i += 1;
+            }
+            "-r" | "--recursive" | "--if-present" => i += 1,
+            _ => break,
+        }
+    }
+    match rest.get(i..) {
+        Some([script, ..]) if SAFE_NODE_SCRIPTS.contains(script) => Tier::Auto,
+        Some(["run", script, ..]) if SAFE_NODE_SCRIPTS.contains(script) => Tier::Auto,
+        Some(["exec", tool, ..]) if SAFE_NODE_TOOLS.contains(tool) => Tier::Auto,
+        _ => Tier::Outward,
+    }
+}
+
+fn npm(rest: &[&str]) -> Tier {
+    if rest.iter().any(|arg| arg.contains(['`', '$'])) {
+        return Tier::Outward;
+    }
+    match rest {
+        ["test", ..] => Tier::Auto,
+        ["run", script, ..] if SAFE_NODE_SCRIPTS.contains(script) => Tier::Auto,
+        _ => Tier::Outward,
+    }
+}
+
+fn npx(rest: &[&str]) -> Tier {
+    if rest.iter().any(|arg| arg.contains(['`', '$'])) {
+        return Tier::Outward;
+    }
+    match rest {
+        ["--no-install" | "--no", tool, ..] if SAFE_NODE_TOOLS.contains(tool) => Tier::Auto,
+        _ => Tier::Outward,
+    }
+}
+
+fn uniq(rest: &[&str]) -> Tier {
+    let mut paths = 0usize;
+    let mut after_dashdash = false;
+    for arg in rest {
+        if !after_dashdash && *arg == "--" {
+            after_dashdash = true;
+            continue;
+        }
+        if !after_dashdash && arg.starts_with('-') {
+            continue;
+        }
+        paths += 1;
+    }
+    if paths <= 1 {
+        Tier::Auto
+    } else {
+        Tier::Outward
+    }
+}
+
+fn sed(rest: &[&str]) -> Tier {
+    match rest {
+        ["-n", script, files @ ..]
+            if is_sed_print_script(script) && !files.iter().any(|arg| arg.starts_with('-')) =>
+        {
+            Tier::Auto
         }
         _ => Tier::Outward,
     }
 }
 
-fn python(rest: &[&str]) -> Tier {
+fn is_sed_print_script(script: &str) -> bool {
+    let Some(range) = script.trim().strip_suffix('p') else {
+        return false;
+    };
+    !range.is_empty()
+        && range
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b',' | b'$'))
+}
+
+fn file_args_within(
+    allowed_roots: &[&Path],
+    cwd: Option<&Path>,
+    rest: &[&str],
+    min_paths: usize,
+    short_flags: &str,
+    long_flags: &[&str],
+) -> Tier {
+    let mut paths = 0usize;
+    let mut after_dashdash = false;
+    for arg in rest {
+        if !after_dashdash && *arg == "--" {
+            after_dashdash = true;
+            continue;
+        }
+        if !after_dashdash && arg.starts_with('-') {
+            let allowed = if arg.starts_with("--") {
+                long_flags.contains(arg)
+            } else {
+                arg.len() > 1 && arg[1..].chars().all(|c| short_flags.contains(c))
+            };
+            if !allowed {
+                return Tier::Outward;
+            }
+            continue;
+        }
+        if !within_opt(allowed_roots, cwd, arg) {
+            return Tier::Outward;
+        }
+        paths += 1;
+    }
+    if paths >= min_paths {
+        Tier::Auto
+    } else {
+        Tier::Outward
+    }
+}
+
+fn python(allowed_roots: &[&Path], cwd: Option<&Path>, rest: &[&str]) -> Tier {
     match rest {
-        ["packages/lint/scan.py", ..] => Tier::Auto,
+        [script, ..] if is_allowed_python_script(allowed_roots, cwd, script) => Tier::Auto,
         ["-c", code] if PYTHON_LISTINGS.contains(&code.replace(' ', "").as_str()) => Tier::Auto,
         _ => Tier::Outward,
     }
+}
+
+fn is_allowed_python_script(allowed_roots: &[&Path], cwd: Option<&Path>, script: &str) -> bool {
+    let Some(resolved) = resolve_within(allowed_roots, cwd, script) else {
+        return false;
+    };
+    if Path::new(script).is_relative() && PYTHON_SCRIPTS.contains(&script) {
+        return true;
+    }
+    allowed_roots.iter().any(|root| {
+        resolved
+            .strip_prefix(root)
+            .ok()
+            .and_then(Path::to_str)
+            .is_some_and(|rel| PYTHON_SCRIPTS.contains(&rel))
+    })
+}
+
+fn safe_git_config(kv: &str) -> bool {
+    let Some((key, value)) = kv.split_once('=') else {
+        return false;
+    };
+    let key = key.to_ascii_lowercase();
+    SAFE_GIT_CONFIG_KEYS.contains(&key.as_str())
+        && !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
 fn names_main(arg: &str) -> bool {
@@ -327,8 +723,55 @@ fn names_main(arg: &str) -> bool {
         .is_some_and(|last| matches!(last, "main" | "master"))
 }
 
-fn git(rules: &Rules, rest: &[&str]) -> Tier {
-    let (sub, args) = match rest.split_first() {
+fn git(rules: &Rules, allowed_roots: &[&Path], cwd: Option<&Path>, rest: &[&str]) -> Tier {
+    let mut git_cwd = cwd.map(Path::to_path_buf);
+    let mut unsafe_global = false;
+    let mut i = 0;
+    while let Some(&arg) = rest.get(i) {
+        match arg {
+            "-C" => {
+                let Some(&dir) = rest.get(i + 1) else {
+                    return Tier::Outward;
+                };
+                match resolve_within(allowed_roots, git_cwd.as_deref(), dir) {
+                    Some(next) => git_cwd = Some(next),
+                    None => {
+                        git_cwd = None;
+                        unsafe_global = true;
+                    }
+                }
+                i += 2;
+            }
+            arg if arg.starts_with("-C") && arg.len() > 2 => {
+                match resolve_within(allowed_roots, git_cwd.as_deref(), &arg[2..]) {
+                    Some(next) => git_cwd = Some(next),
+                    None => {
+                        git_cwd = None;
+                        unsafe_global = true;
+                    }
+                }
+                i += 1;
+            }
+            "-c" => {
+                let Some(&kv) = rest.get(i + 1) else {
+                    return Tier::Outward;
+                };
+                if !safe_git_config(kv) {
+                    unsafe_global = true;
+                }
+                i += 2;
+            }
+            arg if arg.starts_with("-c") && arg.len() > 2 => {
+                if !safe_git_config(&arg[2..]) {
+                    unsafe_global = true;
+                }
+                i += 1;
+            }
+            "--no-pager" | "--no-optional-locks" => i += 1,
+            _ => break,
+        }
+    }
+    let (sub, args) = match rest.get(i..).and_then(|tail| tail.split_first()) {
         Some((sub, args)) => (*sub, args),
         None => return Tier::Outward,
     };
@@ -338,7 +781,7 @@ fn git(rules: &Rules, rest: &[&str]) -> Tier {
             || arg.starts_with('+')
     });
     let main = args.iter().any(|arg| names_main(arg));
-    match sub {
+    let tier = match sub {
         "push" if forced || main => Tier::Hard,
         "push" if rules.authority.pr => Tier::Auto,
         "branch" | "checkout" | "switch" | "reset" | "update-ref" | "merge" | "rebase" if main => {
@@ -367,6 +810,10 @@ fn git(rules: &Rules, rest: &[&str]) -> Tier {
         "config" if args.contains(&"--get") => Tier::Auto,
         sub if GIT_READ.contains(&sub) => Tier::Auto,
         _ => Tier::Outward,
+    };
+    match tier {
+        Tier::Auto if unsafe_global => Tier::Outward,
+        other => other,
     }
 }
 

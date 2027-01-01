@@ -160,10 +160,11 @@ impl Reader {
 
     pub(crate) async fn load_state(&self) -> Result<DigestState, RpcError> {
         let daemon = Actor::daemon;
-        let completed = self
-            .agents
-            .as_ref()
-            .map_or_else(HashMap::new, |agents| agents.completed_text());
+        let completed = self.agents.as_ref().map(|agents| agents.completed_text());
+        let completed = match completed {
+            Some(read) => read.await,
+            None => HashMap::new(),
+        };
         let nodes = self.rail().await?;
         let todos: Vec<contracts::todo::TodoRow> = self
             .call("todo", "todo.list", Value::Null, daemon())
@@ -189,10 +190,10 @@ impl Reader {
             .agents
             .as_ref()
             .map_or_else(HashSet::new, |agents| agents.stalled(STALL_MS));
-        let compactions = self
-            .agents
-            .as_ref()
-            .map_or_else(HashMap::new, |agents| agents.compactions());
+        let compactions = match self.agents.as_ref() {
+            Some(agents) => agents.compactions().await,
+            None => HashMap::new(),
+        };
         Ok(DigestState::build(InitialInputs {
             nodes: &nodes,
             todos: &todos,
@@ -288,7 +289,7 @@ impl Fold {
         (!self.facts.failed().is_empty()).then_some(FACT_RETRY)
     }
 
-    fn live_status(
+    async fn live_status(
         &self,
         reader: &Reader,
         event: &contracts::agent::StatusEvent,
@@ -296,7 +297,7 @@ impl Fold {
         if event.ended {
             return None;
         }
-        let live = reader.agents()?.status_of(&event.id)?;
+        let live = reader.agents()?.status_of(&event.id).await?;
         (live != event.status).then(|| contracts::agent::StatusEvent {
             status: live,
             ..event.clone()
@@ -354,7 +355,7 @@ impl Fold {
                 settle_doors = self.state.ancestor_doors(&message.to);
             }
             EventData::AgentStatus(status) => {
-                let live = self.live_status(reader, status);
+                let live = self.live_status(reader, status).await;
                 let written = live.as_ref().unwrap_or(status);
                 if self.state.fold_agent_status(written) {
                     if let Some(agents) = reader.agents() {
@@ -425,7 +426,7 @@ impl Fold {
             let comp_rev = agents.compactions_revision();
             if comp_rev != self.compactions_rev {
                 self.compactions_rev = comp_rev;
-                let changed = self.state.replace_compactions(agents.compactions());
+                let changed = self.state.replace_compactions(agents.compactions().await);
                 self.facts.prune_compactions(self.state.compactions());
                 for id in changed {
                     push_unique(&mut fact_children, &id);
@@ -547,6 +548,8 @@ impl Fold {
 
 const FACT_RETRY: Duration = Duration::from_millis(500);
 
+const RELOAD_RETRY: Duration = Duration::from_secs(5);
+
 fn soonest(a: Option<Duration>, b: Option<Duration>) -> Option<Duration> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),
@@ -610,6 +613,7 @@ pub async fn push_changes(
         }
     };
     let mut quiet: Option<tokio::time::Instant> = None;
+    let mut reload = false;
     if seen.has_told() {
         match fold
             .resync(&reader, &messages, &seen, &settlements, false)
@@ -651,7 +655,7 @@ pub async fn push_changes(
             ),
         };
         let next_wait = match wake {
-            Wake::Quiet => {
+            Wake::Quiet if !reload => {
                 quiet = None;
                 Ok(fold.settle_quiet(&reader, &messages, &settlements).await)
             }
@@ -659,7 +663,9 @@ pub async fn push_changes(
                 fold.apply_event(&reader, &messages, &seen, &settlements, &data)
                     .await
             }
-            Wake::Lagged => {
+            Wake::Lagged | Wake::Quiet => {
+                quiet = None;
+                reload = false;
                 fold.resync(&reader, &messages, &seen, &settlements, true)
                     .await
             }
@@ -670,7 +676,11 @@ pub async fn push_changes(
                 quiet = Some(quiet.map_or(deadline, |existing| existing.min(deadline)));
             }
             Ok(None) => {}
-            Err(err) => log::warn!("rupd: digest push failed: {err}"),
+            Err(err) => {
+                log::warn!("rupd: digest push failed: {err}");
+                reload = true;
+                quiet = Some(tokio::time::Instant::now() + RELOAD_RETRY);
+            }
         }
         if notify_tell && let Some(tell) = &tell {
             tell.recheck.notify_one();

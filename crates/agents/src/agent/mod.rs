@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use contracts::agent::Stray;
-pub(crate) use run::{Fold, Run, Slot};
+pub use run::ASLEEP;
+pub(crate) use run::{Fold, Run, Slot, first_turn_status};
+pub(crate) use states::Preface;
 
 use crate::claude_code::toolcall::Tracked;
 use crate::id::AgentId;
@@ -26,6 +28,7 @@ pub(crate) struct Facts {
     pub(crate) waits: Vec<contracts::agent::Wait>,
     pub(crate) ask: Option<crate::ask_holder::Hold>,
     pub(crate) resume: Option<Resume>,
+    pub(crate) preface: Option<Preface>,
     pub(crate) strays: Vec<Stray>,
     pub(crate) tool_call: Option<Tracked>,
     edits: Vec<Edit>,
@@ -33,6 +36,7 @@ pub(crate) struct Facts {
     posted: BTreeMap<String, Vec<PlacedSpot>>,
     unsaved: bool,
     pub(crate) before: Option<(crate::worktree::Before, u64)>,
+    pub(crate) pre: std::collections::HashMap<String, Option<crate::worktree::Side>>,
     pub(crate) transcript: Option<crate::claude_code::overview_cache::Transcript>,
     pub(crate) prompts: Vec<crate::permission_advice::Prompt>,
 }

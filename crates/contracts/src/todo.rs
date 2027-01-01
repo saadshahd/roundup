@@ -305,6 +305,9 @@ pub struct CreateParams {
     description = "Sets the owner, `None` for Unassigned. `expected_change` is the last captured History Change\nsequence; mismatch is CONFLICT, and omission is unconditional."
 )]
 pub struct AssignParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub owner: Option<Owner>,
     #[specta(optional, type = u32)]
@@ -332,6 +335,9 @@ pub struct TodoId {
     description = "Changes title, body, priority, handling or the PR link. `expected_change` is the last captured History Change sequence;\nmismatch is CONFLICT, a removed Todo is NOT_FOUND, and omission is unconditional."
 )]
 pub struct UpdateParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub title: Option<String>,
     pub body: Option<String>,
@@ -416,6 +422,13 @@ pub struct DoneParams {
 }
 
 fn todo_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    digits_id(deserializer, 529)
+}
+
+pub(crate) fn digits_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+    example: u32,
+) -> Result<u32, D::Error> {
     let sent = serde_json::Value::deserialize(deserializer)?;
     let id = match &sent {
         serde_json::Value::Number(n) => n.as_u64(),
@@ -424,8 +437,9 @@ fn todo_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::
         }
         _ => None,
     };
-    id.and_then(|id| u32::try_from(id).ok())
-        .ok_or_else(|| serde::de::Error::custom(format!("id must be a number: 529, not {sent}")))
+    id.and_then(|id| u32::try_from(id).ok()).ok_or_else(|| {
+        serde::de::Error::custom(format!("id must be a number: {example}, not {sent}"))
+    })
 }
 
 fn todo_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
@@ -457,6 +471,9 @@ fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     description = "Replaces the whole blocker list. A list that would make a cycle is an error.\n`expected_change` is the last captured History Change sequence; mismatch is CONFLICT,\na removed Todo is NOT_FOUND, and omission is unconditional."
 )]
 pub struct SetBlockersParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub blockers: Vec<u32>,
     #[specta(optional, type = u32)]
@@ -468,6 +485,9 @@ pub struct SetBlockersParams {
     description = "Moves a Todo to a Workstream, or to the Project root when `home` is `None`."
 )]
 pub struct MoveParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub home: Option<String>,
 }
@@ -477,6 +497,9 @@ pub struct MoveParams {
     description = "Puts a Todo before another in the Todo order, or last when `before` is `None`."
 )]
 pub struct ReorderParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub before: Option<u32>,
 }
@@ -545,6 +568,9 @@ pub struct History {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "Acknowledge only a fetched change, never changes made after the fetch.")]
 pub struct ReadHistoryParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub through: u32,
 }
@@ -602,6 +628,9 @@ pub struct Question {
     description = "HU5: the Todo's holder asks the user on the Todo's thread. The user becomes the owner and the lease ends until the user answers."
 )]
 pub struct AskParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub text: String,
     #[serde(default)]
@@ -618,6 +647,9 @@ pub struct AskParams {
     description = "HU5: closes the Todo's open question with `text` or with one of its `choice`s, and returns the Todo to the asking Extension."
 )]
 pub struct AnswerParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     #[serde(default)]
     #[specta(optional, type = String)]
@@ -632,6 +664,9 @@ pub struct AnswerParams {
     description = "Adds a comment to a Todo. The author is the calling Actor, never a param. An Agent's body is one line of at most 280 characters, then at most one closed `For Agents` fold (T21)."
 )]
 pub struct CommentParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub body: String,
 }
@@ -641,6 +676,9 @@ pub struct CommentParams {
     description = "Adds or removes a link to a Pad or Pad section on a Todo (T27): `roundup://pad/<name>?project=<key>`, ending in `#<heading>` for a section."
 )]
 pub struct RefParams {
+    #[serde(deserialize_with = "todo_id")]
+    #[schemars(schema_with = "todo_id_schema")]
+    #[specta(type = u32)]
     pub id: u32,
     pub url: String,
 }

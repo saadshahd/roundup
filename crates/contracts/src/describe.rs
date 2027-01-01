@@ -137,6 +137,19 @@ pub fn closest(method: &str) -> Option<&'static str> {
         .map(|(_, name)| name)
 }
 
+pub fn siblings(method: &str) -> Vec<&'static str> {
+    let Some((noun, _)) = method.split_once('.') else {
+        return Vec::new();
+    };
+    let mut names: Vec<&'static str> = crate::declarations::metadata()
+        .iter()
+        .map(|m| m.name)
+        .filter(|name| name.split_once('.').is_some_and(|(n, _)| n == noun))
+        .collect();
+    names.sort_unstable();
+    names
+}
+
 pub fn describe_all() -> Vec<MethodDescription> {
     crate::declarations::declared()
         .iter()

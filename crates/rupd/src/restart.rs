@@ -67,7 +67,7 @@ impl Daemon {
         if matches!(state, SessionRestart::Reserved) {
             let bound = self.agents.mode_start_bound();
             self.agents
-                .stop_before_restart(actor.clone(), &p.id)
+                .stop_before_restart(actor.clone(), &p.id, p.engine.as_deref())
                 .await?;
             messages.set_session_restart(&p.id, &key, SessionRestart::Starting)?;
             let fresh = match self

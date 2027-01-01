@@ -107,3 +107,19 @@ async fn pk16_pad_read_returns_each_recorded_pick() {
             .all(|p| p["who"]["kind"] == "user" && !p["at"].is_null())
     );
 }
+
+#[tokio::test]
+async fn pk18_a_missing_block_and_a_missing_agent_read_differently() {
+    let rig = Rig::new();
+    rig.create("notes", TEXT).await;
+    let err = rig
+        .fail(
+            &Actor::user(),
+            "pad.pick",
+            json!({"name": "notes", "block": "pick 9", "letter": "A", "body": "picked"}),
+        )
+        .await;
+    assert!(err.message.contains("holds no pick block named “pick 9”"));
+    assert!(err.message.contains(FIRST) && err.message.contains(SECOND));
+    assert!(!err.message.starts_with("not found: "));
+}

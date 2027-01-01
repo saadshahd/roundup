@@ -18,7 +18,7 @@ import { createIncarnationGuard } from "./renumbered";
 import { createPump, createStream } from "./stream";
 import type { Stream } from "./stream";
 import type { Emulator, EmulatorFactory, ScrollPlace, Size, TerminalPreparation, ViewRows } from "./emulator";
-import { isDoor } from "../state/doorNode";
+import { isDoor, shownTerminalId } from "../state/doorNode";
 import { logFailureAs } from "../app/log";
 import { refusedForNoId } from "./callId";
 import { readOnlyIn } from "./ReadOnlyMark";
@@ -322,7 +322,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     evictOldestHidden(holders, id, discard);
 
-    const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
+    const agent = rail.nodes.find(node => shownTerminalId(node) === id);
 
     if (holder.releaseTimer) clearTimeout(holder.releaseTimer);
 
@@ -404,7 +404,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     dismiss: failures.dismiss,
     dispose: () => {
       disposed = true;
-      watches.stopAll(); guard.stop();
+      pump.dispose(); watches.stopAll(); guard.stop();
 
       for (const [id, holder] of holders) {
         void release(id, holder);

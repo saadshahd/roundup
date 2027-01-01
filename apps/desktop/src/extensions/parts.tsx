@@ -1,6 +1,7 @@
 import { createMemo, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
+import type { Glyph } from "@contracts/extension/Glyph";
 import type { ItemMark } from "@contracts/extension_board/ItemMark";
 import type { Look } from "@contracts/extension_board/Look";
 import type { Peek } from "@contracts/extension_board/Peek";
@@ -9,6 +10,7 @@ import type { Stage } from "@contracts/extension_board/Stage";
 import type { Tally } from "@contracts/extension_board/Tally";
 import { KeyChip } from "../keys/KeyChip";
 import { shortcutLabel } from "../keys/chords";
+import { Disclosure } from "../ui/Disclosure";
 import { Checkbox } from "../ui/Checkbox";
 import { createCutTitle } from "../ui/cutTitle";
 import { Tip } from "../ui/Tip";
@@ -102,8 +104,8 @@ export const Header = (props: { element: Of<"header">; draw: (id: string) => JSX
   </header>;
 };
 
-export const Segments = (props: { element: Of<"segments">; press: (id: string) => void }): JSX.Element =>
-  <ToggleChoices class="panel-segments" label={props.element.label} value={props.element.value} onValueChange={value => { if (value !== null && value !== props.element.value) props.press(value); }}
+export const Segments = (props: { element: Of<"segments">; off?: boolean; press: (id: string) => void }): JSX.Element =>
+  <ToggleChoices class="panel-segments" label={props.element.label} disabled={props.off ?? false} value={props.element.value === "" ? null : props.element.value} onValueChange={value => { if (value !== null && value !== props.element.value) props.press(value); }}
     choices={props.element.segments.map(segment => ({ value: segment.id, label: segment.label, class: "panel-segment", content: <>{segment.label}<Show when={segment.key}>{key => <span class="panel-segment-key"><KeyChip keys={shortcutLabel(key())} /></span>}</Show></> }))} />;
 
 export const List = (props: { element: Of<"list">; rows: readonly { id: string; row: Of<"list-row"> }[]; chosen: string | undefined; menued: (menu: Of<"list-row">["menu"]) => boolean; choose: (id: string) => void; tick: (id: string) => void; chip: (slot: Slot) => JSX.Element }): JSX.Element => {
@@ -134,3 +136,28 @@ export const PeekCard = (props: { name: string; peek: Peek }): JSX.Element =>
     <h3 class="panel-peek-title" dir="auto">{props.name}</h3>
     <dl class="panel-peek-facts"><For each={props.peek.facts}>{fact => <><dt>{fact.label}</dt><dd dir="auto">{fact.value}</dd></>}</For></dl>
   </aside>;
+
+export const splitAround = (children: string[], waits: string[]): [string[], string[]] => {
+  const tail = waits.length === 0 ? [] : children.slice(children.findLastIndex(child => waits.includes(child)) + 1);
+
+  return [children.filter(child => !waits.includes(child) && !tail.includes(child)), tail];
+};
+
+const Outcomes = (props: { outcomes: readonly Glyph[] }) =>
+  <span class="panel-ticks"><For each={props.outcomes}>{outcome => <span class="panel-tick" data-outcome={outcome} aria-hidden="true" />}</For></span>;
+
+export const drawHistory = (element: Of<"history-fold">): JSX.Element => {
+  const earlier = () => element.outcomes.slice(0, Math.max(0, element.outcomes.length - element.recent.length));
+
+  return <div class="panel-history">
+    <Disclosure class="panel-fold" label={element.summary}>
+      <div class="panel-history-body">
+        <Outcomes outcomes={element.outcomes} />
+        <For each={element.recent}>{run => <p class="panel-run">{run}</p>}</For>
+        <Show when={element.earlier > 0}>
+          <Disclosure class="panel-fold" label={copy.showEarlier(element.earlier)}><Outcomes outcomes={earlier()} /></Disclosure>
+        </Show>
+      </div>
+    </Disclosure>
+  </div>;
+};

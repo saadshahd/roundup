@@ -10,13 +10,13 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/start.rs` | 5 s sweep of the helper registry | none: a helper's death has no event |
 | `crates/rupd/src/connection.rs` | 5 s check that the socket file exists | none: a removed socket file has no event to the listener |
 | `crates/rupd/src/idle_end.rs` | 15 s idle end; 5 s Resource push while an Agent works | AgentStatus working wakes the 5 s push; none for idle end (reads memory only) |
-| `crates/rupd/src/load.rs` | 5 s read of the 1-minute and 5-minute load averages (one `load_average()` call; `mac.loadChanged`, OVL1); the process table only while the Mac is busy (RE10700) | none: load average has no event |
+| `crates/rupd/src/mac_load.rs` | 5 s read of the 1-minute and 5-minute load averages (one `load_average()` call; `mac.loadChanged`, OVL1); the process table only while the Mac is busy (RE10700) | none: load average has no event |
 | `crates/agents/src/spawn.rs` | one 250 ms retry of a branch Agent's start | none: a worktree still settling has no event |
 | `crates/rupd/src/extensions/lease.rs` | 5 s | none: a lease expires by time |
 | `crates/rupd/src/share/guest/open.rs` | 2 s while a knock waits for the owner | none: the owner's answer has no event to the guest |
 | `crates/rupd/src/machines.rs` | 60 s | none: a Machine's reachability has no event |
 | `crates/rupd/src/hot.rs` | 5 s read, 3 s sample | none: runs only while a profile is requested |
-| `crates/rupd/src/digest.rs` | 30 s repair; one wait to the end of a Door's quiet period | a Rail, Todo, Pad or Message delivery event |
+| `crates/rupd/src/digest.rs` | 30 s repair; one wait to the end of a Door's quiet period; 5 s while a failed read, write or note of a settle is owed | a Rail, Todo, Pad or Message delivery event |
 | `crates/rupd/src/workstream_state.rs` | 30 s | an Agent status, queue or Message event |
 | `crates/rupd/src/bridge.rs` | reconnect wait 300 ms doubling to 30 s; 500 ms settle | none: the back-off is the delay |
 | `crates/rupd/src/github_channel.rs` | 5 s while a CI hold is unfinished | none: `gh` sends no event |
@@ -26,13 +26,13 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/ending.rs` | 600 s low-disk Worktree sweep | none: free disk has no event |
 | `crates/rupd/src/program_status.rs` | one wait to the next due time | the next due time; a Message wakes it first |
 | `crates/rupd/src/resume_turn.rs` | one wait to the next due time | a change to the due time |
-| `crates/rupd/src/wake.rs` | one wait to the earliest open Wake deadline (B56b); none when no request is open | `agent.status`, Rail events and `wake_notify` on new requests |
+| `crates/agents/src/sleep.rs` | 30 s Daemon-clock read while a due time is armed: the earliest open Wake deadline or Todo kill date (`crates/rupd/src/wake.rs`, B56b, B56e; none when no request is open) and the next due Message (`crates/messages/src/clock.rs`) | `agent.status`, Rail events, `wake_notify` or `work.notified()`; a clock jump (a sleeping Mac) has no event |
 | `crates/rupd/src/extensions/supervise.rs` | one wait before a revive | none: the back-off is the delay |
 | `crates/rupd/src/extensions/todo_frame.rs` | one `SETTLE` (10 s) wait after an Agent goes idle before the idle frame is sent | none: the settle is the delay |
 | `crates/rupd/src/phone/name.rs` | 2 s while the phone name is looked up | none: no event announces the address |
 | `crates/rupd/src/phone/serve.rs` | one 3 s grace after a reconnect | none: the grace is the delay |
 | `crates/messages/src/delivery.rs` | 5 s while a failed Status or resync is owed | any event |
-| `crates/messages/src/clock.rs` | one wait to the next due Message; 5 s while a failed confirmation is owed; 100 ms burst settle | `work.notified()` on new work |
+| `crates/messages/src/clock.rs` | 100 ms burst settle before each pass; the wait between passes, to the next due Message or 5 s while a failed confirmation is owed, is `crates/agents/src/sleep.rs`'s | `work.notified()` on new work |
 | `crates/agents/src/door.rs` | scan interval | none: a scan of the machine has no event |
 | `crates/agents/src/ending.rs` | one press gap; 10 to 20 ms checks | none: the gap is the delay |
 | `crates/agents/src/events.rs` | one `channel_deadline` per Attempt | none: the deadline is the signal |
@@ -51,3 +51,5 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/keychain.rs` | 1 s look at the login keychain while it is locked | none: a keychain lock has no event |
 | `crates/agents/src/github_wait.rs` | one wait to the end of a GitHub refusal (GRC2); none while GitHub answers | none: GitHub sends no event when a refusal ends; a test read ending wakes its waiters |
 | `crates/agents/src/wall_clock.rs` | one wait to the end of the next snooze; 60 s after a failed save; none while no row has a snooze time | a change to a snooze |
+| `crates/agents/src/ending/children.rs` | 50 ms check, for at most the grace, that a stopped Agent's child programs are gone | none: a child's exit is not our child, so it has no event |
+| `crates/rupd/src/removal/deferred.rs` | one backoff wait before retrying an unfinished removal step | none: a step fails for a cause with no event (a busy file, a running program) |

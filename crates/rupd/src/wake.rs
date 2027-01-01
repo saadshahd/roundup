@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use contracts::agent::{DigestEntry, RailNode, WakeParams, Woken};
 use contracts::{Actor, ActorKind, Event, EventData, Kind};
@@ -73,14 +72,19 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
         .and_then(agents::waits::kind_apart_from_wakes)
 }
 
+fn closed_for_good(nodes: &[RailNode], id: &str) -> bool {
+    kind_of(nodes, id) == Some(Kind::Done)
+}
+
 fn finished_of(
     nodes: &[RailNode],
     id: &str,
     owing: &HashSet<String>,
     pending_to: &HashSet<String>,
+    unwritten: &HashSet<String>,
 ) -> bool {
     match kind_of(nodes, id) {
-        Some(Kind::Idle) => !owing.contains(id),
+        Some(Kind::Idle) => !owing.contains(id) && !unwritten.contains(id),
         Some(Kind::NeedsYou) => !pending_to.contains(id),
         Some(kind) => messages::wake::finished(kind),
         None => false,
@@ -104,6 +108,8 @@ fn minutes_in_kind(nodes: &[RailNode], id: &str, now: i64) -> u64 {
     };
     u64::try_from(now.saturating_sub(since).max(0) / 60_000).unwrap_or(0)
 }
+
+const NOT_WRITTEN: &str = "its note is not yet written";
 
 fn why_working(labels: Vec<String>) -> String {
     match labels.iter().find(|label| label.starts_with("waiting on ")) {
@@ -141,9 +147,10 @@ impl Waker {
         }
         let owing = self.agents.owing_first_turn()?;
         let pending_to = self.messages.receivers_holding(&caller.id)?;
+        let unwritten = self.messages.receivers_unwritten(&caller.id)?;
         let present: Vec<String> = ids
             .iter()
-            .filter(|id| finished_of(&nodes, id, &owing, &pending_to))
+            .filter(|id| finished_of(&nodes, id, &owing, &pending_to, &unwritten))
             .cloned()
             .collect();
         let wake = self.messages.save_wake(
@@ -163,8 +170,16 @@ impl Waker {
         if !fired {
             self.notify.notify_one();
         }
-        let why = (!fired)
-            .then(|| why_working(ids.iter().filter_map(|id| label_of(&nodes, id)).collect()));
+        let why = (!fired).then(|| {
+            if ids
+                .iter()
+                .any(|id| kind_of(&nodes, id) == Some(Kind::Idle) && unwritten.contains(id))
+            {
+                NOT_WRITTEN.to_owned()
+            } else {
+                why_working(ids.iter().filter_map(|id| label_of(&nodes, id)).collect())
+            }
+        });
         Ok(Woken { id, fired, why })
     }
 
@@ -193,6 +208,10 @@ impl Waker {
             .messages
             .receivers_holding(&wake.waiter)
             .unwrap_or_default();
+        let unwritten = self
+            .messages
+            .receivers_unwritten(&wake.waiter)
+            .unwrap_or_default();
         for event in events {
             if let Some(seq) = event.seq {
                 wake.seen = wake.seen.max(seq);
@@ -200,7 +219,8 @@ impl Waker {
             if let EventData::AgentStatus(status) = &event.data
                 && wake.ids.contains(&status.id)
                 && messages::wake::finished(status.status.kind)
-                && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
+                && !(status.status.kind == Kind::Idle
+                    && (owing.contains(&status.id) || unwritten.contains(&status.id)))
                 && !(status.status.kind == Kind::NeedsYou && pending_to.contains(&status.id))
                 && !(live && kind_of(nodes, &status.id) == Some(Kind::Working))
                 && !wake.finished.contains(&status.id)
@@ -209,8 +229,8 @@ impl Waker {
             }
         }
         for id in wake.ids.clone() {
-            let finished =
-                kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &pending_to);
+            let finished = kind_of(nodes, &id).is_none()
+                || finished_of(nodes, &id, &owing, &pending_to, &unwritten);
             if finished && !wake.finished.contains(&id) {
                 wake.finished.push(id);
             }
@@ -223,7 +243,7 @@ impl Waker {
             }
             return None;
         }
-        if kind_of(nodes, &wake.waiter) == Some(Kind::Done) {
+        if closed_for_good(nodes, &wake.waiter) {
             if (wake.finished.clone(), wake.seen) != before {
                 let _ = self.messages.keep_wake(wake.id, &wake.finished, wake.seen);
             }
@@ -298,7 +318,7 @@ impl Waker {
             }
             return true;
         }
-        if kind_of(nodes, &wake.waiter) == Some(Kind::Done) {
+        if closed_for_good(nodes, &wake.waiter) {
             return false;
         }
         let state = match self.reader.load_state().await {
@@ -555,11 +575,9 @@ impl Waker {
         }
     }
 
-    async fn wait_until(&self, wait: Duration, events: &mut rpc::Live) -> WakeStep {
-        let sleep = tokio::time::sleep(wait);
-        tokio::pin!(sleep);
+    async fn wait_until(&self, due: i64, events: &mut rpc::Live) -> WakeStep {
         tokio::select! {
-            () = &mut sleep => WakeStep::Due,
+            () = agents::wait_for_clock(|| self.messages.now_ms(), due) => WakeStep::Due,
             () = self.notify.notified() => WakeStep::Notified,
             got = events.recv() => WakeStep::Event(got),
         }
@@ -600,17 +618,13 @@ impl Waker {
         loop {
             let step = match self.earliest_due(&deferred) {
                 Some(due) => {
-                    let now = self.messages.now_ms();
-                    if due <= now {
+                    if due <= self.messages.now_ms() {
                         self.set_armed(None).await;
                         self.fire_due(&mut deferred).await;
                         continue;
                     }
-                    let wait = Duration::from_millis(
-                        due.saturating_sub(now).clamp(0, i64::MAX / 4) as u64,
-                    );
                     self.set_armed(Some(due)).await;
-                    self.wait_until(wait, &mut events).await
+                    self.wait_until(due, &mut events).await
                 }
                 None => {
                     self.set_armed(None).await;

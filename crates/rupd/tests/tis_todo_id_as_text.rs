@@ -100,3 +100,59 @@ async fn tis2_a_refused_todo_id_names_its_field_and_fix() {
         assert!(err.to_string().contains(&want), "{bad}: {err:?}");
     }
 }
+
+fn bodies(id: Value) -> Vec<(&'static str, Value)> {
+    vec![
+        ("todo.assign", json!({"id": id, "owner": null})),
+        ("todo.update", json!({"id": id, "title": "renamed"})),
+        ("todo.move", json!({"id": id, "home": null})),
+        ("todo.reorder", json!({"id": id, "before": null})),
+        ("todo.ask", json!({"id": id, "text": "which?"})),
+        ("todo.answer", json!({"id": id, "text": "this"})),
+        ("todo.comment", json!({"id": id, "body": "note"})),
+    ]
+}
+
+#[tokio::test]
+async fn tis3_every_todo_method_with_an_id_takes_digits() {
+    let (_daemon, user, _dir, _data) = scene().await;
+    for (method, _) in bodies(json!(0)) {
+        let id = todo(&user).await;
+        let number = bodies(json!(id))
+            .into_iter()
+            .find(|(m, _)| *m == method)
+            .unwrap()
+            .1;
+        let digits = bodies(json!(id.to_string()))
+            .into_iter()
+            .find(|(m, _)| *m == method)
+            .unwrap()
+            .1;
+        let by_number = user
+            .request(method, number)
+            .await
+            .map_err(|e| e.to_string());
+        let by_digits = user
+            .request(method, digits)
+            .await
+            .map_err(|e| e.to_string());
+        if let Err(e) = &by_digits {
+            assert!(!e.contains("invalid params"), "{method}: {e}");
+        }
+        assert_eq!(by_number.is_ok(), by_digits.is_ok(), "{method}");
+
+        let before = user.request("todo.get", json!({"id": id})).await.unwrap();
+        for bad in refused() {
+            let body = bodies(bad.clone())
+                .into_iter()
+                .find(|(m, _)| *m == method)
+                .unwrap()
+                .1;
+            let err = user.request(method, body).await.unwrap_err();
+            let want = format!("invalid params: id must be a number: 529, not {bad}");
+            assert!(err.to_string().contains(&want), "{method} {bad}: {err:?}");
+        }
+        let after = user.request("todo.get", json!({"id": id})).await.unwrap();
+        assert_eq!(before, after, "{method}");
+    }
+}

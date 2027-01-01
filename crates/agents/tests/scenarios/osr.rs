@@ -1,19 +1,32 @@
 use std::sync::Arc;
 
-use agents::{IDLE_END_AFTER, IdleWatch};
 use contracts::Kind;
 use contracts::agent::EndedBy;
-use rpc::RpcError;
 use serde_json::json;
-use tokio::time::Instant;
 
 use crate::a8473e::end_of;
 use crate::common::{Fixture, star, status_of, until_file};
-use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
-const LINE: &str =
-    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+fn line(by: EndedBy) -> &'static str {
+    match by {
+        EndedBy::AppQuit | EndedBy::DaemonRestart => {
+            "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order."
+        }
+        EndedBy::Guard => {
+            "roundup stopped your program and ended your last turn; the user did not interrupt you. Go on with your order."
+        }
+        EndedBy::Asleep
+        | EndedBy::UserStop
+        | EndedBy::AgentExit
+        | EndedBy::HostDied
+        | EndedBy::Unknown => "",
+    }
+}
+
+fn told_in(notes: &str) -> bool {
+    notes.contains("the user did not interrupt you")
+}
 
 const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
      trap 'exit 0' USR1; until [ -e star ]; do sleep 0.02; done; \
@@ -28,23 +41,6 @@ fn signal(sig: &str, pid: &str) {
 }
 
 async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
-    if by == EndedBy::Idle {
-        star(f.dir.path());
-        let (id, _) = idle_job(f, "job").await;
-        let attempt = f.attempt(&id).await;
-        let reported = move |_: &str| Ok::<_, RpcError>(vec![attempt.clone()]);
-        let (mut watch, t0) = (IdleWatch::default(), Instant::now());
-        f.agents
-            .end_idle_jobs(&mut watch, t0, &reported)
-            .await
-            .unwrap();
-        f.agents
-            .end_idle_jobs(&mut watch, t0 + IDLE_END_AFTER, &reported)
-            .await
-            .unwrap();
-        end_of(f, &id).await;
-        return id;
-    }
     let id = f.spawn(None, None).await.unwrap().id.clone();
     let pid = until_file(&f.dir.path().join("pid"))
         .await
@@ -70,7 +66,7 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
         }
         EndedBy::AgentExit => signal("-USR1", &pid),
         EndedBy::HostDied => signal("-9", &pid),
-        EndedBy::Idle => unreachable!(),
+        EndedBy::Asleep | EndedBy::Unknown => unreachable!(),
     }
     end_of(f, &id).await;
     id
@@ -104,7 +100,6 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
-        (EndedBy::Idle, true),
         (EndedBy::UserStop, false),
         (EndedBy::AgentExit, false),
         (EndedBy::HostDied, false),
@@ -112,28 +107,44 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
         let notes = resumed_notes(f, &id, told).await;
-        assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
+        assert_eq!(told_in(&notes), told, "{by:?}: {notes}");
+        assert!(notes.contains(line(by)), "{by:?}: {notes}");
     }
 }
 
 #[tokio::test]
 async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
-    for (by, told) in [
+    told_after_reopen([
         (EndedBy::AppQuit, true),
         (EndedBy::DaemonRestart, true),
         (EndedBy::Guard, true),
-        (EndedBy::Idle, true),
+    ])
+    .await;
+}
+
+#[tokio::test]
+async fn osr4_a_resume_after_a_daemon_restart_tells_nothing_after_another_end() {
+    told_after_reopen([
         (EndedBy::UserStop, false),
         (EndedBy::AgentExit, false),
         (EndedBy::HostDied, false),
-    ] {
+    ])
+    .await;
+}
+
+async fn told_after_reopen<const N: usize>(ends: [(EndedBy, bool); N]) {
+    for (by, told) in ends {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
         let f = f.reopen();
         let notes = resumed_notes(f, &id, told).await;
-        assert_eq!(notes.contains(LINE), told, "{by:?}: {notes}");
+        assert_eq!(told_in(&notes), told, "{by:?}: {notes}");
+        assert!(notes.contains(line(by)), "{by:?}: {notes}");
     }
+}
 
+#[tokio::test]
+async fn osr4_a_stale_attempts_end_tells_nothing_after_a_daemon_restart() {
     let mut f = Fixture::running(PROGRAM);
     let id = ended_by(&mut f, EndedBy::AppQuit).await;
     let before = f.attempt(&id).await;
@@ -149,7 +160,7 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
     resuming.await.unwrap().unwrap();
     let f = Arc::into_inner(f).unwrap().reopen();
     let notes = resumed_notes(f, &id, false).await;
-    assert!(!notes.contains(LINE), "stale Attempt's end: {notes}");
+    assert!(!told_in(&notes), "stale Attempt's end: {notes}");
 }
 
 #[tokio::test]
@@ -179,14 +190,14 @@ async fn raq1_a_door_cut_off_mid_turn_is_ready_for_the_line_once_its_session_sta
     starting.await.unwrap().unwrap();
 
     let sent = f.until_inbox(1).await;
-    assert!(sent[0].1.starts_with(LINE), "{sent:?}");
+    assert!(sent[0].1.starts_with(line(EndedBy::AppQuit)), "{sent:?}");
     let tree = f.tree().await;
     assert_eq!(
         crate::common::status_of(&tree, &door).kind,
         contracts::Kind::Idle,
         "Messages are held while the Door reads as starting"
     );
-    let read = f.agents.status_of(&door).unwrap();
+    let read = f.agents.status_of(&door).await.unwrap();
     assert_eq!(
         (read.kind, read.finished.as_str()),
         (contracts::Kind::Working, "0"),

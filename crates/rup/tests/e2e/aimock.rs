@@ -8,7 +8,7 @@ pub const REAL_BOUND: Duration = Duration::from_secs(120);
 
 pub const KEY: &str = "sk-mock-key-000000000000000000000001";
 
-pub const SHARED: [&str; 3] = ["stop_judge", "placement", "note"];
+pub const SHARED: [&str; 2] = ["stop_judge", "placement"];
 
 pub struct Model {
     child: Child,
@@ -82,6 +82,24 @@ impl Model {
             .status
             .success()
             .then(|| serde_json::from_slice(&output.stdout).unwrap())
+    }
+
+    #[allow(dead_code)]
+    pub fn pause(&self) {
+        self.signal("-STOP");
+    }
+
+    #[allow(dead_code)]
+    pub fn resume(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
+        let sent = Command::new("kill")
+            .args([signal, &self.child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success(), "kill {signal}: {sent}");
     }
 
     pub fn journal(&self) -> Vec<Value> {

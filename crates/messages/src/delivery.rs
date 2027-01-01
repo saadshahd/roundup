@@ -168,10 +168,7 @@ async fn apply_status(
             }),
         )
     } else {
-        (
-            false,
-            matches!(kind, Kind::Idle | Kind::Blocked) || at_prompt(kind, label),
-        )
+        (false, ready(kind, label))
     };
     {
         let mut store = lock(&inner.store);
@@ -182,7 +179,13 @@ async fn apply_status(
             agent,
             at,
             Ending {
-                end: if closed { End::Closed } else { End::Live },
+                end: if closed {
+                    End::Closed
+                } else if label == agents::ASLEEP {
+                    End::Asleep
+                } else {
+                    End::Live
+                },
                 receiver: receiver_of(retained),
                 restart: false,
             },
@@ -208,11 +211,11 @@ async fn on_idle(
     crate::pushes::release_quiet(inner, agent, false).await;
     crate::pushes::catch_up(inner, agent).await;
     let _delivery = inner.delivery.write().await;
-    if inner
-        .inbox
-        .get()
-        .is_some_and(|inbox| !inbox.has_inbox(agent))
-    {
+    let typed_only = match inner.inbox.get() {
+        Some(inbox) => !inbox.has_inbox(agent).await,
+        None => false,
+    };
+    if typed_only {
         return crate::note_inbox::deliver_typed(inner, agent, at, pick).await;
     }
     let state = match inner.inbox.get() {
@@ -267,17 +270,14 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
     let Ok(nodes) = load_rail_nodes(inner).await else {
         return Ok(());
     };
-    if let Some(node) = nodes.iter().find(|node| {
-        node.id == agent
-            && !ended(node)
-            && node.status_revision().is_some()
-            && node.status().is_some_and(ready)
-    }) {
-        on_idle(inner, agent, binding(node), Pick::Fresh).await?;
-    } else if let Some(node) = nodes
+    if let Some(node) = nodes
         .iter()
-        .find(|node| node.id == agent && !ended(node) && node.status_revision().is_some())
+        .find(|node| node.id == agent && takes_now(node))
     {
+        on_idle(inner, agent, binding(node), Pick::Fresh).await?;
+    } else if let Some(node) = nodes.iter().find(|node| {
+        node.id == agent && !ended(node) && !node.asleep() && node.status_revision().is_some()
+    }) {
         let pending = lock(&inner.store).list_pending_to(&node.id)?;
         let fresh: Vec<u32> = {
             let waiting = lock(&inner.waiting);
@@ -287,7 +287,7 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
                 .filter(|id| !waiting.contains_key(id))
                 .collect()
         };
-        failure::hold(inner, &fresh, Some(failure::RECEIVER_BUSY));
+        failure::hold(inner, &fresh, Some(failure::busy_reason(node.status())));
     }
     Ok(())
 }
@@ -301,12 +301,24 @@ fn stalled(kind: Kind, label: &str) -> bool {
 }
 
 fn at_prompt(kind: Kind, label: &str) -> bool {
-    stop_recorded(kind, label) || agents::stop_asks(kind, label) || stalled(kind, label)
+    stop_recorded(kind, label)
+        || agents::stop_asks(kind, label)
+        || agents::ask_holder::is_unreached_ask(kind, label)
+        || stalled(kind, label)
 }
 
-pub(super) fn ready(status: &contracts::Status) -> bool {
-    matches!(status.kind, Kind::Idle | Kind::Blocked | Kind::Error)
-        || at_prompt(status.kind, &status.label)
+fn ready(kind: Kind, label: &str) -> bool {
+    label != agents::ASLEEP
+        && (matches!(kind, Kind::Idle | Kind::Blocked | Kind::Error) || at_prompt(kind, label))
+}
+
+pub(super) fn takes_now(node: &RailNode) -> bool {
+    !ended(node)
+        && !node.asleep()
+        && node.status_revision().is_some()
+        && node
+            .status()
+            .is_some_and(|status| ready(status.kind, &status.label))
 }
 
 pub(super) fn binding(node: &RailNode) -> store::Binding {
@@ -324,6 +336,9 @@ pub fn ended(node: &RailNode) -> bool {
     let Some(door) = node.role.door() else {
         return true;
     };
+    if node.asleep() {
+        return false;
+    }
     let terminal = door.terminal_id.is_some();
     ((door.status_revision.is_none() || door.status.is_none()) && !terminal)
         || door
@@ -388,7 +403,7 @@ pub(super) fn reconcile_node_into(
 }
 
 pub(super) fn reopens(node: &RailNode, retiring: bool) -> bool {
-    node.terminal_id().is_some() && !ended(node) && !retiring
+    (node.terminal_id().is_some() || node.asleep()) && !ended(node) && !retiring
 }
 
 pub(super) fn reopened(at: store::Binding) -> store::ReceiverState {
@@ -406,6 +421,8 @@ pub(super) fn ending(node: &RailNode, restart: bool) -> Ending {
             End::Gone
         } else if closes(node) {
             End::Closed
+        } else if node.asleep() {
+            End::Asleep
         } else {
             End::Live
         },
@@ -422,7 +439,7 @@ pub(super) fn reconciled(
     reserved: bool,
 ) -> store::ReceiverState {
     state.revision = state.revision.max(at.1);
-    if end != End::Live {
+    if end.closes() {
         state.closed_revision = state.closed_revision.max(at.1);
     }
     state.closed |= retiring || (end == End::Gone && !reserved);
@@ -464,8 +481,15 @@ pub(super) fn accept_reservation(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum End {
     Live,
+    Asleep,
     Closed,
     Gone,
+}
+
+impl End {
+    pub(super) fn closes(self) -> bool {
+        matches!(self, Self::Closed | Self::Gone)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -520,11 +544,14 @@ pub(super) fn reconcile_into(
         receiver,
         restart,
     } = end;
-    let closed = end != End::Live;
+    let closed = end.closes();
     let retained = receiver == Receiver::Door;
     let previous = store.generation(agent)?;
     let reserved = store.is_reserved(agent)?;
     let retiring = store.retirement(agent)?.is_some();
+    let slept = end == End::Asleep
+        || (!closed
+            && previous.is_some_and(|state| store.slept.get(agent) == Some(&state.attempt)));
     let through = if end == End::Gone {
         Some((at.0, i64::MAX))
     } else if closed {
@@ -535,7 +562,8 @@ pub(super) fn reconcile_into(
         None
     };
     if let Some(through) = through.filter(|_| {
-        !retiring && matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy)
+        !retiring
+            && (slept || matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy))
     }) {
         if through.0 < at.0 {
             store.atomically(|store| {
@@ -579,6 +607,9 @@ pub(super) fn reconcile_into(
     }
     if previous.is_some_and(|state| state.attempt > at.0) {
         return Ok(());
+    }
+    if end == End::Asleep {
+        store.slept.insert(agent.to_owned(), at.0);
     }
     let state = previous
         .filter(|state| state.attempt == at.0)

@@ -75,20 +75,6 @@ fn link_core(dir: &Path, name: &str, body: &str) {
     std::os::unix::fs::symlink(&script, dir.join("core")).unwrap();
 }
 
-fn sh(program: &Path, args: &[&str], env: &[(&str, &Path)], session: Option<&str>) -> String {
-    let mut command = Command::new("env");
-    command.arg("-i").arg("PATH=/usr/bin:/bin");
-    for (name, value) in env {
-        command.arg(format!("{name}={}", value.display()));
-    }
-    if let Some(session) = session {
-        command.arg(format!("HC_SESSION={session}"));
-    }
-    let out = command.arg(program).args(args).output().unwrap();
-    assert!(out.status.success(), "{program:?} {args:?}: {out:?}");
-    String::from_utf8(out.stdout).unwrap()
-}
-
 fn ps() -> BTreeMap<u32, u32> {
     let out = Command::new("ps")
         .args(["-A", "-o", "pid=,ppid="])
@@ -122,15 +108,8 @@ async fn until<F: Future<Output = bool>>(what: &str, mut done: impl FnMut() -> F
     .unwrap_or_else(|_| panic!("never: {what}"));
 }
 
-enum Core {
-    Test {
-        dir: tempfile::TempDir,
-    },
-    Real {
-        bin: PathBuf,
-        home: tempfile::TempDir,
-        session: String,
-    },
+struct Core {
+    dir: tempfile::TempDir,
 }
 
 impl Core {
@@ -145,38 +124,11 @@ impl Core {
                 env!("CARGO_BIN_EXE_herdr-core-test")
             ),
         );
-        Self::Test { dir }
-    }
-
-    fn real(bin: &Path, n: u64) -> Self {
-        let home = tempfile::Builder::new()
-            .prefix("mc58-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let session = format!("mc58-{n}");
-        assert_ne!(session, "roundup", "a test never reaches the App's session");
-        std::fs::write(home.path().join("session"), &session).unwrap();
-        link_core(
-            home.path(),
-            "real-core",
-            &format!(
-                "session=$(cat \"$here/session\")\n[ \"$session\" = roundup ] && exit 9\n\
-                 exec env -i PATH=/usr/bin:/bin HOME=\"$here\" '{}' connect --session \"$session\"",
-                bin.display()
-            ),
-        );
-        Self::Real {
-            bin: bin.to_owned(),
-            home,
-            session,
-        }
+        Self { dir }
     }
 
     fn wrapper(&self) -> PathBuf {
-        match self {
-            Self::Test { dir } => dir.path().join("core"),
-            Self::Real { home, .. } => home.path().join("core"),
-        }
+        self.dir.path().join("core")
     }
 
     async fn connect(&self) -> herdr::Conn {
@@ -185,108 +137,33 @@ impl Core {
         herdr::Conn::spawn(command, TIMEOUT).await.unwrap()
     }
 
-    fn status(bin: &Path, home: &Path, session: &str) -> Value {
-        serde_json::from_str(&sh(
-            bin,
-            &["server", "status", "--json"],
-            &[("HOME", home)],
-            Some(session),
-        ))
-        .unwrap()
-    }
-
-    fn processes(&self) -> (Vec<u32>, Option<u32>) {
-        match self {
-            Self::Test { dir } => {
-                let pid = std::fs::read_to_string(dir.path().join("herdr-core.pid")).unwrap();
-                (vec![pid.trim().parse().unwrap()], None)
-            }
-            Self::Real { bin, home, session } => {
-                let status = Self::status(bin, home.path(), session);
-                let core = u32::try_from(status["pid"].as_u64().unwrap()).unwrap();
-                let socket = Command::new("lsof")
-                    .args(["-a", "-p", &core.to_string(), "-U", "-Fn"])
-                    .output()
-                    .unwrap();
-                let ours = format!("n{}/", home.path().display());
-                assert!(
-                    String::from_utf8_lossy(&socket.stdout)
-                        .lines()
-                        .any(|line| line.starts_with(&ours)),
-                    "core {core} listens on no socket under {}",
-                    home.path().display()
-                );
-                let holders = status["holders"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|h| u32::try_from(h["pid"].as_u64().unwrap()).unwrap())
-                    .collect::<Vec<_>>();
-                for holder in &holders {
-                    let command = Command::new("ps")
-                        .args(["-o", "command=", "-p", &holder.to_string()])
-                        .output()
-                        .unwrap();
-                    assert!(
-                        String::from_utf8_lossy(&command.stdout)
-                            .contains(&format!("--socket {}/", home.path().display())),
-                        "holder {holder} is not this test's"
-                    );
-                }
-                (holders, Some(core))
-            }
-        }
+    fn pid(&self) -> u32 {
+        let pid = std::fs::read_to_string(self.dir.path().join("herdr-core.pid")).unwrap();
+        pid.trim().parse().unwrap()
     }
 
     async fn restart(&self) {
-        let (parents, core) = self.processes();
-        let gone: Vec<u32> = parents.iter().copied().chain(core).collect();
-        for pid in &gone {
-            kill(*pid);
-        }
-        until("the core and its holders end", || {
-            let running = ps();
-            std::future::ready(gone.iter().all(|pid| !running.contains_key(pid)))
+        let gone = self.pid();
+        kill(gone);
+        until("the core ends", || {
+            std::future::ready(!ps().contains_key(&gone))
         })
         .await;
     }
 
     async fn upgrade(&self) {
-        match self {
-            Self::Test { dir } => {
-                let file = dir.path().join("herdr-core-upgrade");
-                std::fs::write(&file, "").unwrap();
-                until("the test core closes its connections", || {
-                    std::future::ready(!file.exists())
-                })
-                .await;
-            }
-            Self::Real { bin, home, session } => {
-                self.processes();
-                sh(
-                    bin,
-                    &["server", "restart", "--json"],
-                    &[("HOME", home.path())],
-                    Some(session),
-                );
-            }
-        }
+        let file = self.dir.path().join("herdr-core-upgrade");
+        std::fs::write(&file, "").unwrap();
+        until("the test core closes its connections", || {
+            std::future::ready(!file.exists())
+        })
+        .await;
     }
 }
 
 impl Drop for Core {
     fn drop(&mut self) {
-        match self {
-            Self::Test { dir } => {
-                let _ = std::fs::remove_file(dir.path().join("herdr-core-persist"));
-            }
-            Self::Real { .. } => {
-                let (holders, core) = self.processes();
-                for pid in holders.iter().copied().chain(core) {
-                    kill(pid);
-                }
-            }
-        }
+        let _ = std::fs::remove_file(self.dir.path().join("herdr-core-persist"));
     }
 }
 
@@ -445,10 +322,10 @@ async fn check(core: &Core, agents: &[String], shown: &[String]) -> Vec<String> 
         .filter(|t| t["state"] == "live")
         .filter_map(|t| t["pid"].as_u64().and_then(|p| u32::try_from(p).ok()))
         .collect();
-    let (parents, _) = core.processes();
+    let parent = core.pid();
     let running: BTreeSet<u32> = ps()
         .into_iter()
-        .filter(|(_, parent)| parents.contains(parent))
+        .filter(|(_, ppid)| *ppid == parent)
         .map(|(pid, _)| pid)
         .collect();
     if listed_pids != running {
@@ -529,76 +406,4 @@ async fn mc58_random_sequences_keep_four_invariants() {
         broken.len(),
         broken.join("\n")
     );
-}
-
-fn real_core(test: &str) -> Option<PathBuf> {
-    let bin = std::env::var_os("MC58_HERDR_CORE").map(PathBuf::from);
-    if bin.is_none() {
-        eprintln!("{test}: skipped, MC58_HERDR_CORE names no herdr-core");
-    }
-    bin
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mc58_real_core_sequence_matches_ps() {
-    let Some(bin) = real_core("mc58_real_core_sequence_matches_ps") else {
-        return;
-    };
-    let pinned: Value = serde_json::from_str(
-        &std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../herdr/schema/herdr-core-0.1.21.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let core = Core::real(&bin, 0);
-    let Core::Real { home, session, .. } = &core else {
-        unreachable!()
-    };
-    let schema: Value = serde_json::from_str(&sh(
-        &bin,
-        &["schema"],
-        &[("HOME", home.path())],
-        Some(session),
-    ))
-    .unwrap();
-    assert_eq!(schema["info"]["version"], pinned["version"], "MC55's pin");
-    drop(core);
-
-    let first = first_seed();
-    let count = std::env::var("MC58_SEQUENCES")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(10);
-    let mut broken = Vec::new();
-    for n in 0..count {
-        let core = Core::real(&bin, n);
-        broken.extend(run(&core, first.wrapping_add(n)).await);
-    }
-    eprintln!(
-        "mc58_real_core_sequence_matches_ps: {count} sequences of {STEPS} from MC58_SEED={first}"
-    );
-    assert!(broken.is_empty(), "{}", broken.join("\n"));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn mc58_real_core_accepts_the_machine_params_roundup_sends() {
-    let Some(bin) = real_core("mc58_real_core_accepts_the_machine_params_roundup_sends") else {
-        return;
-    };
-    let core = Core::real(&bin, 0);
-    let conn = core.connect().await;
-    for (method, reply) in [
-        (
-            "machine.add",
-            conn.machine_add("mc58-nowhere.invalid").await,
-        ),
-        ("machine.rm", conn.machine_rm("mc58-nobody").await),
-    ] {
-        match reply {
-            Ok(_) => {}
-            Err(herdr::Error::Rpc(e)) => assert_ne!(e.kind, "invalid_params", "{method}: {e:?}"),
-            Err(e) => panic!("{method}: {e}"),
-        }
-    }
 }

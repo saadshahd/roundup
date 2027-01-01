@@ -906,6 +906,33 @@ async fn swb11068a_a_named_base_is_used_and_an_unknown_one_fails_cleanly() {
 }
 
 #[tokio::test]
+async fn swb13494_an_unknown_base_names_the_project_and_offers_leaving_it_out() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    let worktrees = git_output(f.dir.path(), &["worktree", "list"]);
+    let rows = f.tree().await.len();
+
+    let err = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": cwd, "worktree": {"branch": "repair-input-2", "base": "repairs-whole"}}),
+        )
+        .await
+        .unwrap_err();
+
+    let text = format!("{err:?}");
+    assert!(text.contains("unknown_base: repairs-whole"));
+    assert!(text.contains(&cwd));
+    assert!(text.contains("leave base out"));
+    assert_eq!(git_output(f.dir.path(), &["worktree", "list"]), worktrees);
+    assert_eq!(
+        git_output(f.dir.path(), &["branch", "--list", "repair-input-2"]),
+        ""
+    );
+    assert_eq!(f.tree().await.len(), rows);
+}
+
+#[tokio::test]
 async fn cw4_an_agent_spawn_without_cwd_starts_in_the_callers_folder() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     set_worktrees(&f, true, None).await;
@@ -948,4 +975,24 @@ async fn cw4_a_user_spawn_without_cwd_names_the_project_folder() {
         "{}",
         err.message
     );
+}
+
+#[tokio::test]
+async fn hu135a_a_spawn_adopting_an_ended_agents_folder_races_its_release_without_losing_it() {
+    for _ in 0..200 {
+        let f = Fixture::in_git_project("sleep 30", Git::from_env());
+        let first = spawn_on(&f, "race-1").await;
+        let terminal = first.terminal_id().expect("a started Terminal");
+        f.terminals.kill(&terminal).await.unwrap();
+
+        let second = spawn_on(&f, "race-1").await;
+
+        let folder = second.worktree().unwrap().path;
+        assert!(second.terminal_id().is_some());
+        assert!(Path::new(&folder).is_dir());
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+            assert!(Path::new(&folder).is_dir());
+        }
+    }
 }

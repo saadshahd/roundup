@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::Shared;
 use crate::agent::{Runs, Slot};
-use crate::core::here;
+use crate::core::{State, here};
 
 impl Shared {
     pub(crate) async fn already_ended(
@@ -15,20 +15,22 @@ impl Shared {
     ) -> Result<Option<contracts::agent::StopReply>, RpcError> {
         let actor = actor.clone();
         let id = id.to_owned();
-        self.on_core(here!(), move |shared| shared.already_ended_now(&actor, &id))
-            .await
+        self.on_state(here!(), move |state| {
+            Self::already_ended_now(state, &actor, &id)
+        })
+        .await
     }
 
     fn already_ended_now(
-        &self,
+        state: &State<'_>,
         actor: &Actor,
         id: &str,
     ) -> Result<Option<contracts::agent::StopReply>, RpcError> {
         let agent = crate::rail::agent_id(id)?;
-        let found = self.rail().node(agent);
+        let found = state.rail().node(agent);
         let node = match found {
             Ok(node) => node,
-            Err(_) if agent.get() <= self.rail().last_id()? => {
+            Err(_) if agent.get() <= state.rail().last_id()? => {
                 if actor.kind != ActorKind::User {
                     log::info!(
                         "agents: {:?} {} stopped {id}, already removed: no-op",
@@ -42,13 +44,13 @@ impl Shared {
             }
             Err(gone) => return Err(gone.into()),
         };
-        self.guard_reach(actor, id, false)?;
+        state.guard_reach(actor, id, false)?;
         let live = node.terminal_id().is_some()
-            || self
+            || state
                 .runs()
                 .slot(id)
                 .is_some_and(|slot| !matches!(slot, Slot::Running(run) if run.ended()));
-        let kind = self
+        let kind = state
             .runs()
             .slot(id)
             .and_then(|slot| match slot {

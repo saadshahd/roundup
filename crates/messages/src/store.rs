@@ -21,6 +21,8 @@ use tokio::sync::Notify;
 
 pub(crate) type Binding = (i64, i64);
 
+pub(crate) const TYPED_BY_HAND: u32 = 0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ReceiverState {
     pub attempt: i64,
@@ -65,6 +67,7 @@ pub(crate) struct Store {
     pub(crate) work: Arc<Notify>,
     depth: u32,
     pub(crate) moved: std::collections::HashMap<u32, String>,
+    pub(crate) slept: std::collections::HashMap<String, i64>,
 }
 
 impl Store {
@@ -74,6 +77,7 @@ impl Store {
             work: Arc::new(Notify::new()),
             depth: 0,
             moved: std::collections::HashMap::new(),
+            slept: std::collections::HashMap::new(),
         })
     }
 
@@ -487,11 +491,12 @@ impl Store {
         &self,
         receiver: &str,
         session: &str,
-    ) -> Result<Option<String>, Error> {
+        attempt: i64,
+    ) -> Result<Option<Option<String>>, Error> {
         self.db
             .query_row(
-                "SELECT content FROM message_inbox_last WHERE receiver=? AND session=?",
-                params![receiver, session],
+                "SELECT CASE WHEN COALESCE(attempt, ?3) = ?3 THEN content END FROM message_inbox_last WHERE receiver=?1 AND session=?2",
+                params![receiver, session, attempt],
                 |r| r.get(0),
             )
             .optional()
@@ -502,9 +507,10 @@ impl Store {
         &self,
         receiver: &str,
         session: &str,
+        attempt: i64,
         content: &str,
     ) -> Result<(), Error> {
-        self.db.execute("INSERT INTO message_inbox_last(receiver,session,content) VALUES(?,?,?) ON CONFLICT(receiver,session) DO UPDATE SET content=excluded.content", params![receiver,session,content]).map_err(Error::internal)?;
+        self.db.execute("INSERT INTO message_inbox_last(receiver,session,attempt,content) VALUES(?,?,?,?) ON CONFLICT(receiver,session) DO UPDATE SET attempt=excluded.attempt, content=excluded.content", params![receiver,session,attempt,content]).map_err(Error::internal)?;
         Ok(())
     }
 
@@ -583,6 +589,16 @@ impl Store {
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM message_flight WHERE message_id = ?1)",
                 params![id],
+                |row| row.get(0),
+            )
+            .map_err(Error::internal)
+    }
+
+    pub(crate) fn typed_by_hand(&self, id: u32) -> Result<bool, Error> {
+        self.db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM message_flight WHERE message_id = ?1 AND prompt = ?2)",
+                params![id, TYPED_BY_HAND],
                 |row| row.get(0),
             )
             .map_err(Error::internal)
@@ -696,9 +712,6 @@ impl Store {
                     continue;
                 }
                 repeated = false;
-                if !store.in_flight(id)? {
-                    continue;
-                }
                 let changed = store
                     .db
                     .execute(
@@ -795,6 +808,7 @@ impl Store {
             .query_row(
                 "SELECT id FROM messages
                  WHERE to_id = ?1 AND from_actor = ?2 AND status = 'pending'
+                   AND id NOT IN (SELECT message_id FROM message_flight)
                    AND json_extract(payload, '$.Digest') IS NULL
                    AND json_extract(payload, '$.Wake') IS NULL
                  ORDER BY kind = 'question', id LIMIT 1",

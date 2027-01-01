@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::Shared;
 use crate::agent::Runs;
-use crate::core::here;
+use crate::core::{State, here};
 
 pub(crate) fn reach_of(
     nodes: &[contracts::agent::RailNode],
@@ -40,12 +40,16 @@ impl Shared {
         itself: bool,
     ) -> Result<(), RpcError> {
         let (actor, id) = (actor.clone(), id.to_owned());
-        self.on_core(here!(), move |shared| {
-            shared.guard_reach(&actor, &id, itself)
-        })
-        .await
+        self.on_state(here!(), move |state| state.guard_reach(&actor, &id, itself))
+            .await
     }
 
+    pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
+        State::of(self).reach(m)
+    }
+}
+
+impl State<'_> {
     pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
         let (nodes, created) = {
             let rail = self.rail();
@@ -94,7 +98,7 @@ impl Shared {
     }
 }
 
-impl Shared {
+impl State<'_> {
     pub(crate) fn guard_not_waiting_terminal(&self, terminal: &str) -> Result<(), RpcError> {
         self.guard_waiting(|run| run.terminal_id() == terminal)
     }
@@ -149,7 +153,12 @@ impl crate::Agents {
         match actor.kind {
             contracts::ActorKind::User => terminals.write_user(terminal, &bytes).await,
             contracts::ActorKind::Agent => {
-                self.shared.guard_not_waiting_terminal(terminal)?;
+                let terminal_id = terminal.to_owned();
+                self.shared
+                    .on_state(here!(), move |state| {
+                        state.guard_not_waiting_terminal(&terminal_id)
+                    })
+                    .await?;
                 terminals
                     .write_completed(terminal, terminal::Keys::from_vec(bytes))
                     .await

@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -7,7 +7,8 @@ use contracts::extension::{
     By, Capability, ChartArrow, ChartState, CurrentPanel, Element, MAX_CHART_ARROWS,
     MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_INPUT, MAX_LABEL,
     MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_STEPS,
-    MAX_TALLIES, MenuItem, Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
+    MAX_TALLIES, MAX_TEXT_AREA, MenuItem, Panel, PanelAction, PanelClick, PathStep, Refused,
+    ToExtension, Via,
 };
 use contracts::{Actor, EventData};
 use parking_lot::Mutex;
@@ -56,7 +57,16 @@ impl Host {
                     daemon.extensions.problem_of(&daemon, &dir, cause);
                 }
                 FromChild::Panel { ask, panel } => {
-                    let outcome = daemon.extensions.show(&dir, &child, panel);
+                    let roots = todo_roots(
+                        daemon
+                            .rail()
+                            .await
+                            .unwrap_or_default()
+                            .iter()
+                            .filter_map(|node| node.worktree())
+                            .map(|worktree| PathBuf::from(worktree.path)),
+                    );
+                    let outcome = daemon.extensions.show(&dir, &child, &roots, panel);
                     let (render, refused) = match outcome {
                         Ok(render) => (Some(render.to_string()), None),
                         Err(refused) => (None, Some(refused)),
@@ -94,12 +104,19 @@ impl Host {
         }
     }
 
-    fn show(&self, dir: &str, child: &Child, panel: Panel) -> Result<u64, Refused> {
+    fn show(
+        &self,
+        dir: &str,
+        child: &Child,
+        roots: &[PathBuf],
+        panel: Panel,
+    ) -> Result<u64, Refused> {
         let refuse = |code: &str, cause: String| Refused {
             code: code.into(),
             cause,
         };
-        if let Some(cause) = invalid(&panel) {
+        let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+        if let Some(cause) = invalid(&panel, &roots) {
             return Err(refuse("invalid", cause));
         }
         let mut state = self.state.lock();
@@ -217,6 +234,9 @@ impl Host {
             let Some(action) = pressed(&shown.panel, &p.element) else {
                 return Err(invalid(format!("element `{}` is no button", p.element)));
             };
+            if is_off(&shown.panel, &p.element) {
+                return Err(invalid(format!("element `{}` is off", p.element)));
+            }
             if action.sheet.is_some() {
                 return Err(invalid(format!(
                     "element `{}` opens a sheet and is never pressed",
@@ -273,6 +293,9 @@ impl Host {
                     map.insert("column".into(), json!(column));
                 }
             }
+            if let Some(cause) = control_cause(&shown.panel, &p.element, &inputs) {
+                return Err(invalid(cause));
+            }
             let action = action.name.clone();
             shown.used = true;
             (child, action, args)
@@ -295,6 +318,19 @@ impl Host {
             })
             .await
             .map_err(|_| RpcError::conflict("stale: the Extension's process ended"))
+    }
+}
+
+fn is_off(panel: &Panel, element: &str) -> bool {
+    match panel.elements.get(element) {
+        Some(Element::Button { off, .. }) => *off == Some(true),
+        Some(_) => false,
+        None => panel.elements.values().any(|each| match each {
+            Element::Segments { off, segments, .. } => {
+                *off == Some(true) && segments.iter().any(|segment| segment.id == element)
+            }
+            _ => false,
+        }),
     }
 }
 
@@ -328,7 +364,13 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
         Some(Element::Button { action, .. }) => Some(action),
         Some(Element::Sheet { send, .. }) => Some(&send.action),
         Some(Element::Columns { drop, .. }) => drop.as_ref(),
+        Some(Element::Input { action, .. }) => action.as_ref(),
         Some(Element::ListRow { tick, .. }) => tick.as_ref().map(|tick| &tick.action),
+        Some(
+            Element::Select { action, .. }
+            | Element::Toggle { action, .. }
+            | Element::TextArea { action, .. },
+        ) => Some(action),
         Some(_) => None,
         None => step_action(panel, element).or_else(|| {
             panel
@@ -339,12 +381,43 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     }
 }
 
+type Fits<'a> = Box<dyn Fn(&str) -> bool + 'a>;
+
+fn control_cause(panel: &Panel, element: &str, inputs: &Value) -> Option<String> {
+    let (name, fits): (&str, Fits) = match panel.elements.get(element)? {
+        Element::Select { name, options, .. } => (
+            name,
+            Box::new(|value| options.iter().any(|each| each.id == value)),
+        ),
+        Element::Toggle { name, .. } => (name, Box::new(|value| matches!(value, "true" | "false"))),
+        Element::TextArea { name, .. } => (
+            name,
+            Box::new(|value| value.chars().count() <= MAX_TEXT_AREA as usize),
+        ),
+        Element::Input {
+            name,
+            action: Some(_),
+            ..
+        } => (
+            name,
+            Box::new(|value| value.chars().count() <= MAX_INPUT as usize),
+        ),
+        _ => return None,
+    };
+    let value = inputs.get(name).and_then(Value::as_str);
+    (!value.is_some_and(fits))
+        .then(|| format!("element `{element}` takes a fitting value in `inputs` under `{name}`"))
+}
+
 fn step_action<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     let (path, index) = element.rsplit_once('#')?;
-    let Some(Element::Path { steps }) = panel.elements.get(path) else {
+    let Some(Element::Path { steps, .. }) = panel.elements.get(path) else {
         return None;
     };
-    steps.get(index.parse::<usize>().ok()?)?.action.as_ref()
+    let step = steps.get(index.parse::<usize>().ok()?)?;
+    step.action
+        .as_ref()
+        .or_else(|| step.button.as_ref().map(|button| &button.action))
 }
 
 pub(super) struct Shown {
@@ -353,7 +426,7 @@ pub(super) struct Shown {
     pub used: bool,
 }
 
-pub(super) fn invalid(panel: &Panel) -> Option<String> {
+pub(super) fn invalid(panel: &Panel, roots: &[&Path]) -> Option<String> {
     if panel.elements.len() > MAX_ELEMENTS {
         return Some(format!("a panel holds at most {MAX_ELEMENTS} elements"));
     }
@@ -364,7 +437,9 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
     let long = |text: &str| text.chars().count() > cap;
     for (id, element) in &panel.elements {
         let cause = match element {
-            Element::Heading { text, .. } | Element::Text { text } | Element::Chip { text, .. }
+            Element::Heading { text, .. }
+            | Element::Text { text, .. }
+            | Element::Chip { text, .. }
                 if long(text) =>
             {
                 Some("text")
@@ -374,7 +449,14 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             {
                 Some("title")
             }
-            Element::Button { label, action, .. } if long(label) || long(&action.name) => {
+            Element::Button {
+                label, action, row, ..
+            } if long(label)
+                || long(&action.name)
+                || row.as_ref().is_some_and(|row| {
+                    row.note.as_deref().is_some_and(long) || row.side.as_deref().is_some_and(long)
+                }) =>
+            {
                 Some("label")
             }
             Element::Button { action, .. }
@@ -439,6 +521,7 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
                 label, value, note, ..
             } if long(label) || long(value) || note.as_deref().is_some_and(long) => Some("label"),
             Element::ValueChip { text, .. } if long(text) => Some("text"),
+            Element::Details { summary, .. } if long(summary) => Some("text"),
             Element::ChoiceRow {
                 title,
                 pick,
@@ -469,6 +552,7 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             {
                 Some("history")
             }
+            Element::Path { steps, .. } => path_cause(steps, roots, long),
             _ => None,
         };
         if let Element::Input {
@@ -758,13 +842,121 @@ fn chart_cause(
         .map(|state| format!("its current state `{state}` is not listed"))
 }
 
+fn path_cause(
+    steps: &[PathStep],
+    roots: &[&Path],
+    long: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    let mut ids = BTreeSet::new();
+    steps
+        .iter()
+        .any(|step| {
+            let bad_id = match &step.id {
+                Some(id) => id.is_empty() || long(id) || !ids.insert(id.as_str()),
+                None => !step.children.is_empty(),
+            };
+            bad_id
+                || step.button.as_ref().is_some_and(|button| {
+                    button.label.is_empty()
+                        || long(&button.label)
+                        || button.action.name.is_empty()
+                        || long(&button.action.name)
+                        || step.action.is_some()
+                })
+                || step.file.as_ref().is_some_and(|file| {
+                    file.text.is_empty() || long(&file.text) || !inside(&file.path, roots)
+                })
+        })
+        .then_some("step")
+}
+
+pub(super) fn todo_roots(tops: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for top in tops {
+        let dot = top.join(".git");
+        if let Ok(text) = std::fs::read_to_string(&dot)
+            && let Some(git) = text.strip_prefix("gitdir:")
+        {
+            roots.push(top.join(git.trim()));
+        }
+        roots.push(top);
+    }
+    roots
+}
+
+fn inside(file: &str, roots: &[&Path]) -> bool {
+    let file = Path::new(file);
+    file.is_absolute()
+        && !file.components().any(|part| {
+            matches!(
+                part,
+                std::path::Component::ParentDir | std::path::Component::CurDir
+            )
+        })
+        && {
+            let file = resolved(file);
+            roots
+                .iter()
+                .any(|root| file.starts_with(root) || file.starts_with(resolved(root)))
+        }
+}
+
+fn resolved(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut head = path.to_path_buf();
+    let mut hops = 0;
+    loop {
+        if let Ok(real) = head.canonicalize() {
+            return rest.iter().rev().fold(real, |real, part| real.join(part));
+        }
+        if hops < 40
+            && let Ok(target) = std::fs::read_link(&head)
+        {
+            hops += 1;
+            head = match head.parent() {
+                Some(parent) => parent.join(target),
+                None => target,
+            };
+            continue;
+        }
+        if head.components().next_back() == Some(std::path::Component::ParentDir) {
+            let mut up = 0;
+            let mut base = head.clone();
+            while base.components().next_back() == Some(std::path::Component::ParentDir) {
+                up += 1;
+                base.pop();
+            }
+            for _ in 0..up {
+                if base.file_name().is_none() {
+                    return path.to_path_buf();
+                }
+                base.pop();
+            }
+            head = base;
+            continue;
+        }
+        let parent = head.parent().map(Path::to_path_buf);
+        let name = head.file_name().map(|name| name.to_owned());
+        match (parent, name) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                head = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
 fn children(element: &Element) -> Vec<&String> {
     match element {
+        Element::Split { left, right } => left.iter().chain(right).collect(),
+        Element::Path { steps, .. } => steps.iter().flat_map(|step| &step.children).collect(),
         Element::Stack { children }
         | Element::Row { children, .. }
         | Element::WaitRow { children, .. }
         | Element::List { children, .. }
         | Element::Fold { children, .. }
+        | Element::Details { children, .. }
         | Element::ActionBar { children, .. } => children.iter().collect(),
         Element::Header { start, end, .. } => start.iter().chain(end).collect(),
         _ => Vec::new(),

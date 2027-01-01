@@ -388,7 +388,7 @@ p {
 }
 
 .drawer[data-fill="true"][data-open="false"] { display: none; }
-.window[data-main-area] .centre { visibility: hidden; }
+.window:has([data-main-area]) .centre { visibility: hidden; }
 
 .window[data-shelf-mode]:has(.drawer[data-reserve="true"]:not([data-fill="true"])) .columns,
 .window[data-shelf-mode][data-shelf-maximised="true"]:has(.drawer[data-reserve="true"]) .columns {

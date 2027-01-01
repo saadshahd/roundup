@@ -2,6 +2,7 @@ use crate::common::Fixture;
 use contracts::agent::RailNode;
 use rpc::Module;
 use serde_json::json;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -91,4 +92,39 @@ async fn swb11068c_an_order_given_again_after_a_late_answer_returns_the_first_ch
     assert_ne!(other, first);
     assert_eq!(again, first);
     assert_ne!(anew, first, "its answer was heard, so this is a new order");
+}
+
+#[tokio::test]
+async fn swb11068c_a_store_busy_past_its_own_wait_does_not_end_a_running_child() {
+    let f = Fixture::running("echo >> started; sleep 30");
+    let caller = f.spawn(None, None).await.unwrap().base.id;
+    let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
+    let prepared = || {
+        db.query_row("SELECT count(*) FROM instruction_deliveries", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap()
+    };
+    let before = prepared();
+    let mut look = tokio::time::interval(Duration::from_millis(1));
+    let hold = async {
+        while prepared() == before {
+            look.tick().await;
+        }
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        while started(f.dir.path()) < 2 {
+            look.tick().await;
+        }
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        db.execute_batch("COMMIT").unwrap();
+    };
+
+    let (first, ()) = tokio::join!(order(&f, &caller, ORDER), hold);
+
+    assert_eq!(children(&f, &caller).await, [first]);
+    assert_eq!(started(f.dir.path()), 2);
+}
+
+fn started(folder: &Path) -> usize {
+    std::fs::read_to_string(folder.join("started")).map_or(0, |log| log.lines().count())
 }

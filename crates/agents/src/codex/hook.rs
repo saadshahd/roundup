@@ -227,13 +227,18 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     let event = text(payload, "hook_event_name");
     match text(payload, "tool_name") {
         Some(SHELL) => Writes::shell(event, "PreToolUse", "PostToolUse"),
-        Some(APPLY_PATCH) if event == Some("PostToolUse") => {
+        Some(APPLY_PATCH) if matches!(event, Some("PreToolUse" | "PostToolUse")) => {
             let named = patch_command(payload)
                 .unwrap_or_default()
                 .lines()
                 .filter_map(|line| PATCH_HEADS.iter().find_map(|head| line.strip_prefix(head)))
                 .map(str::trim);
-            Writes::files(named, text(payload, "cwd"))
+            let files = Writes::files(named, text(payload, "cwd"));
+            if event == Some("PreToolUse") {
+                files.ahead()
+            } else {
+                files
+            }
         }
         _ => Writes::default(),
     }

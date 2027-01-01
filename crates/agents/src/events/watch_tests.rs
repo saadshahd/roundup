@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use contracts::agent::{NodeKind, Ordinal, RemoveScope};
+use contracts::agent::{NodeKind, Ordinal};
 use contracts::{Actor, Kind};
 use rpc::Module;
 use serde_json::json;
@@ -83,10 +83,7 @@ async fn a8686d_a_removed_agent_keeps_no_transcript_watch() {
     assert_eq!(inbox.watches.lock().unwrap().len(), 3);
 
     shared.remove(Actor::user(), &lone).await.unwrap();
-    let removal = shared
-        .remove_workstream(Actor::user(), &ws, RemoveScope::This)
-        .await
-        .unwrap();
+    let removal = shared.remove_workstream(Actor::user(), &ws).await.unwrap();
 
     assert!(removal.removed.iter().any(|item| item.id == child));
     assert!(inbox.watches.lock().unwrap().is_empty());
@@ -99,7 +96,7 @@ async fn ca12_a_failed_subagent_is_closed_without_its_stop_hook() {
     let id = running_agent(&shared, None);
     let fold = crate::agent::Fold::new(crate::codex::starting(|| 0));
     let attempt = Ordinal::parse("1").unwrap();
-    let run = Run::reattached(fold, attempt, "1".into(), "/".into(), true);
+    let run = Run::reattached(fold, attempt, "1".into(), "/".into(), true, false);
     shared.runs().put(&id, Slot::Running(run));
     let observe = |observation| {
         shared

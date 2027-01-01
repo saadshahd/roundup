@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use contracts::agent::WorktreeState;
 use rpc::{RpcError, code};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Worktree {
     pub path: PathBuf,
     pub branch: String,
@@ -200,6 +200,14 @@ impl Git {
     pub(crate) fn bounded(&self) -> Self {
         Self {
             deadline: Some(Instant::now() + self.bound),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn for_busy_read(&self) -> Self {
+        Self {
+            deadline: Some(Instant::now() + self.spawn_bound),
+            bound: self.spawn_bound,
             ..self.clone()
         }
     }
@@ -867,13 +875,31 @@ fn failed(detail: impl std::fmt::Display) -> RpcError {
     WorktreeError::Failed(detail.to_string()).into()
 }
 
+fn git_spawn_error(err: std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        "git not found".into()
+    } else {
+        err.to_string()
+    }
+}
+
+fn git_spawn_error_in(err: std::io::Error, dir: &Path) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound && !dir.is_dir() {
+        format!("working directory not found: {}", dir.display())
+    } else {
+        git_spawn_error(err)
+    }
+}
+
 mod clone;
 mod error;
 mod exclude;
+mod fetch_tracking;
 mod fold;
 mod fresh;
 mod location;
 pub use clone::Carry;
+pub(crate) use command::resolve;
 pub(crate) use error::{MISSING_REFUSAL, WorktreeError};
 use exclude::exclude_worktrees;
 #[cfg(test)]
@@ -913,6 +939,10 @@ mod ci_branch;
 mod comparison;
 mod owned;
 pub use owned::Starts;
+mod change_blobs;
+pub use change_blobs::{Side, changes_ref};
+mod change_writes;
+pub use change_writes::ChangeWrite;
 mod shell_calls;
 pub use shell_calls::{Before, Listing};
 mod remote_main;

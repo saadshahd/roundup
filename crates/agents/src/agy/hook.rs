@@ -18,6 +18,15 @@ const WRITERS: [&str; 2] = ["write_file", "edit_file"];
 const SHELL: &str = "run_command";
 const FINAL_MESSAGE: &str = "finalMessage";
 
+const QUOTA_STOP: &str = "RESOURCE_EXHAUSTED (code 429)";
+
+pub fn quota_exhausted(payload: &Value, now: i64) -> Option<i64> {
+    (text(payload, "hookEventName") == Some("Stop")
+        && text(payload, "terminationReason") == Some("ERROR")
+        && text(payload, "error").is_some_and(|why| why.contains(QUOTA_STOP)))
+    .then_some(now + super::limit::MARK_MS)
+}
+
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hookEventName").is_some_and(Value::is_string)
 }
@@ -102,12 +111,44 @@ fn tool_path(payload: &Value) -> Option<&str> {
     text(payload.get("toolCall")?.get("args")?, "Path")
 }
 
+pub(crate) fn permission_request(payload: &Value) -> Option<(&str, &Value, &Value)> {
+    if text(payload, "hookEventName") != Some("PreToolUse") {
+        return None;
+    }
+    let call = payload.get("toolCall")?;
+    let tool = text(call, "name").filter(|name| !name.is_empty())?;
+    let input = call.get("args").filter(|args| args.is_object())?;
+    let cwd = payload.get("cwd").unwrap_or(&Value::Null);
+    Some((tool, input, cwd))
+}
+
+pub fn permission_payload(rules: &super::Rules, payload: &Value) -> Option<Value> {
+    if !matches!(
+        super::decision(rules, payload),
+        super::Settlement::AskDoor(_)
+    ) {
+        return None;
+    }
+    let (tool, input, cwd) = permission_request(payload)?;
+    Some(json!({
+        "hookEventName": "PreToolUse",
+        "cwd": cwd,
+        "toolCall": {
+            "name": tool,
+            "args": input,
+        },
+    }))
+}
+
 pub(crate) fn writes(payload: &Value) -> Writes {
     let event = text(payload, "hookEventName");
     match tool_name(payload) {
         Some(SHELL) => Writes::shell(event, "PreToolUse", "PostToolUse"),
         Some(name) if WRITERS.contains(&name) && event == Some("PostToolUse") => {
             Writes::files(tool_path(payload).into_iter(), text(payload, "cwd"))
+        }
+        Some(name) if WRITERS.contains(&name) && event == Some("PreToolUse") => {
+            Writes::files(tool_path(payload).into_iter(), text(payload, "cwd")).ahead()
         }
         _ => Writes::default(),
     }
@@ -156,6 +197,10 @@ pub(crate) fn cut(payload: &Value) -> Value {
     Value::Object(kept)
 }
 
+pub(crate) fn closing_message(payload: &Value) -> Option<&str> {
+    text(payload, FINAL_MESSAGE)
+}
+
 fn final_message(payload: &Value) -> Option<String> {
     let ends = text(payload, "hookEventName") == Some("Stop");
     let path = text(payload, "transcriptPath")
@@ -186,7 +231,7 @@ pub(crate) fn moved(payload: &Value) -> Option<TurnMove> {
 }
 
 const STARTUP_AUTH_DEFER_MS: i64 = 1_000;
-const STOP_WAIT_MS: i64 = 500;
+pub(super) const MISSED_STOP_MS: i64 = 500;
 
 pub(crate) fn program_moved(
     before: &Before,
@@ -204,11 +249,18 @@ pub(crate) fn program_moved(
         (Some(Kind::Working), Kind::Idle) if was_busy || before.interrupted => {
             ProgramAction::Follow(idle())
         }
-        (Some(Kind::Working), Kind::Done) if before.reported == Some(Kind::Working) => {
-            ProgramAction::Defer(idle(), STOP_WAIT_MS)
+        (Some(Kind::Working), Kind::Done)
+            if matches!(before.reported, None | Some(Kind::Working)) =>
+        {
+            ProgramAction::Defer(idle(), MISSED_STOP_MS)
         }
         (Some(Kind::NeedsYou), Kind::Idle | Kind::Done) if was_busy => {
             ProgramAction::Follow(idle())
+        }
+        (Some(Kind::Working), Kind::Error) => {
+            let why = report.label.trim();
+            let why = if why.is_empty() { "error" } else { why };
+            ProgramAction::Follow(Shown::plain(Kind::Error, why))
         }
         _ => ProgramAction::Ignore,
     }
