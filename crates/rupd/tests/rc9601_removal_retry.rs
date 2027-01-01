@@ -293,27 +293,37 @@ async fn rsr1c_a_daemon_start_ends_programs_of_a_removed_agent_and_spares_a_rail
         ],
         &[],
     );
-    let pid = |name: &str| {
+    let pid = |name: &'static str| {
         let path = started.path().join(name);
-        let begun = std::time::Instant::now();
-        loop {
-            if let Ok(text) = std::fs::read_to_string(&path)
-                && let Ok(pid) = text.trim().parse()
-            {
-                return crate::left::Left(pid);
-            }
-            assert!(begun.elapsed() < Duration::from_secs(10), "{name} starts");
-            std::thread::sleep(Duration::from_millis(20));
+        async move {
+            let mut tick = tokio::time::interval(Duration::from_millis(20));
+            tokio::time::timeout(Duration::from_secs(10), async {
+                loop {
+                    tick.tick().await;
+                    if let Ok(text) = std::fs::read_to_string(&path)
+                        && let Ok(pid) = text.trim().parse()
+                    {
+                        return crate::left::Left(pid);
+                    }
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("{name} starts"))
         }
     };
-    let (orphan, child, railed, unmarked) =
-        (pid("orphan"), pid("child"), pid("railed"), pid("unmarked"));
+    let (orphan, child, railed, unmarked) = (
+        pid("orphan").await,
+        pid("child").await,
+        pid("railed").await,
+        pid("unmarked").await,
+    );
     assert!(orphan.runs() && child.runs() && railed.runs() && unmarked.runs());
 
     restart(&mut run);
     tokio::time::timeout(Duration::from_secs(30), async {
+        let mut tick = tokio::time::interval(Duration::from_millis(50));
         while orphan.runs() || child.runs() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tick.tick().await;
         }
     })
     .await
