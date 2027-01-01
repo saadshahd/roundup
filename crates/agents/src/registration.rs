@@ -2,27 +2,15 @@ use super::*;
 use crate::core::{State, here};
 use crate::id::AgentId;
 
-impl Shared {
-    pub(super) async fn finish_starting_on_core(
-        self: &Arc<Self>,
-        id: &str,
-        attempt: &str,
-        build: impl FnOnce(bool) -> Run + Send + 'static,
-    ) -> Result<Vec<String>, RpcError> {
-        let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        self.on_state(here!(), move |state| {
-            state.shared().finish_starting(&id, &attempt, build)
-        })
-        .await
-    }
-
+impl State<'_> {
     pub(super) fn finish_starting(
         &self,
         id: &str,
         attempt: &str,
         build: impl FnOnce(bool) -> Run,
     ) -> Result<Vec<String>, RpcError> {
-        let _after = crate::events::AfterGuards(self);
+        let shared = self.shared();
+        let _after = crate::events::AfterGuards(shared);
         let mut rail = self.rail();
         let mut runs = self.runs();
         if !matches!(runs.slot(id), Some(Slot::Starting { attempt: active, .. }) if active.as_str() == attempt)
@@ -39,7 +27,7 @@ impl Shared {
         };
         let mut run = build(named);
         if run.input_started()
-            && let Err(error) = self.save_input_started(id, run.attempt())
+            && let Err(error) = shared.save_input_started(id, run.attempt())
         {
             runs.put(id, Slot::Running(run));
             return Err(error);
@@ -61,7 +49,7 @@ impl Shared {
                 )));
             };
             let agent_facts = &mut agent.facts;
-            match self.apply(
+            match shared.apply(
                 Some(&mut *rail),
                 &mut run,
                 agent_facts,
@@ -78,6 +66,21 @@ impl Shared {
         }
         runs.put(id, Slot::Running(run));
         Ok(prompts)
+    }
+}
+
+impl Shared {
+    pub(super) async fn finish_starting_on_core(
+        self: &Arc<Self>,
+        id: &str,
+        attempt: &str,
+        build: impl FnOnce(bool) -> Run + Send + 'static,
+    ) -> Result<Vec<String>, RpcError> {
+        let (id, attempt) = (id.to_owned(), attempt.to_owned());
+        self.on_state(here!(), move |state| {
+            state.finish_starting(&id, &attempt, build)
+        })
+        .await
     }
 
     pub(super) fn finish_resuming(
@@ -482,8 +485,7 @@ mod tests {
     async fn a2703a_errors_use_rail_names() {
         let watched = Watched::named();
         for (id, name) in [("7013", "sad"), ("8013", "an Agent that is gone")] {
-            let error = watched
-                .shared
+            let error = crate::core::State::of(&watched.shared)
                 .finish_starting(id, "stale", |_| unreachable!())
                 .unwrap_err();
             assert!(
@@ -611,7 +613,7 @@ mod tests {
                             }
                             scope.spawn(move || {
                                 let _in = runtime.enter();
-                                shared
+                                crate::core::State::of(&shared)
                                     .finish_starting(&id, "1", |named| {
                                         crate::Run::fixture(Arc::new(|| 0), named)
                                     })
