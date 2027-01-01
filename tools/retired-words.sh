@@ -72,6 +72,7 @@ alert_tokens = {
     "crates/agents/src/rail_view.rs": {"held", "PinCheckKind::Held"},
     "crates/agents/src/rail_view/tests.rs": {"pv11667b_readers_answer_while_runs_is_held"},
     "crates/agents/src/rail.rs": {"PinCheckKind::Held"},
+    "crates/agents/src/pin_range.rs": {"held"},
     "crates/contracts/src/agent/launch.rs": {"held", "Held"},
     "crates/rup/src/mcp/agent_tools.rs": {"held"},
     "crates/rupd/src/config_tests.rs": {"held"},
