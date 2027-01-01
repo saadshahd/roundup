@@ -89,9 +89,9 @@ export const PadNotes = (props: { name: string; revision: () => number; selectio
       <button ref={addButton} type="button" data-button="quiet" onClick={begin}>{copy.addNote}</button>
     </Show>
     <Popover.Root open={draft() !== null} onOpenChange={({ open }) => { if (!open) close(); }} initialFocusEl={() => section?.ownerDocument.querySelector<HTMLElement>(".pad-note-form textarea")} finalFocusEl={() => null}>
-      <Popover.Content class="pad-note-popover" aria-label={copy.padNote} anchor={{ getBoundingClientRect: () => anchor ?? new DOMRect() }} side="bottom" align="start">
-        <Show when={draft()}>{value => <form class="pad-note-form" aria-label={copy.padNote} onSubmit={event => { event.preventDefault(); save(); }}>
-          <blockquote class="pad-note-quote" aria-label={copy.padNoteQuote} tabindex="0">{value().quote}</blockquote>
+      <Popover.Content class="pad-note-popover" stack aria-label={copy.padNote} anchor={{ getBoundingClientRect: () => anchor ?? new DOMRect() }} side="bottom" align="start">
+        <Show when={draft()}>{value => <form class="pad-note-form" data-popover-chain aria-label={copy.padNote} onSubmit={event => { event.preventDefault(); save(); }}>
+          <blockquote class="pad-note-quote" data-popover-scroll aria-label={copy.padNoteQuote} tabindex="0">{value().quote}</blockquote>
           <Mentions.Root inputValue={value().text} onDismiss={slash.close} items={slash.items()} highlightedValue={slash.highlighted()} onHighlightChange={slash.setHighlighted} onSelect={slash.complete}>
             <label class="note-field">{copy.padNoteText}<Mentions.Field ref={(element: HTMLTextAreaElement) => { noteField = element; }} value={value().text} open={slash.items().length > 0} onKey={slash.escaped}
               onInput={event => { slash.typed(event.currentTarget); setDraft({ ...value(), text: event.currentTarget.value }); }} onSelect={event => slash.caret(event.currentTarget.selectionStart)} /></label>
