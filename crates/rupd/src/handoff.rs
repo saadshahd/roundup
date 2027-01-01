@@ -44,7 +44,6 @@ impl Daemon {
     }
 
     async fn settled_answers(&self, id: &str) -> Vec<String> {
-        use contracts::message::MessageKind;
         let Some(messages) = self.sender.get() else {
             return Vec::new();
         };
@@ -56,23 +55,18 @@ impl Daemon {
                 .collect(),
             Err(_) => Vec::new(),
         };
-        let history = messages.history().unwrap_or_default();
-        history
+        messages
+            .questions_from(id)
+            .unwrap_or_default()
             .iter()
-            .filter(|q| {
-                q.from.id == id
-                    && q.kind == MessageKind::Question
-                    && q.reply_to.is_none()
-                    && (q.to == Actor::user().id || doors.contains(&q.to))
-            })
+            .filter(|q| q.to == Actor::user().id || doors.contains(&q.to))
             .map(|q| {
                 let mut entry = format!("\n- asked {}: {}", q.to, q.body);
-                let replies: Vec<_> = history
-                    .iter()
-                    .filter(|r| {
-                        r.reply_to == Some(q.id)
-                            && (r.from.kind == ActorKind::User || r.from.id == q.to)
-                    })
+                let replies: Vec<_> = messages
+                    .replies_to(q.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|r| r.from.kind == ActorKind::User || r.from.id == q.to)
                     .collect();
                 if replies.is_empty() {
                     entry.push_str("\n  - still open: no reply from the Door yet");
@@ -435,11 +429,10 @@ pub(crate) fn with_unread(
         entries.insert_str(0, agents::UNREAD_HEADING);
     }
     let marker = agents::note_cut(&format!("note-{id}"));
-    let history = messages.history().unwrap_or_default();
     let fit = note
         .len()
         .min(agents::NOTE_MAX.saturating_sub(entries.len() + marker.len()));
-    let tail = earlier_questions(&history, id, &unread_ids, entries.len() + fit);
+    let tail = earlier_questions(messages, id, &unread_ids, entries.len() + fit);
     let budget = agents::NOTE_MAX.saturating_sub(entries.len() + tail.len());
     if note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
         let mut keep = budget.saturating_sub(marker.len());
@@ -455,21 +448,23 @@ pub(crate) fn with_unread(
 }
 
 fn earlier_questions(
-    history: &[contracts::message::Message],
+    messages: &messages::Messages,
     id: &str,
     unread: &std::collections::HashSet<u32>,
     used: usize,
 ) -> String {
-    use contracts::message::MessageKind;
     const HEADING: &str = agents::QUESTIONS_HEADING;
-    let entries: Vec<String> = history
+    let entries: Vec<String> = messages
+        .questions_from(id)
+        .unwrap_or_default()
         .iter()
-        .filter(|q| q.from.id == id && q.kind == MessageKind::Question && q.reply_to.is_none())
         .map(|q| {
             let mut entry = format!("\n- asked {}: {}", q.to, q.body);
-            for reply in history
+            for reply in messages
+                .replies_to(q.id)
+                .unwrap_or_default()
                 .iter()
-                .filter(|r| r.reply_to == Some(q.id) && !unread.contains(&r.id))
+                .filter(|r| !unread.contains(&r.id))
             {
                 entry.push_str(&format!(
                     "\n  - {:?} {} replied: {}",

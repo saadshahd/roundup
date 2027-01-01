@@ -46,7 +46,7 @@ mod continue_ci;
 pub mod lane;
 pub mod waits;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
-pub use rail::CiLink;
+pub use rail::{CiLink, UNDELIVERED as UNDELIVERED_SQL};
 pub(crate) mod agy;
 pub mod choose;
 pub(crate) mod codex;
