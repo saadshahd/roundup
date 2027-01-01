@@ -259,7 +259,7 @@ def keep(branch, issue, run_url):
         push.land(remote, branch, engines.CLAUDE_ACCOUNT)
         if not draft:
             return
-        order = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{issue}')
+        order = orders.read_issue(issue)
         ids = orders.field(order['body'] or '', 'Scenarios', '')
         # `.agents/data/pr.md`'s title and body lines, which the fix run finishing the draft keeps.
         print(call('pr', 'create', '--draft', '--base', 'main', '--head', branch, '--title',
@@ -517,7 +517,7 @@ def changed_scenarios(pr, head):
 
 def issue_of(branch):
     """The Issue whose work Key names `build/<key>`, or None. A Key needs no dependency or strike read."""
-    return next((row['issue'] for row in orders.classify(orders.list_issues(), {}, []) if row['slug'] and f"build/{row['slug']}" == branch), None)
+    return next((row['issue'] for row in orders.classify(orders.admit(orders.list_issues()), {}, []) if row['slug'] and f"build/{row['slug']}" == branch), None)
 
 
 def link(pr, issue=None):
@@ -528,7 +528,7 @@ def link(pr, issue=None):
     body = original = pr['body'] or ''
     found = re.search(r'^(?:Refs|Closes|Fixes) #(\d+).*$', body, re.M)
     issue = issue or issue_of(pr['headRefName']) or (int(found[1]) if found else None)
-    target = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{issue}') if issue else None
+    target = orders.read_issue(issue) if issue else None
     if target and not orders.work_issue(target):
         issue = None
     ids, lines = '', []
@@ -584,8 +584,8 @@ def built(issue, slug, ran, answer, run_url, verdict=None, measured=''):
         return
     if slug == f'repair-{issue}':
         # L96: a repair run opens no PR; it failed when the Issue still does not parse.
-        current = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{issue}')
-        if current['state'] == 'open' and not orders.waits(current):
+        current = orders.read_issue(issue)
+        if current['state'] == 'open' and orders.work_issue(current) and not orders.waits(current):
             try:
                 orders.check(current['body'] or '')
             except ValueError as error:
@@ -882,7 +882,7 @@ def carried_over_tests(current, run_url):
 
 def review_task(pr, head):
     """The review run's task, or None when the PR is not open at `head`, is a draft, or is not `orders.own_pr`. A work order a
-    stranger filed is left out (L128)."""
+    stranger filed and the user has not accepted is left out (L128)."""
     current = view(pr)
     if current['state'] != 'OPEN' or current['headRefOid'] != head or current['isDraft'] or not orders.own_pr(current):
         return None
@@ -890,7 +890,7 @@ def review_task(pr, head):
         return None
     named = re.findall(r'^(?:Scenarios|Moves):.*$', current['body'] or '', re.M)
     linked = LINKED.search(current['body'] or '')
-    order = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{linked[1]}') if linked else None
+    order = orders.read_issue(linked[1]) if linked else None
     if order and not orders.work_issue(order):
         order = None
     lines = [f'Review PR #{pr}, head {head}.', *named, *spec_review.said(pr),
