@@ -229,8 +229,13 @@ fn whc2d_the_record_survives_restore_successor_and_restart() {
     let mut rail = rail;
     let actor = Actor::user();
     rail.db
-        .execute_batch("INSERT OR IGNORE INTO deliverable_project(id) VALUES ('p')")
-        .ok();
+        .execute_batch(include_str!("../../../storage/migrations/project/0027-rail-deletions.sql"))
+        .unwrap();
+    rail.db
+        .execute_batch(
+            "CREATE TABLE deliverable_project (id TEXT); INSERT INTO deliverable_project VALUES ('p');",
+        )
+        .unwrap();
     let project: String = rail
         .db
         .query_row("SELECT id FROM deliverable_project", [], |r| r.get(0))
@@ -336,7 +341,8 @@ fn whc2e_earlier_rows_fill_once_from_what_is_left() {
         .into_iter()
         .map(|(file, parts)| (file, parts.into_iter().flat_map(|p| p.1).collect()))
         .collect();
-    let agents: Vec<&str> = names.iter().flat_map(|(_, a)| a.iter().map(String::as_str)).collect();
+    let mut agents: Vec<&str> = names.iter().flat_map(|(_, a)| a.iter().map(String::as_str)).collect();
+    agents.sort();
     assert_eq!(agents, ["agent-2", "agent-3"], "{names:?}");
 
     let again = listed(&rail, "1");

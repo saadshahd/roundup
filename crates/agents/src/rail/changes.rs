@@ -50,9 +50,8 @@ impl Rail {
             "INSERT INTO workstream_changes
                 (workstream_id,agent_id,agent_name,repo,path,before_blob,pending_blob,pending,too_large,checkout,first_seq)
              VALUES (?1,?2,?3,?4,?5,?6,?7,1,?8,?9,(SELECT MAX(COALESCE(MAX(first_seq),0),COALESCE(MAX(last_seq),0))+1 FROM workstream_changes))
-             ON CONFLICT(workstream_id,agent_id,repo,path) DO UPDATE SET
+             ON CONFLICT(workstream_id,agent_id,repo,path,checkout) DO UPDATE SET
                 agent_name=excluded.agent_name,
-                checkout=excluded.checkout,
                 pending_blob=excluded.pending_blob,
                 pending=1,
                 too_large=excluded.too_large OR too_large",
@@ -95,6 +94,7 @@ pub(crate) struct Uncounted {
     pub(crate) agent: String,
     pub(crate) repo: String,
     pub(crate) path: String,
+    pub(crate) checkout: String,
     pub(crate) before: Option<String>,
     pub(crate) after: Option<String>,
 }
@@ -185,7 +185,7 @@ impl Rail {
 
     pub(crate) fn uncounted(&self) -> rusqlite::Result<Vec<Uncounted>> {
         let mut query = self.db.prepare(
-            "SELECT workstream_id,agent_id,repo,path,before_blob,after_blob FROM workstream_changes
+            "SELECT workstream_id,agent_id,repo,path,before_blob,after_blob,checkout FROM workstream_changes
              WHERE handed=1 AND added IS NULL AND before_blob IS NOT after_blob",
         )?;
         query
@@ -197,6 +197,7 @@ impl Rail {
                     path: r.get(3)?,
                     before: r.get(4)?,
                     after: r.get(5)?,
+                    checkout: r.get(6)?,
                 })
             })?
             .collect()
@@ -205,8 +206,8 @@ impl Rail {
     pub(crate) fn set_counts(&self, of: &Uncounted, added: i64, removed: i64) -> rusqlite::Result<()> {
         self.db.execute(
             "UPDATE workstream_changes SET added=?5,removed=?6
-             WHERE workstream_id=?1 AND agent_id=?2 AND repo=?3 AND path=?4 AND handed=1",
-            params![of.workstream, of.agent, of.repo, of.path, added, removed],
+             WHERE workstream_id=?1 AND agent_id=?2 AND repo=?3 AND path=?4 AND checkout=?7 AND handed=1",
+            params![of.workstream, of.agent, of.repo, of.path, added, removed, of.checkout],
         )?;
         Ok(())
     }
