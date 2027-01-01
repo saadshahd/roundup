@@ -4,10 +4,10 @@ import type { ConnectedProject } from "../state/connectedProject";
 import type { Failures } from "./failures";
 import type { LinkProbe } from "./linkGestures";
 import { pathCheckFor } from "./pathCheck";
-import { isDoor } from "../state/doorNode";
+import { isDoor, shownTerminalId } from "../state/doorNode";
 
 const basesOf = ({ rail, project }: ConnectedProject, id: string): string[] => {
-  const node = rail.nodes.find((candidate) => isDoor(candidate) && candidate.terminal_id === id);
+  const node = rail.nodes.find((candidate) => shownTerminalId(candidate) === id);
   const worktree = node && isDoor(node) ? node.worktree?.path : undefined;
 
   return [worktree ?? project.path, project.path, ...worktree ? [worktree] : []];

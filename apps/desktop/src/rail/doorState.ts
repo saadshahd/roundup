@@ -1,4 +1,4 @@
-import { doorStatus, hasConversation, isDoor } from "../state/doorNode";
+import { doorStatus, hasConversation, isAsleep, isDoor } from "../state/doorNode";
 import { copy } from "./copy";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { exitText } from "../ink/exitText";
@@ -14,7 +14,7 @@ export type DoorState =
 const stopReason = (label: string | undefined): string | null => label === undefined ? null : copy.doorStopReason(label);
 
 export const doorStateOf = (workstream: RailNode, exit: ExitState | null, pending: boolean, failed: boolean, unconfirmed = false): DoorState | null => {
-  if (exit === null) return null;
+  if (exit === null || isAsleep(workstream)) return null;
 
   if (pending) return { kind: "starting" };
 

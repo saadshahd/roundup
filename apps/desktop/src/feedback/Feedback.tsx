@@ -1,6 +1,5 @@
 import { queueFocus } from "../keys/focus";
 import { DialogFailure, StatusNote } from "../ink/MountedLine";
-import type { ToastQueue } from "../toasts/queue";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { Tip } from "../ui/Tip";
@@ -9,7 +8,7 @@ import { BusyButton } from "../ui/BusyButton";
 import { createFeedbackSession } from "./session";
 import "./styles.css";
 
-export const Feedback = (props: { notify: ToastQueue["notify"] }) => {
+export const Feedback = (props: Parameters<typeof createFeedbackSession>[0]) => {
   const session = createFeedbackSession(props);
   let form: HTMLFormElement | undefined;
 

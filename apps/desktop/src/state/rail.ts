@@ -17,7 +17,8 @@ import type { StatusEvent } from "@contracts/agent/StatusEvent";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { createRenumberFeed, withExits } from "./renumber";
 import type { TerminalNumbering } from "./renumber";
-import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
+import { attemptAfter, doorAttempt, doorTerminalId, isAsleep, isDoor, type DoorNode } from "./doorNode";
+import { createWakes } from "./waking";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
 import { ancestorsOf, inheritAside, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, railOrder, rowAfterRemoval, toggledFlips, type Flips, type RailTopology } from "./railTopology";
@@ -208,7 +209,7 @@ const shownOver = (tree: readonly RailNode[], pending: readonly Pending[]): read
     return arrived ? rows : each.change(rows);
   }, shown);
 
-  return starting.size === 0 ? drawn : drawn.map(node => starting.has(node.id) && isDoor(node) ? { ...node, status: startingStatus(node.status?.since) } : node);
+  return starting.size === 0 ? drawn : drawn.map(node => starting.has(node.id) && isDoor(node) && !isAsleep(node) ? { ...node, status: startingStatus(node.status?.since) } : node);
 };
 
 type Resumed = Parameters<ResumptionStorage["write"]>[0];
@@ -305,9 +306,9 @@ const exitState = (code: number | null): ExitState => code === null ? { kind: "s
 
 const showsFailure = (named: boolean, live: boolean, observedLive?: boolean) => named || !live && !observedLive;
 
-export const createRailState = (app: AppSeam, events: Events, storage?: RailStorage, dismissals?: DismissalStorage, resumptions?: ResumptionStorage): RailState => {
-  const [model, setModel] = createStore<{ tree: RailNode[]; exited: Record<string, number | null>; known: boolean }>({ tree: [], exited: {}, known: false });
+const opensNewTerminal = (rail: Pick<RailState, "selected" | "nodes">, id: string): boolean => rail.selected() === id && !isAsleep(rail.nodes.find(node => node.id === id));
 
+const createPendingChanges = () => {
   const [pending, setPending] = createSignal<readonly Pending[]>([]);
 
   const show = (change: Pending): (() => void) => {
@@ -316,11 +317,21 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     return once(() => setPending(each => each.filter(other => other !== change)));
   };
 
+  return { pending, show };
+};
+
+export const createRailState = (app: AppSeam, events: Events, storage?: RailStorage, dismissals?: DismissalStorage, resumptions?: ResumptionStorage): RailState => {
+  const [model, setModel] = createStore<{ tree: RailNode[]; exited: Record<string, number | null>; known: boolean }>({ tree: [], exited: {}, known: false });
+
+  const { pending, show } = createPendingChanges();
+
   const removedRows: RailNode[][] = [];
   const redoneRows: RailNode[][] = [];
   const [exitsDrawn, setExitsDrawn] = createSignal<ReadonlyMap<string, { exit: ExitState | null }>>(new Map());
 
-  const view = createMemo(() => inheritAside(shownOver(model.tree, pending())));
+  const wakes = createWakes(() => model.tree);
+
+  const view = createMemo(() => inheritAside(shownOver(wakes.shown(), pending())));
 
   const topology = createMemo(() => railTopology(view()));
 
@@ -546,7 +557,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     let prepared: TerminalPreparation | undefined;
 
     try {
-      if (selected() === id) prepared = await state.prepareTerminal?.();
+      if (opensNewTerminal(state, id)) prepared = await state.prepareTerminal?.();
       const node = await boundedStart(id, prepared?.size, engine);
 
       if (doorTerminalId(node)) prepared?.bind(doorTerminalId(node)!);
@@ -625,7 +636,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     exitedIds: () => new Set(Object.keys(model.exited)),
     terminalExit: (id) => id in model.exited ? exitState(model.exited[id] ?? null) : null,
     launch: id => show({ kind: "launch", id }),
-    launching: id => pending().some(each => each.kind === "launch" && each.id === id),
+    launching: id => wakes.has(id) || pending().some(each => each.kind === "launch" && each.id === id),
     doorPending: (id) => doors[id]?.pending ?? false,
     doorFailure: (id) => doors[id]?.failure?.message ?? null,
     doorRetryable: (id) => doors[id]?.failure != null && !doors[id]!.failure!.unknown,
