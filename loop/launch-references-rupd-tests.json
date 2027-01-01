@@ -44,6 +44,11 @@
     "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rupd/tests/rte1_restore.rs": {
+    "cleanup": "The test aborts its in-process Daemon server before its TempDir is deleted.",
+    "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/pd12537_pad_restore.rs": {
     "cleanup": "The test aborts its in-process Daemon server before its TempDir is deleted.",
     "data": "Opens the in-process Daemon on a TempDir; no fallback data resolver.",
