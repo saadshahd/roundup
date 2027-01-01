@@ -1,6 +1,6 @@
-# A removal that fails after its reply says why, returns only what failed, and offers Retry (RF8741a–RF8741c)
+# A removal that fails after its reply is retried by the Daemon and never returns a row (RF8741a–RF8741d)
 
-Module: `crates/rupd` (`src/removal/deferred.rs`), `crates/agents` (`src/removal.rs`), `crates/contracts` (RF8741a's event) and `apps/desktop/src/rail/menu/`. Ids: RF8741a–RF8741c. Work order: [#8741](https://github.com/saadshahd/roundup/issues/8741). Terms: Agent, Worktree (`GLOSSARY.md`). Completes IA8643d's last sentence (`scenarios/instant-actions.md`) under AF8717g's wording (`scenarios/agent-folders.md`) and U5991c (`scenarios/rail-instant-actions.md`). Found by the review of PR #8740.
+Module: `crates/rupd` (`src/removal/deferred.rs`), `crates/agents` (`src/removal.rs`), `crates/contracts` (RF8741a's event) and `apps/desktop/src/rail/menu/`. Ids: RF8741a–RF8741d. Work order: [#8741](https://github.com/saadshahd/roundup/issues/8741). Terms: Agent, Worktree (`GLOSSARY.md`). Completes IA8643d's last sentence as RSR1a amends it (`scenarios/instant-actions.md`) under AF8717g's wording (`scenarios/agent-folders.md`) and U5991c (`scenarios/rail-instant-actions.md`). Found by the review of PR #8740.
 
 Policy: a stop, save or delete a removal runs after its reply (IA8643d) may fail. Each Agent of a selection ends on its own: one Agent's failure never undoes another's finished stop and delete. A failed step never returns a row (RSR1a); the Daemon retries it and sends a failure event naming the operation, the failed Agent ids and one line of text, a contract change by the Contract recipe whose names join `GLOSSARY.md`. The text follows AF8717g: no folder, git or branch word.
 
