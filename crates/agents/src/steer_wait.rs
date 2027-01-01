@@ -67,33 +67,6 @@ impl Shared {
         .await
     }
 
-    pub(super) fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
-        let attempt = match self.runs().slot(id) {
-            Some(Slot::Running(run)) => run.attempt().to_owned(),
-            _ => return false,
-        };
-        let quiet = self
-            .terminals
-            .read_screen(terminal_id, None)
-            .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
-        if !quiet
-            || self
-                .observe(Actor::daemon(), id, &attempt, Observation::QuietPrompt)
-                .is_err()
-        {
-            return false;
-        }
-        let idle = matches!(
-            self.runs().slot(id),
-            Some(Slot::Running(run))
-                if run.view().status.as_ref().is_some_and(|status| status.kind == Kind::Idle)
-        );
-        if idle && let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.take_interrupt();
-        }
-        idle
-    }
-
     pub(super) async fn watch_late_prompt(self: &Arc<Self>, id: &str, terminal_id: &str) {
         let shared = Arc::clone(self);
         let key = id.to_owned();
@@ -135,7 +108,7 @@ impl Shared {
                             }
                             _ => false,
                         };
-                        !watching || state.shared().quiet_prompt_ends_turn(&key, &terminal)
+                        !watching || state.quiet_prompt_ends_turn(&key, &terminal)
                     })
                     .await;
                 if ends {
@@ -213,8 +186,39 @@ impl Shared {
     async fn quiet_on_core(self: &Arc<Self>, id: &str, terminal_id: &str) -> bool {
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
         self.on_state(here!(), move |state| {
-            state.shared().quiet_prompt_ends_turn(&id, &terminal_id)
+            state.quiet_prompt_ends_turn(&id, &terminal_id)
         })
         .await
+    }
+}
+
+impl crate::core::State<'_> {
+    pub(super) fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
+        let attempt = match self.runs().slot(id) {
+            Some(Slot::Running(run)) => run.attempt().to_owned(),
+            _ => return false,
+        };
+        let quiet = self
+            .shared()
+            .terminals
+            .read_screen(terminal_id, None)
+            .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
+        if !quiet
+            || self
+                .shared()
+                .observe(Actor::daemon(), id, &attempt, Observation::QuietPrompt)
+                .is_err()
+        {
+            return false;
+        }
+        let idle = matches!(
+            self.runs().slot(id),
+            Some(Slot::Running(run))
+                if run.view().status.as_ref().is_some_and(|status| status.kind == Kind::Idle)
+        );
+        if idle && let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+            run.take_interrupt();
+        }
+        idle
     }
 }
