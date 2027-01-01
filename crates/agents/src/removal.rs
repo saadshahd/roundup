@@ -381,7 +381,7 @@ impl Agents {
             .first()
             .ok_or_else(|| RpcError::new(rpc::code::INVALID_PARAMS, "empty Rail selection"))?;
         for target in &ids {
-            shared.guard_reach(&actor, target, false)?;
+            shared.guard_reach_on_core(&actor, target, false).await?;
         }
         let moving = deferred && operation.starts_with(MOVED_OPERATION);
         let tree = shared.refreshed_tree()?;
