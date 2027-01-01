@@ -225,14 +225,16 @@ async fn asl5_settle_clear_and_sweep_leave_an_asleep_agent() {
         daemon.agents.sleep_for_test(id).await.unwrap();
     }
     let mut before = [node(&daemon, &job).await, node(&daemon, &consult).await];
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
+    for _ in 0..250 {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         let now = [node(&daemon, &job).await, node(&daemon, &consult).await];
-        if now == before {
+        let landed = now[0]["undelivered"].is_string();
+        if landed && now == before {
             break;
         }
         before = now;
     }
+    assert!(before[0]["undelivered"].is_string(), "{}", before[0]);
     let waits = node(&daemon, &door).await["waits"].clone();
     assert_eq!(waits.as_array().unwrap().len(), 1);
 
