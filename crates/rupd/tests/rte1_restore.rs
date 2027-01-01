@@ -112,7 +112,10 @@ async fn rte1b_restore_returns_group_and_children_in_place() {
 
     let removed = f
         .user
-        .request("rail.remove", json!({"id":group.to_string(),"operation":"group"}))
+        .request(
+            "rail.remove",
+            json!({"id":group.to_string(),"operation":"group"}),
+        )
         .await
         .unwrap();
 

@@ -869,7 +869,11 @@ async fn u3787a_workstream_restores_home_pads_and_promoted_agents() {
         .unwrap()["id"]
         .clone();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
-    db.execute("INSERT INTO nodes(kind,name,parent,ord) VALUES('agent','kept',?,0)",params![home.as_str().unwrap()]).unwrap();
+    db.execute(
+        "INSERT INTO nodes(kind,name,parent,ord) VALUES('agent','kept',?,0)",
+        params![home.as_str().unwrap()],
+    )
+    .unwrap();
     call(
         &daemon,
         "pad.create",

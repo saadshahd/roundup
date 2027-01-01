@@ -392,11 +392,12 @@ impl Agents {
             let mut below = Vec::new();
             collect_below(&tree, target, &mut below);
             for child in &below {
-                if moving && child.kind() == NodeKind::Agent {
-                    if let Some(reason) = shared.keep_reason(child).await? {
-                        removal.kept.push(kept_agent(child, reason));
-                        continue;
-                    }
+                if moving
+                    && child.kind() == NodeKind::Agent
+                    && let Some(reason) = shared.keep_reason(child).await?
+                {
+                    removal.kept.push(kept_agent(child, reason));
+                    continue;
                 }
                 removal.removed.push(RemovedItem {
                     id: child.id.clone(),
