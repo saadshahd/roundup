@@ -67,7 +67,12 @@ pub(crate) struct State<'a> {
     shared: &'a Shared,
 }
 
-impl State<'_> {
+impl<'a> State<'a> {
+    #[cfg(test)]
+    pub(crate) fn of(shared: &'a Shared) -> Self {
+        Self { shared }
+    }
+
     pub(crate) fn rail(&self) -> crate::locks::RailGuard<'_> {
         self.shared.rail()
     }
