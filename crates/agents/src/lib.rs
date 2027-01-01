@@ -508,7 +508,7 @@ pub use handoff::{
 mod import_work;
 mod jobs;
 mod kept_runs;
-pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
+pub use jobs::{IdleWatch, JobStop, OpenJob, QUIET_TIMES, QuietTimes, TYPED_RECENTLY};
 pub use owners::LostChild;
 mod clear;
 pub use clear::ClearFacts;
@@ -672,9 +672,16 @@ impl Agents {
     pub async fn rest_for_test(&self, id: &str) -> Option<Rest> {
         let id = id.to_owned();
         self.shared
-            .on_state(core::here!(), move |state| match state.runs().slot(&id) {
-                Some(Slot::Running(run)) => state.shared().rest(run),
-                _ => None,
+            .on_state(core::here!(), move |state| {
+                let node = rail::agent_id(&id)
+                    .ok()
+                    .and_then(|agent| state.rail().node(agent).ok())?;
+                let runs = state.runs();
+                let agent = runs.agent(&id)?;
+                let Slot::Running(run) = &agent.slot else {
+                    return None;
+                };
+                state.shared().rest(&node, run, &agent.facts)
             })
             .await
     }
@@ -683,7 +690,25 @@ impl Agents {
         self.shared.put_to_sleep(id, rest).await
     }
 
+    async fn until_empty_prompt_for_test(&self, id: &str) -> Result<(), RpcError> {
+        let gone = || RpcError::conflict(format!("{id} shows no empty prompt line"));
+        let terminal = match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.terminal_id().to_owned(),
+            _ => return Err(gone()),
+        };
+        let mut output = self.shared.terminals.subscribe_output(&terminal)?;
+        while !self.shared.at_empty_prompt(&terminal) {
+            tokio::time::timeout(Duration::from_secs(10), output.next())
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(gone)?;
+        }
+        Ok(())
+    }
+
     pub async fn sleep_for_test(&self, id: &str) -> Result<(), RpcError> {
+        self.until_empty_prompt_for_test(id).await?;
         let rest = self
             .rest_for_test(id)
             .await

@@ -53,7 +53,7 @@ impl World {
             &fake,
             "#!/bin/sh\ncase \"$1\" in\n--version) echo '2.1.300 (Claude Code)'; exit 0;;\n\
              plugin) echo 'Q11 runtime hook closure: 1 pass'; exit 0;;\nesac\n\
-             stty raw isig -echo; printf '\\033]0;\\342\\234\\263 Claude Code\\007'\n\
+             stty raw isig -echo; printf '❯ \\033]0;\\342\\234\\263 Claude Code\\007'\n\
              printf '%s' \"$PWD $*\" | tr '\\n' ' ' >> argv; echo >> argv; exec cat >> typed\n",
         )
         .unwrap();

@@ -4,11 +4,64 @@ use contracts::agent::SpawnRole;
 use std::collections::HashMap;
 use tokio::time::Instant;
 
-pub const IDLE_END_AFTER: Duration = Duration::from_secs(600);
+pub struct QuietTimes {
+    pub blocked: Duration,
+    pub reported_job: Duration,
+    pub delegated: Duration,
+    pub standing: Duration,
+}
+
+pub const QUIET_TIMES: QuietTimes = QuietTimes {
+    blocked: Duration::from_secs(30 * 60),
+    reported_job: Duration::from_secs(10 * 60),
+    delegated: Duration::from_secs(30 * 60),
+    standing: Duration::from_secs(90 * 60),
+};
+
+pub const TYPED_RECENTLY: Duration = Duration::from_secs(10 * 60);
+
+fn quiet_time(kind: Kind, role: Option<SpawnRole>, open: bool) -> Duration {
+    match (kind, role) {
+        (Kind::Blocked, _) => QUIET_TIMES.blocked,
+        (_, Some(SpawnRole::Job)) if !open => QUIET_TIMES.reported_job,
+        (_, Some(_)) => QUIET_TIMES.delegated,
+        (_, None) => QUIET_TIMES.standing,
+    }
+}
 
 #[derive(Default)]
 pub struct IdleWatch {
     seen: HashMap<String, (i64, Instant)>,
+}
+
+impl IdleWatch {
+    fn note(&mut self, since: HashMap<String, i64>, now: Instant) {
+        self.seen = since
+            .into_iter()
+            .map(|(id, since)| {
+                let known = self.seen.get(&id).filter(|(known, _)| *known == since);
+                let from = known.map_or(now, |(_, from)| *from);
+                (id, (since, from))
+            })
+            .collect();
+    }
+
+    fn restart(&mut self, id: &str, now: Instant) {
+        if let Some((_, from)) = self.seen.get_mut(id) {
+            *from = now;
+        }
+    }
+
+    fn is_due(&self, id: &str, rest: Rest, quiet: Duration, now: Instant) -> bool {
+        let Some((_, from)) = self.seen.get(id) else {
+            return false;
+        };
+        let from = rest.typed.map_or(*from, |typed| typed.max(*from));
+        now.duration_since(from) >= quiet
+            && rest
+                .typed_beside
+                .is_none_or(|typed| now.duration_since(typed) >= TYPED_RECENTLY)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,69 +264,64 @@ impl Agents {
             }))
     }
 
-    pub async fn end_idle_jobs(
+    pub async fn sleep_quiet_agents<Coming>(
         &self,
         watch: &mut IdleWatch,
         now: Instant,
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
-    ) -> Result<Vec<String>, RpcError> {
+        has_message_coming: impl Fn(String) -> Coming,
+    ) -> Result<Vec<String>, RpcError>
+    where
+        Coming: Future<Output = Result<bool, RpcError>>,
+    {
         let open: Vec<String> = self
             .open_jobs(&reported_attempts)?
             .into_iter()
             .map(|job| job.id)
             .collect();
-        let mut due = Vec::new();
-        let idle = self
+        let (since, resting) = self
             .shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let rail = state.rail();
                 let runs = state.runs();
-                let mut idle = Vec::new();
+                let mut since = HashMap::new();
+                let mut resting = Vec::new();
                 for node in rail.tree()? {
-                    if open.contains(&node.id)
-                        || !node.can_resume()
-                        || rail.role(crate::rail::agent_id(&node.id)?)? != Some(SpawnRole::Job)
-                    {
-                        continue;
-                    }
-                    let Some(Slot::Running(run)) = runs.slot(&node.id) else {
+                    let Some(agent) = runs.agent(&node.id) else {
                         continue;
                     };
-                    if let Some(rest) = state.shared().rest(run) {
-                        idle.push((node.id.clone(), run.terminal_id().to_owned(), rest));
+                    let Slot::Running(run) = &agent.slot else {
+                        continue;
+                    };
+                    if let Some(status) = &run.view().status {
+                        since.insert(node.id.clone(), status.since);
+                    }
+                    if let Some(rest) = state.shared().rest(&node, run, &agent.facts) {
+                        let role = rail
+                            .role(crate::rail::agent_id(&node.id)?)?
+                            .or_else(|| node.mode_prompt().map(|_| SpawnRole::Mode));
+                        let quiet = quiet_time(rest.kind, role, open.contains(&node.id));
+                        resting.push((node.id.clone(), run.terminal_id().to_owned(), rest, quiet));
                     }
                 }
-                Ok(idle)
+                Ok((since, resting))
             })
             .await?;
-        watch
-            .seen
-            .retain(|id, _| idle.iter().any(|(i, ..)| i == id));
-        for (id, terminal, rest) in idle {
-            let since = rest.since;
-            let from = match watch.seen.get(&id) {
-                Some((seen_since, at)) if *seen_since == since => *at,
-                _ => {
-                    watch.seen.insert(id.clone(), (since, now));
-                    now
-                }
-            };
-            let from = rest.typed.map_or(from, |typed| typed.max(from));
-            if now.duration_since(from) >= IDLE_END_AFTER {
-                if self.shared.holds_unsent_input(&terminal) {
-                    watch.seen.insert(id, (since, now));
-                    continue;
-                }
-                due.push((id, rest));
+        watch.note(since, now);
+        let mut slept = Vec::new();
+        for (id, terminal, rest, quiet) in resting {
+            if !watch.is_due(&id, rest, quiet, now) || has_message_coming(id.clone()).await? {
+                continue;
             }
-        }
-        let mut ended = Vec::new();
-        for (id, rest) in due {
+            if !self.shared.at_empty_prompt(&terminal) {
+                watch.restart(&id, now);
+                continue;
+            }
             match self.shared.put_to_sleep(&id, rest).await {
-                Ok(()) => ended.push(id),
-                Err(err) => log::warn!("agents: could not end idle {id}: {err}"),
+                Ok(()) => slept.push(id),
+                Err(err) => log::warn!("agents: could not put {id} to sleep: {err}"),
             }
         }
-        Ok(ended)
+        Ok(slept)
     }
 }

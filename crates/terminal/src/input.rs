@@ -2,6 +2,15 @@
 use super::*;
 
 impl Terminals {
+    pub fn last_user_input_in_owned_by(&self, owner: &str) -> Option<tokio::time::Instant> {
+        let table = self.shared.table().ok()?;
+        table
+            .values()
+            .filter(|entry| entry.info.running && entry.info.owner.as_deref() == Some(owner))
+            .filter_map(|entry| entry.handle.as_ref()?.line.last_key())
+            .max()
+    }
+
     #[cfg(feature = "test-support")]
     pub fn with_test_input(mut self, writer: impl Write + Send + 'static) -> Self {
         self.test_input = Some(Mutex::new(Box::new(writer)));
