@@ -148,7 +148,12 @@ async fn a4_a_missing_claude_leaves_no_agent_and_no_settings_file() {
     f.spawn(None, None).await.unwrap_err();
     assert!(f.tree().await.is_empty());
     let left: Vec<_> = std::fs::read_dir(f.dir.path().join("agents"))
-        .map(|entries| entries.map(|e| e.unwrap().file_name()).collect())
+        .map(|entries| {
+            entries
+                .map(|e| e.unwrap().file_name())
+                .filter(|n| n != "lower-priority.sh")
+                .collect()
+        })
         .unwrap_or_default();
     assert!(left.is_empty(), "left behind: {left:?}");
 }

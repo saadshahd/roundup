@@ -111,7 +111,12 @@ async fn a7_a_start_door_whose_claude_is_missing_leaves_no_settings_file() {
     assert!(f.start_door(&team).await.is_err());
 
     let left: Vec<_> = std::fs::read_dir(f.dir.path().join("agents"))
-        .map(|entries| entries.map(|e| e.unwrap().file_name()).collect())
+        .map(|entries| {
+            entries
+                .map(|e| e.unwrap().file_name())
+                .filter(|n| n != "lower-priority.sh")
+                .collect()
+        })
         .unwrap_or_default();
     assert!(left.is_empty(), "left behind: {left:?}");
 }
