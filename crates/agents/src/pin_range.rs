@@ -1,6 +1,7 @@
 use contracts::agent::PinCheck;
 
-pub(crate) fn refusal(name: &str, size: usize, verdicts: &[PinCheck]) -> Option<String> {
+pub(crate) fn refusal(name: &str, facts: &[String], verdicts: &[PinCheck]) -> Option<String> {
+    let size = facts.len();
     let mut outside: Vec<u32> = verdicts
         .iter()
         .map(|verdict| verdict.fact)
@@ -18,8 +19,18 @@ pub(crate) fn refusal(name: &str, size: usize, verdicts: &[PinCheck]) -> Option<
     } else {
         ("facts", "are")
     };
+    let guide = if outside.contains(&0) {
+        format!(
+            "; `fact` is the fact's number from 1 to {size}, counted from 1 in the pin, such as {{\"fact\":1,\"kind\":\"held\"}}{}",
+            fact_lines(facts)
+        )
+    } else {
+        String::new()
+    };
     (!outside.is_empty()).then(|| {
-        format!("pin {noun} {list} {verb} outside 1 to {size}; {name}'s pin holds {size} facts")
+        format!(
+            "pin {noun} {list} {verb} outside 1 to {size}; {name}'s pin holds {size} facts{guide}"
+        )
     })
 }
 
