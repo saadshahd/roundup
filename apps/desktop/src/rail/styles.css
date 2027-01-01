@@ -619,4 +619,4 @@
 .rail-undo { flex: none; position: absolute; inset-inline-end: var(--rail-edge, var(--space-4)); inset-block-start: 50%; translate: 0 -50%; min-block-size: 0; color: var(--text); font-size: var(--text-caption); }
 .section-head-row { position: relative; }
 .rail-fold[data-undo] [data-slot="tree-indicator"] { display: none; }
-.rail-row .row-age[data-until] { inline-size: max-content; }
+.rail-row .row-age:is([data-until], [data-asleep]) { inline-size: max-content; }

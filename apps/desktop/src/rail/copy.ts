@@ -389,6 +389,8 @@ export const copy = {
   comma: sharedCopy.comma,
   andMore: sharedCopy.andMore,
   asleep: "Asleep",
+  asleepFor: (age: string) => sharedCopy.dotted(copy.asleep, age),
+  waking: sharedCopy.waking,
   unreadResult: "Unread result",
   stopQuestion: (name: string) => `Stop ${name}?`,
   restartQuestion: (name: string) => `Restart ${name}?`,

@@ -263,6 +263,7 @@ export const copy = {
   link: "Link",
   restart: "Restart",
   restarting: "Restarting…",
+  waking: "Waking…",
   comma: ", ",
   andMore: (count: CopyValue) => ` and ${count} more`,
   moveTo: "Move to…",

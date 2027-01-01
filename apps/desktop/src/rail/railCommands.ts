@@ -19,6 +19,7 @@ export type RailCommand<R> = {
   draw?: () => () => void;
   item?: string;
   label?: string;
+  surface?: "rail" | "pane";
   retry?: () => void;
   retryUnknown?: () => void;
   terminals?: boolean;
@@ -56,6 +57,22 @@ const applyCommand = async <R>(
   }
 };
 
+const showRefused = <R>(rail: Pick<RailState, "commandFailure">, command: RailCommand<R>, error: Error, unsaved: boolean) => {
+  const { message: raw } = error;
+  const text = coreFailureText(unsaved ? raw : plainFailure(error));
+  const message = command.label === undefined ? text : `${command.label}: ${text}`;
+
+  rail.commandFailure.show(
+    message,
+    command.item ?? null,
+    command.surface ?? "rail",
+    command.retry ?? null,
+    false,
+    unsaved ? null : failureDetails(error),
+    unsaved,
+  );
+};
+
 export const railCommand = async <R>(
   rail: Pick<RailState, "refresh" | "commandFailure">,
   command: RailCommand<R>,
@@ -70,22 +87,8 @@ export const railCommand = async <R>(
   if (outcome.kind === "pending" && !unsaved && command.unknown)
     await command.unknown(outcome.error);
   else if (outcome.kind === "pending" && !unsaved)
-    rail.commandFailure.show(unknownOutcomeLine(outcome.error), command.item ?? null, "rail", command.retryUnknown ?? null, true);
-  else {
-    const { message: raw } = outcome.error;
-    const text = unsaved ? coreFailureText(raw) : coreFailureText(plainFailure(outcome.error));
-    const message = command.label === undefined ? text : `${command.label}: ${text}`;
-
-    rail.commandFailure.show(
-      message,
-      command.item ?? null,
-      "rail",
-      command.retry ?? null,
-      false,
-      unsaved ? null : failureDetails(outcome.error),
-      unsaved,
-    );
-  }
+    rail.commandFailure.show(unknownOutcomeLine(outcome.error), command.item ?? null, command.surface ?? "rail", command.retryUnknown ?? null, true);
+  else showRefused(rail, command, outcome.error, unsaved);
 
   return outcome;
 };

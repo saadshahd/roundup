@@ -1,7 +1,7 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { Status } from "@contracts/Status";
 import { descendantsOf, type RailSource } from "../state/railTopology";
-import { isDoor, type DoorNode } from "../state/doorNode";
+import { doorTerminals, isDoor, type DoorNode } from "../state/doorNode";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 
 export type Dismissed = (item: RailNode | TerminalInfo) => boolean;
@@ -19,7 +19,7 @@ export type AttentionEntry = { kind: "agent"; node: DoorNode; status: Status } |
 const isUrgent = (status: Status | null | undefined): status is Status => status?.kind === "error" || status?.kind === "needs-you";
 
 export const attentionList = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): AttentionEntry[] => {
-  const panes = new Set(nodes.flatMap((node) => !isDoor(node) || node.terminal_id === null ? [] : [node.terminal_id]));
+  const panes = doorTerminals(nodes);
 
   return [
     ...nodes.flatMap((node): AttentionEntry[] => raisesAttention(node) && isUrgent(node.status) && !dismissed(node) ? [{ kind: "agent", node, status: node.status }] : []),

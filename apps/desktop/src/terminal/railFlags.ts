@@ -1,6 +1,6 @@
 import { createMemo } from "solid-js";
 import type { ConnectedProject } from "../state/connectedProject";
-import { isDoor } from "../state/doorNode";
+import { shownTerminalId } from "../state/doorNode";
 import { createHandles, EXITED, PRESENT, type Handles, type IndexMap, type Layout } from "./handles";
 
 type Rail = ConnectedProject["rail"];
@@ -16,7 +16,12 @@ const exitOf = (rail: Rail, at: number | undefined, id: string): boolean => {
 export const createRailHandles = (rail: Rail) => {
   const layout = createMemo((): Layout => {
     const { nodes } = rail.topology();
-    const anchors = new Map(nodes.flatMap((node, at): [string, number][] => isDoor(node) && node.terminal_id !== null ? [[node.terminal_id, at]] : []));
+
+    const anchors = new Map(nodes.flatMap((node, at): [string, number][] => {
+      const id = shownTerminalId(node);
+
+      return id === null ? [] : [[id, at]];
+    }));
 
     return { anchors, base: nodes.length };
   });

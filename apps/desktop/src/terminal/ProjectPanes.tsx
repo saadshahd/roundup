@@ -3,7 +3,7 @@ import { createEffect, createRoot, createSignal, For, getOwner, onCleanup, onSet
 import type { JSX } from "@solidjs/web";
 import { projectMessageQueue, ToastQueueContext, type MessageQueue } from "../ink/messageToast";
 import { Pane } from "./Pane";
-import { doorTerminalId } from "../state/doorNode";
+import { shownTerminalId } from "../state/doorNode";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { EmulatorFactory } from "./emulator";
@@ -48,7 +48,7 @@ export const createProjectPanes = (options: Options) => {
   });
 
   const focusSelected = (open: ConnectedProject, otherwise: () => void) => {
-    const id = doorTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
+    const id = shownTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
 
     if (id) screens().get(open)?.emulatorFor(id).focus();
     else otherwise();

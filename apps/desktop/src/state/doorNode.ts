@@ -18,4 +18,10 @@ export const hasConversation = (node: RailNode) => isDoor(node) && node.has_conv
 
 export const doorStatus = (node: RailNode | null | undefined) => (node && isDoor(node) ? node.status : null);
 
+export const isAsleep = (node: RailNode | null | undefined): node is DoorNode & { ended_by: "asleep" } => !!node && isDoor(node) && node.ended_by === "asleep";
+
 export const doorTerminalId = (node: RailNode | null | undefined) => (node && isDoor(node) ? node.terminal_id ?? null : null);
+
+export const shownTerminalId = (node: RailNode | null | undefined) => doorTerminalId(node) ?? (isAsleep(node) ? node.kept_terminal ?? null : null);
+
+export const doorTerminals = (nodes: readonly RailNode[]): ReadonlySet<string> => new Set(nodes.flatMap(node => shownTerminalId(node) ?? []));
