@@ -435,6 +435,7 @@ impl Launcher {
     }
 }
 
+mod lower;
 mod parts;
 mod paths;
 mod plan;
