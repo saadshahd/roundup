@@ -402,6 +402,7 @@ impl Agents {
         kind: NodeKind,
     ) -> Result<RailNode, RpcError> {
         let size = self.terminal_size(cols, rows)?;
+        let engine = models::named(engine);
         models::check_engine(engine.as_deref())?;
         self.check_on(engine.as_deref())?;
         models::check_permissions(&ctx.actor, permission_mode)?;

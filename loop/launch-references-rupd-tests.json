@@ -814,6 +814,11 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rupd/tests/af38_agent_id_terminal_read.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/ay25_agy_stalled_note.rs": {
     "cleanup": "In-process Daemon; the test stops its terminals and aborts its server before its TempDir drops.",
     "data": "daemon_with_awake_clock receives the test TempDir's absolute data path; no production fallback resolver.",

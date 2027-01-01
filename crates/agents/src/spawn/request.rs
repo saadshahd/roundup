@@ -144,6 +144,7 @@ impl Agents {
             }
         }
         let size = self.terminal_size(params.cols, params.rows)?;
+        params.engine = models::named(params.engine.take());
         models::check_engine(params.engine.as_deref())?;
         self.check_on(params.engine.as_deref())?;
         models::check_permissions(&ctx.actor, params.permission_mode)?;
