@@ -69,11 +69,11 @@ export const Popover = {
 
     return <PopoverTrigger {...props} ref={[props.ref, owner.setTrigger]} />;
   },
-  Content: (props: Omit<ComponentProps<typeof PopoverContent>, "class"> & { class?: string | undefined }) => {
+  Content: (props: Omit<ComponentProps<typeof PopoverContent>, "class"> & { class?: string | undefined; stack?: boolean | undefined }) => {
     const owner = inside();
-    const rest = omit(props, "class", "initialFocus", "finalFocus", "aria-label", "children");
+    const rest = omit(props, "class", "stack", "initialFocus", "finalFocus", "aria-label", "children");
 
-    return <PopoverContent {...rest} initialFocus={owner.initialTarget} finalFocus={owner.finalFocus()} class={["app-popover", props.class]}>
+    return <PopoverContent {...rest} initialFocus={owner.initialTarget} finalFocus={owner.finalFocus()} class={["app-popover", { "app-popover-stack": props.stack === true }, props.class]}>
       <Show when={props["aria-label"]}>{label => <PopoverTitle hidden>{label()}</PopoverTitle>}</Show>
       {props.children}
     </PopoverContent>;
