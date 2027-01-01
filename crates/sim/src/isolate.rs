@@ -86,12 +86,13 @@ fn first_free(locks: &[(usize, File)]) -> usize {
 }
 
 fn outside(mut command: Command) -> i32 {
-    unthrottle().unwrap_or_else(|error| {
-        fail(
-            "cannot stop the kernel throttling real-time threads",
-            &error,
-        )
-    });
+    for (path, value) in [
+        ("/proc/sys/kernel/sched_rt_runtime_us", "-1"),
+        ("/proc/sys/vm/compaction_proactiveness", "0"),
+        ("/proc/sys/vm/compact_unevictable_allowed", "0"),
+    ] {
+        set(path, value).unwrap_or_else(|error| fail(&format!("cannot set {path}"), &error));
+    }
     let (cpu, _lock) = take_cpu();
     command.env(STAGE, "1").env(CPU, cpu.to_string());
     let runner = std::process::id();
@@ -109,12 +110,11 @@ fn outside(mut command: Command) -> i32 {
     status.code().unwrap_or(99)
 }
 
-fn unthrottle() -> io::Result<()> {
-    let path = "/proc/sys/kernel/sched_rt_runtime_us";
-    if std::fs::read_to_string(path)?.trim() == "-1" {
+fn set(path: &str, value: &str) -> io::Result<()> {
+    if std::fs::read_to_string(path)?.trim() == value {
         return Ok(());
     }
-    std::fs::write(path, "-1")
+    std::fs::write(path, value)
 }
 
 fn mount(kind: &std::ffi::CStr, at: &std::ffi::CStr, flags: libc::c_ulong) -> io::Result<()> {
