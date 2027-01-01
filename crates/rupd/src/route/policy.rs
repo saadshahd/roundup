@@ -157,6 +157,23 @@ pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<
         .map(str::to_owned)
 }
 
+pub(crate) fn named_pad(method: &str, params: &serde_json::Value) -> Option<String> {
+    const METHODS: [&str; 7] = [
+        "pad.read",
+        "pad.write",
+        "pad.append",
+        "pad.appendSection",
+        "pad.move",
+        "pad.delete",
+        "pad.keep",
+    ];
+    METHODS
+        .contains(&method)
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
+}
+
 pub(crate) fn create_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
     (method == "pad.create")
         .then(|| params.get("name").and_then(serde_json::Value::as_str))

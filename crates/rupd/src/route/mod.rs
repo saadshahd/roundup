@@ -149,6 +149,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let named_pad = policy::named_pad(method, &params);
         let create_pad = policy::create_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
         let read_terminal = TERMINAL_ID_METHODS
@@ -165,6 +166,9 @@ impl Daemon {
         let outcome = outcome
             .map_err(|err| explain_missing_terminal_id(method, err))
             .map_err(|err| explain_numbered_pad(pad_read.as_deref(), err));
+        let outcome = self
+            .name_agent_in_pad_error(&conn.actor, named_pad.as_deref(), outcome)
+            .await;
         let (outcome, existing_pad) = match (outcome, &create_pad) {
             (Err(err), Some(name)) => {
                 let (err, exists) =
