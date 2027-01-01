@@ -40,10 +40,17 @@ impl Shared {
         itself: bool,
     ) -> Result<(), RpcError> {
         let (actor, id) = (actor.clone(), id.to_owned());
-        self.on_state(here!(), move |state| {
-            state.shared().guard_reach(&actor, &id, itself)
-        })
-        .await
+        self.on_state(here!(), move |state| state.guard_reach(&actor, &id, itself))
+            .await
+    }
+
+    pub(crate) fn guard_reach(
+        &self,
+        actor: &Actor,
+        id: &str,
+        itself: bool,
+    ) -> Result<(), RpcError> {
+        State::of(self).guard_reach(actor, id, itself)
     }
 
     pub(crate) fn reach(&self, m: &str) -> Result<std::collections::HashSet<String>, RpcError> {
@@ -53,7 +60,9 @@ impl Shared {
         };
         Ok(reach_of(&nodes, created, m))
     }
+}
 
+impl State<'_> {
     pub(crate) fn guard_reach(
         &self,
         actor: &Actor,
@@ -69,9 +78,7 @@ impl Shared {
             self.rail().name_or_gone(id)?
         )))
     }
-}
 
-impl State<'_> {
     pub(crate) fn guard_terminal_read(
         &self,
         actor: &Actor,
@@ -96,7 +103,7 @@ impl State<'_> {
     }
 }
 
-impl Shared {
+impl State<'_> {
     pub(crate) fn guard_not_waiting_terminal(&self, terminal: &str) -> Result<(), RpcError> {
         self.guard_waiting(|run| run.terminal_id() == terminal)
     }
@@ -154,7 +161,7 @@ impl crate::Agents {
                 let terminal_id = terminal.to_owned();
                 self.shared
                     .on_state(here!(), move |state| {
-                        state.shared().guard_not_waiting_terminal(&terminal_id)
+                        state.guard_not_waiting_terminal(&terminal_id)
                     })
                     .await?;
                 terminals

@@ -189,7 +189,7 @@ impl Agents {
         let (wire, actor) = (id.clone(), ctx.actor.clone());
         let kind = shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {
-                state.shared().guard_reach(&actor, &wire, false)?;
+                state.guard_reach(&actor, &wire, false)?;
                 Ok(state.rail().node(crate::rail::agent_id(&wire)?)?.kind())
             })
             .await?;
