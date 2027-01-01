@@ -105,12 +105,6 @@ pub(crate) fn take_due<'a, I: ToString + 'a>(
     due
 }
 
-impl Shared {
-    pub(super) fn resume_of(&self, id: &str) -> Option<Resume> {
-        self.runs().agent(id)?.facts.resume.clone()
-    }
-}
-
 impl Agents {
     pub async fn take_due_resumes(&self) -> Vec<String> {
         self.shared
@@ -180,8 +174,18 @@ impl Agents {
             .await
     }
 
-    pub fn resume_wait(&self, id: &str) -> Option<contracts::agent::ResumeWait> {
-        self.shared.resume_of(id).map(|r| r.view())
+    pub async fn resume_waits(&self) -> HashMap<String, contracts::agent::ResumeWait> {
+        self.shared
+            .on_state(here!(), |state| {
+                state
+                    .runs()
+                    .iter()
+                    .filter_map(|(id, agent)| {
+                        Some((id.to_string(), agent.facts.resume.as_ref()?.view()))
+                    })
+                    .collect()
+            })
+            .await
     }
 }
 

@@ -172,7 +172,7 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
     <h2>{failed() !== null ? copy.clearUnread : go().length > 0 ? copy.clearTitle(go().length) : copy.clearNone}</h2>
     <Show when={failed()}>{cause => <p role="status">{cause()}</p>}</Show>
     <Show when={go().length + stay().length > 0}>
-      <div class="rail-clear-lists">
+      <div class="rail-clear-lists" data-popover-scroll>
         <Show when={go().length > 0}><Names items={go()} show={show} /></Show>
         <Show when={stay().length > 0}>
           <Show when={go().length > 0}><h3>{copy.clearStay}</h3></Show>
@@ -206,7 +206,7 @@ export const ClearDoneIcon = (props: { node: RailNode; clear: ClearDone }) => {
   return (
     <Popover.Root open={props.clear.open() === props.node.id} finalFocusEl={() => icon?.closest<HTMLElement>(ROW)} initialFocusEl={() => primary} onOpenChange={({ open }) => { if (open) void props.clear.request(props.node.id); else props.clear.close(); }}>
     <Popover.Trigger render={attributes => <IconButton {...attributes} {...ownKeys} ref={[attributes.ref, (element: HTMLElement) => { icon = element; }]} aria-label={copy.clearDone} aria-busy={slow() ? "true" : undefined} onClick={(event: MouseEvent) => { event.stopPropagation(); attributes.onClick?.(event); }}><Show when={slow()} fallback={<Icon name="clear" />}><span class="busy-mark rail-clear-reading" /></Show></IconButton>} />
-    <Popover.Content aria-label={copy.clearDone} class="rail-clear-done" onClick={click => click.stopPropagation()} side="bottom" align="start" sideOffset={4}>
+    <Popover.Content aria-label={copy.clearDone} class="rail-clear-done" stack onClick={click => click.stopPropagation()} side="bottom" align="start" sideOffset={4}>
       <Card id={props.node.id} clear={props.clear} primary={element => { primary = element; }} />
     </Popover.Content>
   </Popover.Root>  );

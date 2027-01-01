@@ -875,6 +875,14 @@ fn failed(detail: impl std::fmt::Display) -> RpcError {
     WorktreeError::Failed(detail.to_string()).into()
 }
 
+fn git_spawn_error(err: std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        "git not found".into()
+    } else {
+        err.to_string()
+    }
+}
+
 mod clone;
 mod error;
 mod exclude;
@@ -883,6 +891,7 @@ mod fold;
 mod fresh;
 mod location;
 pub use clone::Carry;
+pub(crate) use command::resolve;
 pub(crate) use error::{MISSING_REFUSAL, WorktreeError};
 use exclude::exclude_worktrees;
 #[cfg(test)]

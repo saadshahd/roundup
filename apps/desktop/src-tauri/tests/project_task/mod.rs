@@ -511,4 +511,46 @@ fn rd13383c_close_cancels_the_pending_try_and_reopen_starts_at_once() {
     .unwrap();
     std::thread::sleep(steady * 3 / 2);
     assert_eq!(fx.file("starts").lines().count(), 8);
+
+    let mut lingering = Fixture::new("echo $$ >> '{dir}/pids'\n{link}\nexec sleep 60");
+    lingering.config.close_bound = Duration::from_secs(2);
+    lingering.config.reopen_waits = [Duration::from_secs(60); 3];
+    let hangup = std::os::unix::net::UnixListener::bind(lingering.real_daemon_socket()).unwrap();
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        let (stream, _) = hangup.accept().unwrap();
+        let mut writer = stream.try_clone().unwrap();
+        for line in BufReader::new(stream).lines().take(2) {
+            let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
+            writeln!(writer, "{}", json!({"id": request["id"], "result": null})).unwrap();
+        }
+    });
+    let state = Arc::new(AppState::new(lingering.config.clone()));
+    let bare = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let told = daemon_exited(&bare);
+    tauri::async_runtime::block_on(state.open_project(bare.handle(), &lingering.project)).unwrap();
+    let path = lingering.project.display().to_string();
+    eventually("the hangup is seen", || {
+        tauri::async_runtime::block_on(state.rpc(&path, "daemon.ping", Value::Null)).is_err()
+    });
+    assert_eq!(told.recv_timeout(WAIT).unwrap()["recovery"], "waiting");
+    let last: u32 = lingering
+        .file("pids")
+        .lines()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(
+        super::update_exit::kill_zero(last),
+        "no Daemon left alive while the try is pending"
+    );
+
+    state.close();
+
+    assert!(
+        !super::update_exit::kill_zero(last),
+        "the Daemon outlived close()"
+    );
+    assert_eq!(lingering.file("pids").lines().count(), 1);
 }
