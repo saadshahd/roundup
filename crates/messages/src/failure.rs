@@ -18,6 +18,29 @@ pub(crate) const AWAITING_INPUT: &str =
     "held until the user's first input in this Attempt; only the user's input releases it";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
+pub(crate) const BUSY_WORKING: &str = "the receiver is busy (working); written when it is idle";
+const BUSY_REASONS: [&str; 5] = [
+    RECEIVER_BUSY,
+    BUSY_WORKING,
+    "the receiver is busy (needs-you); written when it is idle",
+    "the receiver is busy (blocked); written when it is idle",
+    "the receiver is busy (starting); written when it is idle",
+];
+
+pub(crate) fn busy_reason(status: Option<&contracts::Status>) -> &'static str {
+    match status.map(|s| (s.kind, s.label.as_str())) {
+        Some((contracts::Kind::Working, "starting")) => BUSY_REASONS[4],
+        Some((contracts::Kind::Working, _)) => BUSY_REASONS[1],
+        Some((contracts::Kind::NeedsYou, _)) => BUSY_REASONS[2],
+        Some((contracts::Kind::Blocked, _)) => BUSY_REASONS[3],
+        _ => RECEIVER_BUSY,
+    }
+}
+
+fn is_busy_reason(reason: Option<&str>) -> bool {
+    reason.is_some_and(|reason| BUSY_REASONS.contains(&reason))
+}
+
 pub(crate) const IDLE_UNWRITTEN: &str =
     "the receiver is idle but this note was not written; retrying";
 pub(crate) const DRAFT_OPEN: &str = "waiting on your draft in the receiver's Terminal";
@@ -452,9 +475,10 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
         let oldest = stored;
         let stuck = eligible && now - oldest >= IDLE_UNWRITTEN_AFTER_MS && {
             let waiting = lock(&inner.waiting);
-            pending
-                .iter()
-                .any(|m| matches!(waiting.get(&m.id), Some(RECEIVER_BUSY | IDLE_UNWRITTEN)))
+            pending.iter().any(|m| {
+                let reason = waiting.get(&m.id).map(AsRef::<str>::as_ref);
+                is_busy_reason(reason) || reason == Some(IDLE_UNWRITTEN)
+            })
         };
         let due = {
             let mut failures = lock(&inner.failures);
@@ -492,7 +516,7 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
                 pending
                     .iter()
                     .map(|m| m.id)
-                    .filter(|id| waiting.get(id) == Some(RECEIVER_BUSY))
+                    .filter(|id| is_busy_reason(waiting.get(id).map(AsRef::<str>::as_ref)))
                     .collect()
             };
             hold(inner, &ids, Some(IDLE_UNWRITTEN));

@@ -31,21 +31,24 @@ impl Daemon {
 
     async fn status_word(&self, params: &Value) -> String {
         let id = params.get("id").and_then(Value::as_str);
-        let kind = self.rail().await.ok().and_then(|nodes| {
+        let status = self.rail().await.ok().and_then(|nodes| {
             nodes
                 .into_iter()
                 .find(|node| Some(node.id.as_str()) == id)
-                .and_then(|node| node.status().map(|status| status.kind))
+                .and_then(|node| node.status().cloned())
         });
-        kind.map_or_else(
-            || "working".to_owned(),
-            |kind| {
-                serde_json::to_value(kind)
-                    .ok()
-                    .and_then(|word| word.as_str().map(str::to_owned))
-                    .unwrap_or_else(|| "working".to_owned())
-            },
-        )
+        match status {
+            Some(status)
+                if status.kind == contracts::Kind::Working && status.label == "starting" =>
+            {
+                "starting".to_owned()
+            }
+            Some(status) => serde_json::to_value(status.kind)
+                .ok()
+                .and_then(|word| word.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "working".to_owned()),
+            None => "working".to_owned(),
+        }
     }
 
     async fn pending_prompt(&self, conn: &Conn, params: &Value) -> Result<Option<u32>, RpcError> {
@@ -137,7 +140,7 @@ impl Daemon {
         Err(refused.clone())
     }
 
-    pub(super) fn resent_after_restart(
+    pub(super) async fn resent_after_restart(
         &self,
         conn: &Conn,
         after: After,
@@ -180,7 +183,7 @@ impl Daemon {
             });
         if let Some(first) = first {
             return Ok(Some(if prompt {
-                Self::waiting(first.id, "working")
+                Self::waiting(first.id, &self.status_word(params).await)
             } else {
                 rpc::reply(&first)
             }));
