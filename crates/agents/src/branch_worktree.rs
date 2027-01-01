@@ -141,7 +141,7 @@ impl Agents {
     }
 
     pub(super) fn repeated_spawn(
-        shared: &Shared,
+        state: &crate::core::State<'_>,
         rail: &crate::rail::Rail,
         request: &SpawnRequest,
         retaking: bool,
@@ -157,7 +157,7 @@ impl Agents {
             {
                 continue;
             }
-            let runs = shared.runs();
+            let runs = state.runs();
             let starting = runs.slot(&node.id).is_some_and(Slot::is_starting);
             if node.terminal_id().is_none() && !starting {
                 continue;

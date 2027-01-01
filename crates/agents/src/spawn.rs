@@ -138,8 +138,7 @@ impl Agents {
             .shared
             .on_state(here!(), move |state| {
                 let mut rail = state.rail();
-                let inserted = match Self::repeated_spawn(state.shared(), &rail, &request, retaking)
-                {
+                let inserted = match Self::repeated_spawn(state, &rail, &request, retaking) {
                     Ok(Some(first)) => Ok(Err(first)),
                     Ok(None) => Self::insert_spawned(state.shared(), &mut rail, &request).map(Ok),
                     Err(err) => Err(err),
