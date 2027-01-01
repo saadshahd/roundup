@@ -506,13 +506,13 @@ export const App = (props: {
 
             return <FloatingLine class="todo-undo" message={failure()} dismiss={undo.dismiss} action={<Show when={undo.uncertain()}><BusyButton kind="quiet" busy={undo.pending()} busyLabel={copy.retrying} onClick={() => undo.retryDelete()}>{copy.todoDeleteRetry}</BusyButton></Show>} />;
           }}</For>
+          <Feedback notify={toasts.notify} app={props.app} connection={activeConnection} project={() => projects.active() ?? ""} />
           <div class="centre-frame">
           <div class={{ "settings-center-content": true, "share-guest": props.guest !== undefined }} inert={settingsOpen()} style={{ visibility: settingsOpen() ? "hidden" : "visible" }}>
           <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <Loading><GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} /></Loading>}</InProject>}</Show>
           <Show when={projects.tabs().length > 0} fallback={<ChooseProject app={props.app} onOpen={path => void projects.open(path)} failure={projects.failure()} onChoose={() => void projects.choose()} onRetry={projects.readFailure() ? () => void projects.reload() : undefined} />}>
             <ProjectCentre panes={panes} open={activeConnection()} failure={activeFailure()} retry={() => void projects.reopen(projects.active()!)}>
               <AskBar />
-              <Feedback notify={toasts.notify} />
             </ProjectCentre>
           </Show>
           </div>

@@ -79,14 +79,12 @@ impl Config {
         })
     }
 
-    pub(crate) fn reopen_wait(&self, failures: u8) -> Option<Duration> {
-        let index = usize::from(failures).checked_sub(1)?;
-        Some(
-            self.reopen_waits
-                .get(index)
-                .copied()
-                .unwrap_or(self.reopen_steady),
-        )
+    pub(crate) fn reopen_wait(&self, failures: u8) -> Duration {
+        let index = usize::from(failures).saturating_sub(1);
+        self.reopen_waits
+            .get(index)
+            .copied()
+            .unwrap_or(self.reopen_steady)
     }
 
     pub(crate) fn socket_for_run(&self, run: u64) -> Result<PathBuf, Error> {

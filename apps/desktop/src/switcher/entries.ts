@@ -1,5 +1,5 @@
 import { padTitle } from "../pads/padCutTitle";
-import { doorStatus, isDoor } from "../state/doorNode";
+import { doorStatus, doorTerminals } from "../state/doorNode";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import type { TodoRow } from "@contracts/todo/TodoRow";
@@ -54,7 +54,7 @@ export const nodeThings = (nodes: readonly RailNode[]): Thing[] => {
 };
 
 export const terminalThings = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[]): Thing[] => {
-  const panes = new Set(nodes.flatMap(node => isDoor(node) && node.terminal_id !== null ? [node.terminal_id] : []));
+  const panes = doorTerminals(nodes);
   const home = workstreamOf(nodes);
 
   return terminals.flatMap((terminal): Thing[] => {
