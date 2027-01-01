@@ -188,17 +188,74 @@ impl Rail {
         Self::read_deletion(&self.db, actor, operation)
     }
 
-    pub(crate) fn forget_restored_deletion(&self, operation: &str) -> Result<(), StoreError> {
-        let tx = self.db.unchecked_transaction()?;
-        tx.execute(
-            "DELETE FROM rail_deletions WHERE operation=? AND restored=1",
-            [operation],
+    pub(crate) fn record_pending(
+        db: &Connection,
+        operation: &str,
+        ends: &[(String, Option<String>, Option<crate::worktree::Worktree>)],
+    ) -> Result<(), StoreError> {
+        for (id, terminal, worktree) in ends {
+            db.execute(
+                "INSERT OR REPLACE INTO rail_removal_pending(operation,id,terminal,worktree) VALUES(?,?,?,?)",
+                params![
+                    operation,
+                    id,
+                    terminal,
+                    worktree.as_ref().map(serde_json::to_string).transpose()?
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_pending(&self, operation: &str, id: &str) -> Result<(), StoreError> {
+        self.db.execute(
+            "DELETE FROM rail_removal_pending WHERE operation=? AND id=?",
+            [operation, id],
         )?;
-        tx.execute(
-            "DELETE FROM rail_removal_items WHERE operation=?",
-            [operation],
+        Ok(())
+    }
+
+    pub(crate) fn pending_kept(&self, operation: &str, id: &str) -> Result<bool, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT count(*) FROM rail_removal_pending WHERE operation=? AND id=?",
+            [operation, id],
+            |r| r.get::<_, i64>(0),
+        )? > 0)
+    }
+
+    pub(crate) fn pending(
+        &self,
+    ) -> Result<
+        Vec<(
+            String,
+            String,
+            Option<String>,
+            Option<crate::worktree::Worktree>,
+        )>,
+        StoreError,
+    > {
+        let mut read = self.db.prepare(
+            "SELECT operation,id,terminal,worktree FROM rail_removal_pending ORDER BY operation,id",
         )?;
-        Ok(tx.commit()?)
+        let rows = read.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (operation, id, terminal, worktree) = row?;
+            out.push((
+                operation,
+                id,
+                terminal,
+                worktree.map(|w| serde_json::from_str(&w)).transpose()?,
+            ));
+        }
+        Ok(out)
     }
 
     fn read_deletion(
@@ -240,6 +297,10 @@ impl Rail {
         if retained(&removal)?.restored {
             return Ok(removal);
         }
+        db.execute(
+            "DELETE FROM rail_removal_pending WHERE operation=?",
+            [&p.operation],
+        )?;
         let boundary: String = db.query_row(
             "SELECT boundary FROM rail_deletions WHERE operation=?",
             [&p.operation],

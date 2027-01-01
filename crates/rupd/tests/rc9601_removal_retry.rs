@@ -143,7 +143,7 @@ async fn subscribed(run: &Run) -> Client {
 }
 
 #[tokio::test]
-async fn rc9601a_a_removal_that_failed_once_succeeds_on_retry() {
+async fn rsr1a_a_removal_step_that_failed_once_is_retried_and_the_row_stays_gone() {
     let run = Run::start_with(repository_failing_deletes(1)).await;
     let node = agent(&run).await;
     let id = node["id"].as_str().unwrap();
@@ -154,49 +154,37 @@ async fn rc9601a_a_removal_that_failed_once_succeeds_on_retry() {
     std::fs::write(folder.join("target/out"), "ignored").unwrap();
     let mut events = subscribed(&run).await;
 
-    remove(&run, id, "rc9601a-1").await;
-    assert!(
-        failure(&mut events, "rc9601a-1", Duration::from_secs(10))
-            .await
-            .is_some()
-    );
-    assert!(on_rail(&run, id).await);
-
-    remove(&run, id, "rc9601a-2").await;
+    remove(&run, id, "rsr1a-1").await;
+    assert!(!on_rail(&run, id).await);
     until_off_rail(&run, &mut events, id, &folder).await;
     assert_eq!(
-        failure(&mut events, "rc9601a-2", Duration::from_millis(500)).await,
+        failure(&mut events, "rsr1a-1", Duration::from_millis(500)).await,
         None
     );
 }
 
 #[tokio::test]
-async fn rc9601b_a_second_failure_sends_its_step_and_cause_again() {
-    let run = Run::start_with(repository_failing_deletes(2)).await;
+async fn rsr1a_a_step_that_always_fails_sends_one_failure_line_and_the_row_stays_gone() {
+    let run = Run::start_with(repository_failing_deletes(100)).await;
     let node = agent(&run).await;
     let id = node["id"].as_str().unwrap();
     let mut events = subscribed(&run).await;
 
-    for operation in ["rc9601b-1", "rc9601b-2"] {
-        remove(&run, id, operation).await;
-        let causes = failure(&mut events, operation, Duration::from_secs(10))
-            .await
-            .unwrap();
-        assert_eq!(causes.len(), 1);
-        assert_eq!(causes[0].id, id);
-        assert_eq!(causes[0].step, contracts::RemovalStep::Delete);
-        assert!(
-            causes[0].message.contains("fake: cannot delete"),
-            "{causes:?}"
-        );
-        assert!(on_rail(&run, id).await);
-    }
-
-    let log = std::fs::read_to_string(run.data.path().join("rupd.log")).unwrap();
-    let lines: Vec<_> = log
-        .lines()
-        .filter(|l| l.contains("failed at Delete") && l.contains("fake: cannot delete"))
-        .collect();
-    assert_eq!(lines.len(), 2, "{log}");
-    assert!(lines[0].contains("rc9601b-1") && lines[1].contains("rc9601b-2"));
+    remove(&run, id, "rsr1a-2").await;
+    assert!(!on_rail(&run, id).await);
+    let causes = failure(&mut events, "rsr1a-2", Duration::from_secs(15))
+        .await
+        .unwrap();
+    assert_eq!(causes.len(), 1);
+    assert_eq!(causes[0].id, id);
+    assert_eq!(causes[0].step, contracts::RemovalStep::Delete);
+    assert!(
+        causes[0].message.contains("fake: cannot delete"),
+        "{causes:?}"
+    );
+    assert!(!on_rail(&run, id).await);
+    assert_eq!(
+        failure(&mut events, "rsr1a-2", Duration::from_secs(1)).await,
+        None
+    );
 }

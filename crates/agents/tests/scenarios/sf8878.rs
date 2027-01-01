@@ -121,7 +121,7 @@ async fn sf8922a_a_deferred_removal_leaves_a_folder_taken_after_the_last_refresh
     )
     .unwrap();
     drop(db);
-    let (_, _, deferred) = f
+    let (_, _, mut deferred) = f
         .agents
         .remove_deferred_with(
             contracts::Actor::user(),

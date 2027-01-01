@@ -125,7 +125,7 @@ impl Daemon {
                 .map(|(removal, out, deferred)| (removal, out, Some(deferred)))?;
             self.publish_removal(events, owners)?;
             if let Some(deferred) = deferred.filter(|_| ends) {
-                self.finish_deferred(actor, &operation, deferred).await;
+                self.finish_deferred(actor, deferred).await;
             }
             self.agents.release_shared_copies(sessions).await;
             return rpc::reply(&removal);

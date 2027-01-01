@@ -203,6 +203,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     daemon.end_snoozes();
     daemon.save_drafts();
     daemon.delete_leftover_worktrees();
+    daemon.resume_removals();
     tokio::spawn(crate::drain::run(root, path.clone()));
     if !attached {
         return crate::connection::serve_watched(listener, daemon, running).await;
