@@ -137,7 +137,7 @@ impl Git {
             .args(args)
             .stdin(stdin);
         let Some(mut deadline) = deadline else {
-            return rpc::busy::output_with_stdin(&mut command).map_err(|err| err.to_string());
+            return rpc::busy::output_with_stdin(&mut command).map_err(spawn_error);
         };
         rpc::busy::counted(&mut command, |command| {
             let cap = self.step_end.map_or(Instant::now() + CHANGING_CAP, |end| {
@@ -151,7 +151,7 @@ impl Git {
                 .stderr(stderr.try_clone().map_err(|err| err.to_string())?)
                 .process_group(0);
             check_deadline(deadline)?;
-            let mut child = command.spawn().map_err(|err| err.to_string())?;
+            let mut child = command.spawn().map_err(spawn_error)?;
             let status = loop {
                 let pause = Duration::from_millis(5)
                     .min(deadline.saturating_duration_since(Instant::now()));
@@ -203,6 +203,14 @@ impl Git {
                 .map_err(|err| err.to_string())?;
             Ok(output)
         })
+    }
+}
+
+fn spawn_error(err: std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        "git not found".into()
+    } else {
+        err.to_string()
     }
 }
 
@@ -273,5 +281,18 @@ mod tests {
             Some(&format!("create refs/agents/x {head}\n")),
         );
         assert_eq!(run(&["rev-parse", "refs/agents/x"], None), head);
+    }
+
+    #[test]
+    fn gp13407a_a_missing_git_names_git() {
+        let empty = tempfile::tempdir().unwrap();
+        let mut git = Git::from_env();
+        git.path = empty.path().into();
+        let project = tempfile::tempdir().unwrap();
+        for args in [&["worktree", "list"][..], &["worktree", "add", "x"][..]] {
+            let err = git.output(project.path(), args, None).unwrap_err();
+            assert!(err.contains("git") && err.contains("not found"), "{err}");
+        }
+        assert_eq!(std::fs::read_dir(project.path()).unwrap().count(), 0);
     }
 }
