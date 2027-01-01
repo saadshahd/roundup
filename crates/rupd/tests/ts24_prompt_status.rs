@@ -83,10 +83,10 @@ async fn report(run: &child_run::Run) {
     run.write(Value::Null, b"\x02").await.unwrap();
     let result = tokio::time::timeout(child_run::BOUND, async {
         loop {
-            if let Ok(text) = std::fs::read_to_string(run.dir.path().join("peer-result")) {
-                if let Ok(replies) = serde_json::from_str::<Value>(&text) {
-                    return replies;
-                }
+            if let Ok(text) = std::fs::read_to_string(run.dir.path().join("peer-result"))
+                && let Ok(replies) = serde_json::from_str::<Value>(&text)
+            {
+                return replies;
             }
             tokio::task::yield_now().await;
         }
