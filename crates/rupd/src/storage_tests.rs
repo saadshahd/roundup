@@ -305,11 +305,18 @@ async fn n16_all_stores_share_one_project_database() {
             "../../storage/migrations/project/0120-first-order-stored.sql"
         ))
         .unwrap();
+    retention
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0127-held-message-one-delivery-row.sql"
+        ))
+        .unwrap();
     expected.extend(
         standalone::schema(&retention)
             .into_iter()
             .filter(|(name, _)| {
-                name == "instruction_deliveries" || name.starts_with("instruction_message")
+                name == "instruction_deliveries"
+                    || name == "instruction_deliveries_message"
+                    || name.starts_with("instruction_message")
             }),
     );
     resize_schema
@@ -374,7 +381,6 @@ async fn n16_all_stores_share_one_project_database() {
     actual.remove("clear_pads");
     actual.remove("nodes_conversation");
     actual.remove("receiver_generations_open");
-    actual.remove("instruction_deliveries_message");
     actual.retain(|name, _| !name.starts_with("door_waiting"));
     actual.remove("workstream_running");
     actual.retain(|name, _| {
