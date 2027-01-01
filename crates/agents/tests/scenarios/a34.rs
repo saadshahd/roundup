@@ -1,4 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use agents::worktree::Git;
@@ -93,135 +92,6 @@ async fn a34_an_agent_with_no_worktree_goes() {
 
     assert_eq!(removal.removed[0].id, agent.id);
     assert!(f.tree().await.is_empty());
-}
-
-#[tokio::test]
-async fn a34_a_running_agent_refuses_the_removal() {
-    let f = project(AGENT).await;
-    let ws = f.workstream("w", None).await;
-    let agent = f.spawn(Some(&ws), None).await.unwrap();
-
-    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
-
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    let tree = f.tree().await;
-    assert_eq!(
-        find(&tree, &agent.id).unwrap().parent.as_deref(),
-        Some(ws.as_str())
-    );
-    assert!(path_of(&agent).exists());
-}
-
-#[tokio::test]
-async fn a34_an_agent_ahead_of_the_base_refuses_the_removal() {
-    let f = project(AGENT).await;
-    let ws = f.workstream("w", None).await;
-    let agent = finished(&f, Some(&ws)).await;
-    let path = path_of(&agent);
-    std::fs::write(path.join("work"), "x").unwrap();
-    git(&path, &["add", "work"]);
-    git(&path, &["commit", "-qm", "work"]);
-    let state = git_state(f.dir.path());
-
-    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
-
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    let tree = f.tree().await;
-    assert_eq!(
-        find(&tree, &agent.id).unwrap().parent.as_deref(),
-        Some(ws.as_str())
-    );
-    assert!(path.join("work").exists());
-    assert_eq!(git_state(f.dir.path()), state);
-}
-
-#[tokio::test]
-async fn a34_a_dirty_agent_refuses_the_removal_and_is_untouched() {
-    let f = project(AGENT).await;
-    let ws = f.workstream("w", None).await;
-    let agent = finished(&f, Some(&ws)).await;
-    let path = path_of(&agent);
-    std::fs::write(path.join("scratch"), "keep").unwrap();
-
-    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
-
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    assert_eq!(
-        find(&f.tree().await, &agent.id).unwrap().parent.as_deref(),
-        Some(ws.as_str())
-    );
-    assert_eq!(
-        std::fs::read_to_string(path.join("scratch")).unwrap(),
-        "keep"
-    );
-}
-
-#[tokio::test]
-async fn a34_an_agent_that_writes_while_stopping_refuses_the_removal() {
-    let guard = tempfile::tempdir().unwrap();
-    let armed = guard.path().join("armed");
-    let wrapper = guard.path().join("git");
-    let real = String::from_utf8(
-        std::process::Command::new("sh")
-            .args(["-c", "command -v git"])
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    std::fs::write(
-        &wrapper,
-        format!(
-            "#!/bin/sh\nREAL='{}'\ncase \"$PWD\" in *agent-*) if [ \"$1\" = status ] && [ -e '{}' ]; then rm '{}'; \"$REAL\" \"$@\"; rc=$?; echo late > late; exit $rc; fi;; esac\nexec \"$REAL\" \"$@\"\n",
-            real.trim(),
-            armed.display(),
-            armed.display()
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let git = Git::with_path(format!(
-        "{}:{}",
-        guard.path().display(),
-        std::env::var("PATH").unwrap()
-    ));
-    let f = Fixture::in_git_project(AGENT, git);
-    f.call("project.setWorktrees", json!({"on": true, "check": null}))
-        .await
-        .unwrap();
-    let ws = f.workstream("w", None).await;
-    let agent = finished(&f, Some(&ws)).await;
-    let path = path_of(&agent);
-    std::fs::write(&armed, "").unwrap();
-
-    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
-
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    assert_eq!(
-        find(&f.tree().await, &agent.id).unwrap().parent.as_deref(),
-        Some(ws.as_str())
-    );
-    assert_eq!(
-        std::fs::read_to_string(path.join("late")).unwrap(),
-        "late\n"
-    );
-}
-
-#[tokio::test]
-async fn a34_nested_subagents_are_judged_and_one_live_refuses() {
-    let f = project(AGENT).await;
-    let ws = f.workstream("w", None).await;
-    let parent = finished(&f, Some(&ws)).await;
-    let clean = nested(&f, &parent.id).await;
-    let live = f.spawn_as(&parent.id, Some(&parent.id)).await.unwrap();
-
-    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
-
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    let tree = f.tree().await;
-    for id in [&parent.id, &clean.id, &live.id] {
-        assert!(tree.iter().any(|n| &n.id == id));
-    }
 }
 
 #[tokio::test]
@@ -420,38 +290,6 @@ async fn u4461_remove_all_deletes_a_dirty_agents_worktree_and_branch() {
 }
 
 #[tokio::test]
-async fn u4461_scope_all_on_an_agent_is_invalid() {
-    let f = Fixture::running(AGENT);
-    let agent = f.spawn(None, None).await.unwrap();
-    let before = f.tree().await;
-    let error = f
-        .call("rail.remove", json!({"id":agent.id,"scope":"all"}))
-        .await
-        .unwrap_err();
-    assert_eq!(error.code, rpc::code::INVALID_PARAMS);
-    assert_eq!(f.tree().await, before);
-}
-
-#[tokio::test]
-async fn u4461_no_scope_is_remove_this() {
-    for scope in [None, Some("this")] {
-        let f = Fixture::running(AGENT);
-        let ws = f.workstream("this", None).await;
-        let agent = f.spawn(Some(&ws), None).await.unwrap();
-        let mut params = json!({"id":ws});
-        if let Some(scope) = scope {
-            params["scope"] = json!(scope);
-        }
-        let error = f.call("rail.remove", params).await.unwrap_err();
-        assert_eq!(error.code, rpc::code::CONFLICT);
-        let tree = f.tree().await;
-        let kept = find(&tree, &agent.id).unwrap();
-        assert_eq!(kept.parent.as_deref(), Some(ws.as_str()));
-        assert_eq!(kept.terminal_id(), agent.terminal_id());
-    }
-}
-
-#[tokio::test]
 async fn u4461_a_failed_stop_changes_nothing_and_retries() {
     use std::sync::{
         Arc,
@@ -494,26 +332,6 @@ async fn u4461_a_failed_stop_changes_nothing_and_retries() {
 }
 
 #[tokio::test]
-async fn ws10322a_remove_never_leaves_a_child_at_the_root() {
-    let f = project(AGENT).await;
-    let ws = f.workstream("w", None).await;
-    let a = f.spawn(Some(&ws), None).await.unwrap();
-    let b = f.spawn(Some(&ws), None).await.unwrap();
-
-    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
-
-    assert_eq!(error.code, rpc::code::CONFLICT);
-    let tree = f.tree().await;
-    assert!(tree.iter().any(|n| n.id == ws));
-    for id in [&a.id, &b.id] {
-        assert_eq!(
-            find(&tree, id).unwrap().parent.as_deref(),
-            Some(ws.as_str())
-        );
-    }
-}
-
-#[tokio::test]
 async fn ws10322a_continue_keeps_children_under_the_successor() {
     let f = project(AGENT).await;
     let ws = f.workstream("w", None).await;
@@ -531,4 +349,99 @@ async fn ws10322a_continue_keeps_children_under_the_successor() {
             Some(ws.as_str())
         );
     }
+}
+
+async fn ahead_and_dirty_under(f: &Fixture, parent: &str) -> (RailNode, RailNode) {
+    let ahead = finished(f, Some(parent)).await;
+    let path = path_of(&ahead);
+    std::fs::write(path.join("work"), "x").unwrap();
+    git(&path, &["add", "work"]);
+    git(&path, &["commit", "-qm", "work"]);
+    let dirty = finished(f, Some(parent)).await;
+    std::fs::write(path_of(&dirty).join("scratch"), "keep").unwrap();
+    (ahead, dirty)
+}
+
+#[tokio::test]
+async fn rte1a_removing_a_workstream_takes_running_ahead_and_dirty_agents_groups_and_todos() {
+    for scope in [None, Some("this"), Some("all")] {
+        let f = project(AGENT).await;
+        let other = f.workstream("other", None).await;
+        let survivor = f.spawn(Some(&other), None).await.unwrap();
+        let ws = f.workstream("w", None).await;
+        let running = f.spawn(Some(&ws), None).await.unwrap();
+        let (ahead, dirty) = ahead_and_dirty_under(&f, &ws).await;
+        let inner = finished(&f, Some(&ws)).await;
+        let helper = nested(&f, &inner.id).await;
+        let pair = finished(&f, Some(&ws)).await;
+        let group = f
+            .call("rail.group", json!({"ids": [&inner.id, &pair.id]}))
+            .await
+            .unwrap();
+        let group = group["id"].as_str().unwrap().to_owned();
+        let mut params = json!({"id": ws});
+        if let Some(scope) = scope {
+            params["scope"] = json!(scope);
+        }
+
+        let result: Removal =
+            serde_json::from_value(f.call("rail.remove", params).await.unwrap()).unwrap();
+
+        assert!(result.kept.is_empty());
+        for id in [
+            &running.id,
+            &ahead.id,
+            &dirty.id,
+            &inner.id,
+            &helper.id,
+            &group,
+        ] {
+            assert!(result.removed.iter().any(|i| &i.id == id), "{id} listed");
+        }
+        let tree = f.tree().await;
+        assert_eq!(tree.len(), 2);
+        assert_eq!(
+            find(&tree, &survivor.id).unwrap().parent.as_deref(),
+            Some(other.as_str())
+        );
+        assert!(path_of(&survivor).exists());
+        for gone in [&running, &ahead, &dirty] {
+            assert!(!path_of(gone).exists());
+        }
+    }
+}
+
+#[tokio::test]
+async fn rte1b_removing_a_group_takes_its_running_children_and_restore_returns_them() {
+    let f = project(AGENT).await;
+    let running = f.spawn(None, None).await.unwrap();
+    let dirty = finished(&f, None).await;
+    std::fs::write(path_of(&dirty).join("scratch"), "keep").unwrap();
+    let group = f
+        .call("rail.group", json!({"ids": [&running.id, &dirty.id]}))
+        .await
+        .unwrap();
+    let group = group["id"].as_str().unwrap().to_owned();
+
+    let result = remove(&f, &group).await;
+
+    assert!(result.kept.is_empty());
+    for id in [&running.id, &dirty.id] {
+        assert!(result.removed.iter().any(|i| &i.id == id));
+    }
+    assert!(f.tree().await.is_empty());
+}
+
+#[tokio::test]
+async fn rte1b_removing_an_agent_takes_its_helpers() {
+    let f = project(AGENT).await;
+    let parent = f.spawn(None, None).await.unwrap();
+    let helper = f.spawn_as(&parent.id, Some(&parent.id)).await.unwrap();
+
+    let result = remove(&f, &parent.id).await;
+
+    assert!(result.kept.is_empty());
+    assert!(result.removed.iter().any(|i| i.id == helper.id));
+    assert!(f.tree().await.is_empty());
+    assert!(!path_of(&helper).exists());
 }

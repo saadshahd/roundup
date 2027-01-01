@@ -12,7 +12,7 @@ import { refuseFailedPickUps } from "../dayResult";
 import { isRunning, type ExitState, type RailState } from "../../state/rail";
 import type { QueueView } from "../../state/queue";
 import type { createPhoneView } from "../../state/phone";
-import { goesLine, staysLine, judgeRemoval } from "./removal";
+import { goesLine, judgeRemoval } from "./removal";
 import { isMode } from "../layout";
 import { descendantsOf, railOrder } from "../../state/railTopology";
 import { isNotFound, railCommand } from "../railCommands";
@@ -55,8 +55,6 @@ type RailMenuDeps = {
   tell?: (id: string, words: string) => void;
   hold?: (id: string, words: string) => () => void;
 };
-
-const removeParams = ({ node: { id } }: Removing, scope: "this" | "all") => scope === "all" ? { id, scope } : { id };
 
 const needsConfirmation = (node: RailNode, exit: ExitState | null) =>
   isDoor(node) && isRunning(node, exit) &&
@@ -179,12 +177,12 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
   const requestStop = askFirst("stop", stopNow);
   const requestRestart = askFirst("restart", restartNow);
 
-  const remove = async (current: Removing, scope: "this" | "all") => {
+  const remove = async (current: Removing) => {
     const id = current.node.id;
 
     const lift = rail.hide(hiddenBy(current));
     close();
-    const result = await applying(() => app.rpc("rail.remove", removeParams(current, scope)));
+    const result = await applying(() => app.rpc("rail.remove", { id }));
 
     if (result.kind === "refused") {
       lift();
@@ -231,13 +229,13 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     setState(current);
     flush();
-    const removal = current.node.kind === "workstream" ? await judgeRemoval(app, rail.nodes, current.node.id, new Set(), known()) : null;
+    const removal = current.node.kind === "workstream" ? await judgeRemoval(app, rail.nodes, current.node.id, known()) : null;
 
     if (state() !== current) return;
 
     const losses = lossesOf(rail, [current.node, ...rail.nodes.filter(node => removal?.removedIds.includes(node.id))]);
 
-    if (losses.length || removal?.unread.length || (removal !== null && staysLine(removal) !== null)) {
+    if (losses.length || removal?.unread.length || removal?.goes.openTodos || removal?.goes.running) {
       setState({ ...current, removal, losses });
 
       return;
@@ -278,7 +276,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
   const requestRemoveSelection = async (nodes: RailNode[], removed: Removed) => {
     if (state() !== null || removingSelection) return;
-    const ids = new Set(nodes.map(node => node.id));
     const [first, ...rest] = nodes.map(node => ({ ...node }));
 
     if (!first) return;
@@ -288,21 +285,21 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     const tree = rail.nodes;
     const lists = known();
-    const judgments = await Promise.all(chosen.flatMap(node => node.kind === "workstream" ? [judgeRemoval(app, tree, node.id, ids, lists).then(removal => ({ node, removal }))] : []));
+    const judgments = await Promise.all(chosen.flatMap(node => node.kind === "workstream" ? [judgeRemoval(app, tree, node.id, lists).then(removal => ({ node, removal }))] : []));
     const affected = new Set([...chosen.map(node => node.id), ...judgments.flatMap(({ removal }) => removal.removedIds)]);
 
     const losses = lossesOf(rail, railOrder(rail.nodes).filter(node => affected.has(node.id)));
 
-    const summary = [chosen.map(node => node.name).join("\n"), ...judgments.flatMap(({ node, removal }) => [goesLine(removal, node.name), staysLine(removal), ...removal.unread.map(list => copy.listUnread(list))]), ...losses].filter(Boolean).join("\n");
+    const summary = [chosen.map(node => node.name).join("\n"), ...judgments.flatMap(({ node, removal }) => [goesLine(removal, node.name), ...removal.unread.map(list => copy.listUnread(list))]), ...losses].filter(Boolean).join("\n");
     const stillUnread = judgments.flatMap(({ removal }) => removal.unread);
 
     if (state() !== reading) return;
 
-    if (losses.length === 0 && stillUnread.length === 0 && judgments.every(({ removal }) => !staysLine(removal))) return removeAtOnce({ kind: "remove-selection", nodes: chosen, removed, summary });
+    if (losses.length === 0 && stillUnread.length === 0) return removeAtOnce({ kind: "remove-selection", nodes: chosen, removed, summary });
     setState({ kind: "remove-selection", nodes: chosen, removed, summary });
   };
 
-  const confirm = (scope: "this" | "all") => {
+  const confirm = () => {
     const current = state();
 
     if (current === null) return;
@@ -310,7 +307,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     switch (current.kind) {
       case "stop": return stopNow(current.node);
       case "restart": return restartNow(current.node);
-      case "remove": return remove(current, scope);
+      case "remove": return remove(current);
       case "remove-selection": return removeSelection(current);
       case "reading-selection": return;
     }

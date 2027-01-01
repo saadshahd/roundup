@@ -367,27 +367,12 @@ impl Todos {
         homes: &[String],
     ) -> Result<(), Error> {
         let homes = serde_json::to_string(homes)?;
-        let mut query = db
-            .prepare("SELECT id,done,home,owner FROM todos WHERE home IN (SELECT value FROM json_each(?)) ORDER BY id")
-            ?;
-        let rows = query
-            .query_map([homes], |r| {
-                Ok((
-                    r.get::<_, u32>(0)?,
-                    r.get::<_, bool>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                    r.get::<_, Option<String>>(3)?,
-                ))
-            })?
+        let ids = db
+            .prepare(
+                "SELECT id FROM todos WHERE home IN (SELECT value FROM json_each(?)) ORDER BY id",
+            )?
+            .query_map([homes], |r| r.get::<_, u32>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut ids = Vec::new();
-        for (id, done, home, owner) in rows {
-            if done {
-                ids.push(id);
-            } else {
-                db.execute("INSERT INTO rail_removal_items(operation,kind,id,home,owner) VALUES(?,'todo-home',?,?,?)",params![operation,id.to_string(),home,owner])?;
-            }
-        }
         let after_touch =
             db.query_row("SELECT COALESCE(MAX(seq),0) FROM touches", [], |r| r.get(0))?;
         let participant: String =

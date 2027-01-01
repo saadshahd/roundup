@@ -320,6 +320,19 @@ mod tests {
         );
         assert_eq!(run(&["rev-parse", "refs/agents/x"], None), head);
     }
+
+    #[test]
+    fn gp13407a_a_missing_git_names_git() {
+        let empty = tempfile::tempdir().unwrap();
+        let mut git = Git::from_env();
+        git.path = empty.path().into();
+        let project = tempfile::tempdir().unwrap();
+        for args in [&["worktree", "list"][..], &["worktree", "add", "x"][..]] {
+            let err = git.output(project.path(), args, None).unwrap_err();
+            assert!(err.contains("git") && err.contains("not found"), "{err}");
+        }
+        assert_eq!(std::fs::read_dir(project.path()).unwrap().count(), 0);
+    }
 }
 
 #[cfg(test)]
