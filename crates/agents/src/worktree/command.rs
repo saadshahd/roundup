@@ -315,10 +315,31 @@ mod gp13396 {
 
     #[test]
     fn gp13396b_no_agents_command_sets_path_and_names_a_bare_program() {
-        let dir = tempfile::tempdir().unwrap();
-        script(dir.path(), "sh");
-        let program = resolve("sh", dir.path().as_os_str());
-        assert!(program.is_absolute());
+        let sources = [
+            ("command.rs", include_str!("command.rs")),
+            ("call_paths/cache.rs", include_str!("call_paths/cache.rs")),
+            ("remote_main.rs", include_str!("remote_main.rs")),
+            ("saved.rs", include_str!("saved.rs")),
+            ("landing.rs", include_str!("landing.rs")),
+            (
+                "claude_code/launch/seam.rs",
+                include_str!("../claude_code/launch/seam.rs"),
+            ),
+        ];
+        for (name, source) in sources {
+            let source = source.split("#[cfg(test)]").next().unwrap();
+            let sets = source.matches(".env(\"PATH\"").count();
+            assert!(sets > 0, "{name} no longer sets PATH");
+            for (at, _) in source.match_indices(".env(\"PATH\"") {
+                let before = &source[..at];
+                let start = before.rfind("busy::command(").expect(name);
+                let built = &before[start..];
+                assert!(
+                    built.contains("self.program(") || built.contains("resolve("),
+                    "{name}: a command that sets PATH names a bare program"
+                );
+            }
+        }
     }
 
     #[test]
