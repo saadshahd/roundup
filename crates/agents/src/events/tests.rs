@@ -181,7 +181,8 @@ fn a14_a_failed_rail_write_for_a_parked_signal_does_not_poison_the_locks() {
     }
     let db = refuse_rail_writes(dir.path());
 
-    let prompts = shared.finish_starting(&id, "1", |named| Run::fixture(Arc::new(|| 0), named));
+    let prompts = crate::core::State::of(&shared)
+        .finish_starting(&id, "1", |named| Run::fixture(Arc::new(|| 0), named));
 
     db.execute_batch("DROP TRIGGER fail_write").unwrap();
     assert_eq!(prompts.unwrap(), Vec::<String>::new());
@@ -210,7 +211,8 @@ fn a21_a_failed_parked_save_reinserts_so_the_caller_can_clean_up() {
     }
     let db = refuse_rail_writes(dir.path());
 
-    let result = shared.finish_starting(&id, "1", |named| Run::fixture(Arc::new(|| 0), named));
+    let result = crate::core::State::of(&shared)
+        .finish_starting(&id, "1", |named| Run::fixture(Arc::new(|| 0), named));
 
     db.execute_batch("DROP TRIGGER fail_write").unwrap();
     assert!(result.is_err());
@@ -266,7 +268,7 @@ fn a14_a_signal_released_once_the_agent_is_registered_never_outruns_the_parked_o
                 )]),
             },
         );
-        shared
+        crate::core::State::of(&shared)
             .finish_starting(&id, "1", |named| {
                 observe.send(id.clone()).unwrap();
                 arriving.recv().unwrap();

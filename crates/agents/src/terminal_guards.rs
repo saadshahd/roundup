@@ -51,6 +51,25 @@ impl Agents {
             .await
     }
 
+    pub async fn agent_named(&self, actor: &Actor, name: &str) -> Option<String> {
+        let (actor, name) = (actor.clone(), name.to_lowercase());
+        self.shared
+            .on_state(here!(), move |state| {
+                let nodes = state.rail().tree().ok()?;
+                let reach = match actor.kind == contracts::ActorKind::Agent {
+                    true => Some(state.reach(&actor.id).ok()?),
+                    false => None,
+                };
+                nodes
+                    .into_iter()
+                    .filter(|node| node.kind() == NodeKind::Agent)
+                    .filter(|node| node.name.to_lowercase() == name)
+                    .find(|node| reach.as_ref().is_none_or(|r| r.contains(&node.id)))
+                    .map(|node| node.id.clone())
+            })
+            .await
+    }
+
     pub async fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
         let terminal = terminal.to_owned();
         self.shared

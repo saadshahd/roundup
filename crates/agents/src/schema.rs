@@ -79,6 +79,7 @@ fn migrations() -> Vec<M<'static>> {
         M::up(include_str!(
             "../../storage/migrations/project/0124-removal-pending.sql"
         )),
+        M::up(include_str!("../migrations/045/up.sql")),
         M::up(include_str!(
             "../../storage/migrations/project/0126-undelivered-index.sql"
         )),
