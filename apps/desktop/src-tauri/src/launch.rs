@@ -52,9 +52,13 @@ pub(crate) fn deliver<R: Runtime>(app: &AppHandle<R>, request: NativeOpen) {
         .push(request);
 }
 
+pub(crate) fn is_folder_argument(argument: &str) -> bool {
+    !argument.starts_with('-') && !argument.contains("://")
+}
+
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn second_launch<R: Runtime>(app: &AppHandle<R>, args: Vec<String>, cwd: String) {
-    if let Some(path) = args.get(1).filter(|arg| !arg.contains("://")) {
+    if let Some(path) = args.get(1).filter(|arg| is_folder_argument(arg)) {
         deliver(
             app,
             NativeOpen::Project {
@@ -172,5 +176,52 @@ mod tests {
         assert_eq!(received.len(), 2);
         assert!(received[0].contains("/work/project"));
         assert!(received[1].contains("roundup://pad/notes?project=other"));
+    }
+
+    #[test]
+    fn la13510a_a_dash_argument_opens_no_project() {
+        for argument in ["--version", "-h"] {
+            assert!(!is_folder_argument(argument));
+            let app = tauri::test::mock_builder()
+                .manage(Mutex::new(Delivery::default()))
+                .build(tauri::test::mock_context(tauri::test::noop_assets()))
+                .unwrap();
+            second_launch(
+                app.handle(),
+                vec!["roundup".into(), argument.into()],
+                "/work".into(),
+            );
+            assert!(
+                app.state::<Mutex<Delivery>>()
+                    .lock()
+                    .unwrap()
+                    .pending
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn la13510b_a_folder_argument_still_opens_its_project() {
+        let dir = std::env::temp_dir().join(format!("la13510b-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("project")).unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(Mutex::new(Delivery::default()))
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        assert!(is_folder_argument("project"));
+        second_launch(
+            app.handle(),
+            vec!["roundup".into(), "project".into()],
+            dir.to_string_lossy().into_owned(),
+        );
+        let expected = dir.join("project").canonicalize().unwrap();
+        let delivery = app.state::<Mutex<Delivery>>();
+        let delivery = delivery.lock().unwrap();
+        assert_eq!(delivery.pending.len(), 1);
+        assert!(
+            matches!(&delivery.pending[0], NativeOpen::Project { path } if *path == expected.to_string_lossy())
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -84,7 +84,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let project_dir = std::env::args_os()
         .nth(1)
-        .filter(|argument| !argument.to_string_lossy().contains("://"))
+        .filter(|argument| crate::launch::is_folder_argument(&argument.to_string_lossy()))
         .map(std::path::absolute)
         .transpose()
         .inspect_err(|error| {
