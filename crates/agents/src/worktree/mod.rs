@@ -941,6 +941,8 @@ mod owned;
 pub use owned::Starts;
 mod change_blobs;
 pub use change_blobs::{Side, changes_ref};
+mod change_writes;
+pub use change_writes::ChangeWrite;
 mod shell_calls;
 pub use shell_calls::{Before, Listing};
 mod remote_main;

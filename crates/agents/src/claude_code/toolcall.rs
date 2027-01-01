@@ -147,6 +147,10 @@ pub fn written_path(payload: &Value) -> Option<String> {
     if payload["hook_event_name"].as_str() != Some("PostToolUse") {
         return None;
     }
+    file_tool_path(payload)
+}
+
+fn file_tool_path(payload: &Value) -> Option<String> {
     if !matches!(
         payload["tool_name"].as_str()?,
         "Write" | "Edit" | "MultiEdit" | "NotebookEdit"
@@ -173,6 +177,11 @@ pub(crate) fn writes(payload: &Value) -> crate::hooks::Writes {
         .flatten();
     crate::hooks::Writes {
         paths: written_path(payload).into_iter().collect(),
+        before: if payload["hook_event_name"].as_str() == Some("PreToolUse") {
+            file_tool_path(payload).into_iter().collect()
+        } else {
+            Vec::new()
+        },
         shell,
     }
 }

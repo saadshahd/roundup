@@ -36,6 +36,7 @@ pub(crate) struct Facts {
     posted: BTreeMap<String, Vec<PlacedSpot>>,
     unsaved: bool,
     pub(crate) before: Option<(crate::worktree::Before, u64)>,
+    pub(crate) pre: std::collections::HashMap<String, Option<crate::worktree::Side>>,
     pub(crate) transcript: Option<crate::claude_code::overview_cache::Transcript>,
     pub(crate) prompts: Vec<crate::permission_advice::Prompt>,
 }

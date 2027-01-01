@@ -284,8 +284,9 @@ impl Shared {
         id: &str,
         attempt: &str,
         observation: Observation,
-        tool_git: ToolGit,
+        mut tool_git: ToolGit,
     ) -> Result<Option<i64>, RpcError> {
+        self.keep_writes(id, &mut tool_git);
         let observed = self.observe_locked(actor, id, attempt, observation, tool_git);
         crate::core::State::of(self).keep_facts(id);
         observed

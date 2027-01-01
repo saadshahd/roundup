@@ -8,7 +8,8 @@ pub type Listing = BTreeMap<PathBuf, Option<String>>;
 
 #[derive(Default)]
 pub struct Before {
-    listing: Listing,
+    pub(super) listing: Listing,
+    pub(super) marks: std::collections::BTreeMap<PathBuf, super::change_writes::Mark>,
     pub starts: Vec<(PathBuf, String)>,
 }
 

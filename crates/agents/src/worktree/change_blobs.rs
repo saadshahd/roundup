@@ -10,7 +10,7 @@ pub fn changes_ref(workstream: &str) -> String {
     format!("refs/roundup/changes/{workstream}")
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Side {
     pub blob: String,
     pub stored: bool,
@@ -54,6 +54,21 @@ impl Git {
             blob,
             stored: size <= CONTENT_LIMIT as u64,
         }))
+    }
+
+    pub fn add_changes(
+        &self,
+        repo: &Path,
+        workstream: &str,
+        blobs: &[String],
+    ) -> Result<(), RpcError> {
+        let mut keep = self.kept_changes(repo, workstream);
+        let before = keep.len();
+        keep.extend(blobs.iter().cloned());
+        if keep.len() == before {
+            return Ok(());
+        }
+        self.keep_changes(repo, workstream, &keep.into_iter().collect::<Vec<_>>())
     }
 
     pub fn kept_changes(&self, repo: &Path, workstream: &str) -> BTreeSet<String> {

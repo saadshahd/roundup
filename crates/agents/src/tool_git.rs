@@ -1,5 +1,5 @@
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::agent;
@@ -10,6 +10,9 @@ use crate::hooks::Shell;
 pub(super) struct ToolGit {
     pub(super) start: Option<(std::path::PathBuf, String)>,
     pub(super) shell: ShellRead,
+    pub(super) pre: Vec<(String, Option<crate::worktree::Side>)>,
+    pub(super) changes: Vec<crate::worktree::ChangeWrite>,
+    pub(super) keeper: Option<crate::rail::Keeper>,
 }
 
 #[derive(Default)]
@@ -29,6 +32,10 @@ pub(super) struct ToolGitPlan {
     starts: crate::worktree::Starts,
     before: Option<(crate::worktree::Before, u64)>,
     others: HashSet<String>,
+    project: PathBuf,
+    keeper: Option<crate::rail::Keeper>,
+    ahead: Vec<String>,
+    pre: HashMap<String, Option<crate::worktree::Side>>,
 }
 
 impl ToolGitPlan {
@@ -42,6 +49,10 @@ impl ToolGitPlan {
             starts,
             before,
             others,
+            project,
+            keeper,
+            ahead,
+            mut pre,
         } = self;
         let start = paths
             .iter()
@@ -51,18 +62,53 @@ impl ToolGitPlan {
                     .any(|(top, _)| Path::new(path).starts_with(top))
             })
             .and_then(|path| git.start_of(path));
+        let mut starts = starts;
+        starts.extend(start.clone());
+        let mut changes = Vec::new();
         let shell = match (shell, before) {
             (Some(Shell::Started), _) => {
-                ShellRead::Listed(git.list_before(Path::new(&cwd), &edits))
+                let mut listed = git.list_before(Path::new(&cwd), &edits);
+                if keeper.is_some() {
+                    git.mark_before(&mut listed);
+                }
+                ShellRead::Listed(listed)
             }
             (Some(Shell::Ended), Some((before, _))) => {
                 let mut changed = git.changed_since(&before);
                 changed.retain(|path| !others.contains(path));
+                if keeper.is_some() {
+                    changes = git.shell_writes(&project, &before, &changed, &others);
+                }
                 ShellRead::Changed(changed)
             }
             _ => ShellRead::Nothing,
         };
-        ToolGit { start, shell }
+        let pre_read = match keeper {
+            Some(_) => ahead
+                .iter()
+                .filter_map(|path| Some((path.clone(), git.file_pre(&project, path)?)))
+                .collect(),
+            None => Vec::new(),
+        };
+        if keeper.is_some() {
+            changes.extend(
+                paths
+                    .iter()
+                    .filter_map(|path| git.file_write(&project, path, pre.remove(path), &starts)),
+            );
+            if let Some(keeper) = &keeper {
+                for change in &changes {
+                    let _ = git.add_changes(&change.repo, &keeper.workstream, &change.stored());
+                }
+            }
+        }
+        ToolGit {
+            start,
+            shell,
+            pre: pre_read,
+            changes,
+            keeper,
+        }
     }
 }
 
@@ -99,9 +145,12 @@ impl Shared {
     }
 
     fn plan_tool_git(&self, id: &str, writes: crate::hooks::Writes) -> Option<ToolGitPlan> {
-        if writes.paths.is_empty() && writes.shell.is_none() {
+        if writes.paths.is_empty() && writes.before.is_empty() && writes.shell.is_none() {
             return None;
         }
+        let keeper =
+            crate::id::AgentId::parse(id).and_then(|agent| self.rail().changes_keeper(agent));
+        let mut pre = HashMap::new();
         let (cwd, edits, starts, before, others) = {
             let mut runs = self.runs();
             let (cwd, edits, starts, take_before) = {
@@ -116,6 +165,14 @@ impl Shared {
                     writes.shell == Some(Shell::Ended) && agent.facts.before.is_some(),
                 )
             };
+            if keeper.is_some() {
+                let facts = &mut runs.agent_mut(id)?.facts;
+                for path in &writes.paths {
+                    if let Some(side) = facts.pre.remove(path) {
+                        pre.insert(path.clone(), side);
+                    }
+                }
+            }
             let before = if take_before {
                 runs.agent_mut(id)?.facts.before.take()
             } else {
@@ -143,7 +200,45 @@ impl Shared {
             starts,
             before,
             others,
+            project: self.project_dir.clone(),
+            keeper,
+            ahead: writes.before,
+            pre,
         })
+    }
+
+    pub(super) fn keep_writes(&self, id: &str, tool_git: &mut ToolGit) {
+        let pre = std::mem::take(&mut tool_git.pre);
+        if !pre.is_empty()
+            && let Some(agent) = self.runs().agent_mut(id)
+        {
+            if agent.facts.pre.len() > 256 {
+                agent.facts.pre.clear();
+            }
+            agent.facts.pre.extend(pre);
+        }
+        let Some(keeper) = tool_git.keeper.as_ref() else {
+            return;
+        };
+        let rail = self.rail();
+        for change in std::mem::take(&mut tool_git.changes) {
+            let blob =
+                |side: &Option<crate::worktree::Side>| side.as_ref().map(|side| side.blob.clone());
+            let (before, after) = (blob(&change.before), blob(&change.after));
+            let written = crate::rail::Written {
+                repo: &change.repo.display().to_string(),
+                path: &change.path,
+                before: before.as_deref(),
+                after: after.as_deref(),
+                too_large: change.too_large(),
+            };
+            if let Err(err) = rail.note_change(keeper, &written) {
+                log::warn!(
+                    "agents: {id}: could not record change to {}: {err}",
+                    change.path
+                );
+            }
+        }
     }
 
     pub(super) fn own_shell_call(agent_facts: &mut agent::Facts, read: ShellRead) {

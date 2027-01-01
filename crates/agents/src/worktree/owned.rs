@@ -244,7 +244,7 @@ impl Git {
         sites
     }
 
-    fn locate(
+    pub(super) fn locate(
         &self,
         path: &Path,
         tops: &mut HashMap<PathBuf, Option<PathBuf>>,
