@@ -232,11 +232,12 @@ async fn rsr1b_nothing_writes_in_the_folder_during_the_save() {
         let check = format!(
             "#!/bin/sh\n\
              if [ \"$1\" = add ] || [ \"$1\" = write-tree ]; then\n\
-             for f in launches-*.jsonl; do [ -f \"$f\" ] || continue\n\
+             for f in \"$(cat '{dir}/folder')\"/launches-*.jsonl; do [ -f \"$f\" ] || continue\n\
              echo checked >> '{log}'\n\
              for p in $(grep -o '\"pid\": [0-9]*' \"$f\" | grep -o '[0-9]*'); do\n\
-             if kill -0 $p 2>/dev/null; then echo \"alive $p\" >> '{log}'; fi; done; done\n\
+             s=$(ps -o stat= -p $p 2>/dev/null); case \"$s\" in ''|Z*) ;; *) echo \"alive $p $s\" >> '{log}';; esac; done; done\n\
              fi\n",
+            dir = dir.display(),
             log = log.display()
         );
         std::fs::write(&wrapper, real.replacen("#!/bin/sh\n", &check, 1)).unwrap();
@@ -246,6 +247,7 @@ async fn rsr1b_nothing_writes_in_the_folder_during_the_save() {
     let id = node["id"].as_str().unwrap();
     let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
     std::fs::write(folder.join("fresh.txt"), "untracked").unwrap();
+    std::fs::write(run.dir.path().join("folder"), folder.to_str().unwrap()).unwrap();
     let mut events = subscribed(&run).await;
 
     remove(&run, id, "rsr1b-1").await;
