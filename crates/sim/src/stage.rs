@@ -89,6 +89,10 @@ impl Stage {
         )
     }
 
+    pub fn chance(&self, percent: u64) -> bool {
+        self.between(0..100) < percent
+    }
+
     pub fn after(&self, time: Duration) -> impl Future<Output = ()> + 'static {
         let (wake, woken) = oneshot::channel();
         let turn = self.turns.replace(self.turns.get() + 1);
