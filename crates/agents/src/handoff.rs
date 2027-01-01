@@ -374,13 +374,13 @@ pub fn brief_text(brief: &Brief<'_>) -> String {
     text
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     fn mark_quota_exhausted(
         &self,
         id: &str,
         until: i64,
     ) -> Result<Option<(String, String)>, RpcError> {
-        let node = self.node(id)?;
+        let node = self.shared().node(id)?;
         let Some(engine) = node.engine() else {
             return Ok(None);
         };
@@ -519,9 +519,7 @@ impl Agents {
     ) -> Result<Option<(String, String)>, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_state(here!(), move |state| {
-                state.shared().mark_quota_exhausted(&id, until)
-            })
+            .on_state(here!(), move |state| state.mark_quota_exhausted(&id, until))
             .await
     }
 
@@ -666,7 +664,12 @@ mod tests {
     fn ar15_a_door_that_hits_quota_marks_its_engine_and_starts_nothing() {
         let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
         let door = agent(&shared, "claude-code", None, None);
-        assert_eq!(shared.mark_quota_exhausted(&door, UNTIL).unwrap(), None);
+        assert_eq!(
+            crate::core::State::of(&shared)
+                .mark_quota_exhausted(&door, UNTIL)
+                .unwrap(),
+            None
+        );
         let first = models::list()
             .engines
             .into_iter()
@@ -687,14 +690,21 @@ mod tests {
     fn ar15_a_marked_pair_is_skipped_by_the_next_automatic_start() {
         let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
         let named = agent(&shared, "claude-code", Some("opus"), None);
-        assert_eq!(shared.mark_quota_exhausted(&named, UNTIL).unwrap(), None);
+        assert_eq!(
+            crate::core::State::of(&shared)
+                .mark_quota_exhausted(&named, UNTIL)
+                .unwrap(),
+            None
+        );
         let seen = history(&shared);
         let pair = ("claude-code".to_owned(), "opus".to_owned());
         assert_eq!(seen.exhausted.get(&pair), Some(&UNTIL));
         assert!(seen.outcomes.is_empty());
         let routed = agent(&shared, "claude-code", Some("sonnet"), Some("why"));
         assert_eq!(
-            shared.mark_quota_exhausted(&routed, UNTIL).unwrap(),
+            crate::core::State::of(&shared)
+                .mark_quota_exhausted(&routed, UNTIL)
+                .unwrap(),
             Some(("claude-code".to_owned(), "sonnet".to_owned()))
         );
         assert_eq!(history(&shared).outcomes.len(), 1);
@@ -715,7 +725,9 @@ mod tests {
         });
         let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
         let node = agent(&shared, "agy", Some("opus"), None);
-        shared.mark_quota_exhausted(&node, UNTIL).unwrap();
+        crate::core::State::of(&shared)
+            .mark_quota_exhausted(&node, UNTIL)
+            .unwrap();
         let seen = history(&shared).exhausted;
         crate::agy::models::TEST_READ.with(|read| *read.borrow_mut() = None);
         let marked = |id: &str| seen.contains_key(&("agy".to_owned(), id.to_owned()));
