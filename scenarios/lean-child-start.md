@@ -158,3 +158,10 @@ Tests run in `crates/agents` against the fake `claude` (`ROUNDUP_CLAUDE_BIN`) an
 2. An object, with any of the three lists absent, is read as LC7 reads it (`lc35_an_object_still_parses`, same file).
 
 The CLI's own error for `--extras` is I10569a's; this clause covers the Daemon and the tool call. A real-Claude observation is policy: none.
+
+**LC36 a start naming the engine `claude` runs on Claude Code, and an unlisted engine fails naming the listed ones.** Work order: [#13485](https://github.com/saadshahd/roundup/issues/13485). Module: `crates/agents` (`models.rs`'s `adapter`, `check_engine` and `check_in`). Found by a Door's report of 2027-01-01: `agent_spawn` with `engine: "claude"` and `model: "opus"` failed with `INVALID_PARAMS` "engine \"claude\" is not one the Daemon lists" (-32602) and started nothing. The Daemon lists Claude Code as `claude-code`, and `claude` is the name of its program, the name a caller reaches for. No contract change (rule 4): `engine` stays an opaque string, and `models.list` still offers `claude-code` only (engineering call; the owner can reverse it). Given `agent.spawn` or `rail.startDoor` whose `engine` is `claude`, or any other id `models.list` does not offer, then:
+1. `claude` is read as `claude-code` at the one place a start's engine is checked, so the start runs on Claude Code, the Agent's stored engine is `claude-code`, and a `model` or `effort` named beside it is checked against Claude Code's offer as for `claude-code` (`lc36_an_engine_named_claude_starts_on_claude_code`, `lc36_the_model_named_beside_claude_is_checked_against_claude_codes_offer`, `crates/agents/tests`).
+2. An id that is neither `claude` nor listed is `INVALID_PARAMS` whose message still reads `engine "<id>" is not one the Daemon lists` and then names the ids `models.list` offers, and nothing starts (`lc36_an_unlisted_engine_fails_naming_the_listed_ids`, same place).
+3. `claude-code` and a start naming no engine behave as before (`lc36_claude_code_and_no_engine_are_unchanged`, same place).
+
+A real-Claude observation is policy: none.
