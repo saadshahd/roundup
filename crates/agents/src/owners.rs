@@ -175,7 +175,7 @@ impl Agents {
         if terminals_known {
             self.shared.know_terminals();
         }
-        self.shared.resume_order_retries();
+        self.shared.resume_order_retries().await;
         self.shared.rearm_first_prompt_bounds().await;
         kept
     }

@@ -44,21 +44,39 @@ impl Shared {
         }
     }
 
-    pub(super) fn resume_order_retries(&self) {
-        let retrying = match self.rail().retrying_first_instructions() {
-            Ok(retrying) => retrying,
-            Err(err) => {
-                log::warn!("agents: order retries not resumed: {err}");
-                return;
-            }
-        };
-        for (delivery, agent, attempt, text) in retrying {
-            if !self.node(&agent).is_ok_and(|node| handed_as_message(&node)) {
-                continue;
-            }
-            if let Err(err) = self.rail().stamp_instruction(&delivery, (self.clock)()) {
-                log::warn!("agents: the delivery bound of {agent} was not restarted: {err}");
-            }
+    pub(super) async fn resume_order_retries(self: &Arc<Self>) {
+        let due = self
+            .on_state(here!(), |state| {
+                let retrying = match state.rail().retrying_first_instructions() {
+                    Ok(retrying) => retrying,
+                    Err(err) => {
+                        log::warn!("agents: order retries not resumed: {err}");
+                        return Vec::new();
+                    }
+                };
+                let mut due = Vec::new();
+                for (delivery, agent, attempt, text) in retrying {
+                    if !state
+                        .shared()
+                        .node(&agent)
+                        .is_ok_and(|node| handed_as_message(&node))
+                    {
+                        continue;
+                    }
+                    if let Err(err) = state
+                        .rail()
+                        .stamp_instruction(&delivery, (state.shared().clock)())
+                    {
+                        log::warn!(
+                            "agents: the delivery bound of {agent} was not restarted: {err}"
+                        );
+                    }
+                    due.push((agent, attempt, text));
+                }
+                due
+            })
+            .await;
+        for (agent, attempt, text) in due {
             self.steer_first_prompt(&agent, &attempt, text);
         }
     }
