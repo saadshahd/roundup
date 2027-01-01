@@ -52,7 +52,9 @@ impl crate::Shared {
             .await
             .map(drop)
     }
+}
 
+impl crate::core::State<'_> {
     pub(crate) fn session_pending(&self, id: &str) -> bool {
         use crate::agent::{Runs, Slot};
         matches!(self.runs().slot(id), Some(Slot::Running(run))
