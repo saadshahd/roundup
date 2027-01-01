@@ -17,9 +17,16 @@ const shown: CurrentPanel = {
 };
 
 it("hu208_a_press_whose_handler_fails_shows_it_in_the_panel", async () => {
-  await mountCentre([failed], { select: failed.id, prepare: app => { app.handlers["panel.read"] = () => shown; } });
+  const { app } = await mountCentre([{ ...failed, health: null }], { select: failed.id, prepare: app => { app.handlers["panel.read"] = () => shown; } });
 
   await screen.findByText("1 needs you");
 
-  await waitFor(() => expect(screen.getAllByRole("status").find(one => one.classList.contains("panel-failed"))?.textContent).toBe(failed.health));
+  const strip = screen.getAllByRole("status").find(one => one.classList.contains("panel-strip"));
+
+  expect(strip?.textContent).toBe("");
+
+  app.handlers["rail.tree"] = () => [failed];
+  app.emit({ name: "rail.changed", actor: { kind: "user", id: "user", parent: null } });
+
+  await waitFor(() => expect(strip?.querySelector("[data-failure]")?.textContent).toBe(failed.health));
 });
