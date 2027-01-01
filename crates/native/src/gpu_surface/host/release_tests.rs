@@ -211,3 +211,95 @@ fn kept_after_close(
         kept
     })
 }
+
+fn footprint_kib() -> u64 {
+    let pid = std::process::id().to_string();
+    let listed = Command::new("/usr/bin/footprint")
+        .args(["--format", "bytes", &pid])
+        .output()
+        .unwrap_or_else(|err| unreachable!("footprint did not run: {err}"));
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("phys_footprint:"))
+        .and_then(|size| size.split_whitespace().next()?.parse::<u64>().ok())
+        .unwrap_or_else(|| unreachable!("footprint names no phys_footprint"))
+        / 1024
+}
+
+/// What 30 rounds of `part` leave behind, after 5 that fill the caches.
+fn kept_kib_by(name: &str, mut part: impl FnMut()) -> u64 {
+    const ROUNDS: u64 = 30;
+    let mut rounds = |count| {
+        for _ in 0..count {
+            GpuSurfaceHost::with_layer_transaction(&mut part);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    };
+    rounds(5);
+    let before = footprint_kib();
+    rounds(ROUNDS);
+    let kept = footprint_kib().saturating_sub(before) / ROUNDS;
+    println!("{name}: {kept} KiB kept a round");
+    kept
+}
+
+pub(crate) fn gt66_closed_gpu_terminals_give_back_their_memory() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    assert!(
+        std::env::var_os("ROUNDUP_ALLOW_WINDOW").is_some(),
+        "opens a window on this desktop: run it with ROUNDUP_ALLOW_WINDOW=1"
+    );
+    let window = coverable_window(mtm);
+    window.makeKeyAndOrderFront(None);
+    if let Some(content) = window.contentView() {
+        content.setWantsLayer(true);
+    }
+    let rect = SurfaceRect {
+        x: 0.0,
+        y: 0.0,
+        width: f64::from(WIDTH_PX) / 2.0,
+        height: f64::from(HEIGHT_PX) / 2.0,
+    };
+    let gpu = gpu_renderer::SharedGpu::new(crate::gpu_surface::host::wgpu_instance);
+    let font = || gpu_renderer::FontConfig {
+        dpr: 2.0,
+        ..gpu_renderer::FontConfig::default()
+    };
+    let frame = super::opacity_tests::opaque_layer_frame(gpu_renderer::Rgba::new(20, 24, 28, 255));
+    let renderer = || {
+        gpu_renderer::GpuTerminalRenderer::new_shared(&gpu, WIDTH_PX, HEIGHT_PX, font())
+            .unwrap_or_else(|err| unreachable!("renderer failed: {err}"))
+    };
+    let host = || {
+        GpuSurfaceHost::attach_to_window(&window, None, rect, 2.0, None, mtm)
+            .unwrap_or_else(|err| unreachable!("attach_to_window failed: {err}"))
+    };
+    kept_kib_by("view", || drop(host()));
+    kept_kib_by("renderer, never drawn", || drop(renderer()));
+    kept_kib_by("renderer, drawn offscreen", || {
+        renderer()
+            .render_to_rgba(&frame)
+            .map(drop)
+            .unwrap_or_else(|err| unreachable!("render failed: {err}"));
+    });
+    let kept = kept_kib_by("Terminal, drawn on its layer", || {
+        let host = host();
+        let mut renderer = renderer();
+        let (instance, surface) = host
+            .create_wgpu_surface()
+            .unwrap_or_else(|err| unreachable!("wgpu surface failed: {err}"));
+        renderer
+            .attach_surface(instance, surface, WIDTH_PX, HEIGHT_PX, 2.0)
+            .unwrap_or_else(|err| unreachable!("attach failed: {err}"));
+        for _ in 0..3 {
+            renderer
+                .render_to_surface(&frame)
+                .unwrap_or_else(|err| unreachable!("render failed: {err}"));
+        }
+        renderer.release_drawables();
+    });
+    assert!(kept < 200, "each closed Terminal keeps {kept} KiB");
+}

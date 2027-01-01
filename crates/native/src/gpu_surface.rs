@@ -57,6 +57,10 @@ pub(crate) mod tests {
                 super::host::release_tests::gt66_a_closed_gpu_terminal_keeps_no_layer,
             ),
             (
+                "gt66_closed_gpu_terminals_give_back_their_memory",
+                super::host::release_tests::gt66_closed_gpu_terminals_give_back_their_memory,
+            ),
+            (
                 "gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces",
                 super::host::tests::gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces,
             ),

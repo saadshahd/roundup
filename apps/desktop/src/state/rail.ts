@@ -56,6 +56,8 @@ export type RailState = {
   dismiss(item: RailNode | TerminalInfo): void;
   prepareTerminal?: (() => Promise<TerminalPreparation | undefined>) | undefined;
   revealTerminal?: ((id: string) => void) | undefined;
+  /** Puts a live Terminal in the centre in the turn that selects its row, before the page follows. */
+  placeTerminal?: ((id: string) => void) | undefined;
   commandFailure: ReturnType<typeof createItemFailure>;
   readonly nodes: readonly RailNode[];
   hide(ids: readonly string[]): () => void;
@@ -749,7 +751,13 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     storageFailure,
     clearStorageFailure: () => setStorageFailure(null),
     toggleCollapsed: (id) => save({ selected: selected(), collapsed: [...setFlipped(flips => toggledFlips(flips, id, quiet())).keys()] }),
-    select: (id, intent, focus = captureFocus(true)) => select(id, focus, intent),
+    select: (id, intent, focus = captureFocus(true)) => {
+      select(id, focus, intent);
+      const chosen = untrack(() => latest(() => model.tree.find(node => node.id === id && hasLiveTerminal(node))));
+      const terminal = doorTerminalId(chosen);
+
+      if (terminal !== null) state.placeTerminal?.(terminal);
+    },
     shouldAcknowledgeAlerts: () => !restored() && (selectionIntent() === "open" || model.tree.some(node => node.id === selected() && node.kind === "agent")),
     nameOf: (actor) =>
       actor.kind === "user"

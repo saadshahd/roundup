@@ -214,7 +214,34 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   createEffect(createMemo(() => layoutMoving() || connected.hasView("changes")), (now) => { if (!now) refitNextFrame(); }, { defer: true });
 
-  createEffect(terminalId, (_id, previous) => { if (previous != null) untrack(() => screens.hide(previous)); });
+  let placed: string | null = null, placedAhead: string | null = null;
+
+  const place = (id: string, host: HTMLElement): void => {
+    if (placed !== null && placed !== id) screens.hide(placed);
+    placed = id;
+    screens.resize(id, screens.show(id, host, false));
+  };
+
+  rail.placeTerminal = id => untrack(() => {
+    const host = screen();
+
+    if (!host || placed === null || placed === id || preparing() || viewOpening() || host.dataset.gpuCovered === "true") return;
+
+    place(id, host);
+    placedAhead = id;
+  });
+  onCleanup(() => { rail.placeTerminal = undefined; });
+
+  createEffect(terminalId, id => {
+    if (placedAhead !== id) placedAhead = null;
+
+    if (placed === null || placed === id) return;
+
+    const left = placed;
+
+    placed = null;
+    untrack(() => screens.hide(left));
+  });
 
   createEffect(() => {
     const host = screen();
@@ -233,7 +260,8 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     }
 
     untrack(() => {
-      screens.resize(id, screens.show(id, host, false));
+      if (placedAhead !== id) place(id, host);
+      placedAhead = null;
 
       if (!rail.restored() && !doorNotRunning && !modalOpen() && !connected.hasView("changes")) {
         const focus = () => focusPermission(() => screens.emulatorFor(id).focus());
