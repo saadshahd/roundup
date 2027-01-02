@@ -578,19 +578,27 @@ impl Shared {
 
 impl Agents {
     /// Whether this Agent's name has already been chosen explicitly or by its first prompt.
-    pub fn naming_settled(&self, wire: &str) -> bool {
-        match self.shared.runs().slot(wire) {
-            Some(Slot::Running(run)) => run.named(),
-            Some(Slot::Starting { named, .. }) => *named,
-            _ => true,
-        }
+    pub async fn naming_settled(&self, wire: &str) -> bool {
+        let wire = wire.to_owned();
+        self.shared
+            .on_state(here!(), move |state| match state.runs().slot(&wire) {
+                Some(Slot::Running(run)) => run.named(),
+                Some(Slot::Starting { named, .. }) => *named,
+                _ => true,
+            })
+            .await
     }
 
     /// U6380c: whether the user named the wire id `wire`; a row that is gone reads false.
-    pub fn user_named(&self, wire: &str) -> bool {
-        crate::rail::agent_id(wire)
-            .and_then(|id| self.shared.rail().user_named(id))
-            .unwrap_or(false)
+    pub async fn user_named(&self, wire: &str) -> bool {
+        let Ok(id) = crate::rail::agent_id(wire) else {
+            return false;
+        };
+        self.shared
+            .on_state(here!(), move |state| {
+                state.rail().user_named(id).unwrap_or(false)
+            })
+            .await
     }
 
     /// A8645g: the pin kept for Agent `wire`, `None` when it has none.
@@ -602,30 +610,36 @@ impl Agents {
     }
 
     /// A8646a: the latest verdict on each pin fact of Agent `wire`, `None` until a check.
-    pub fn pin_checks(
+    pub async fn pin_checks(
         &self,
         wire: &str,
     ) -> Result<Option<Vec<contracts::agent::PinCheck>>, RpcError> {
-        Ok(self
-            .shared
-            .rail()
-            .pin_checks(crate::rail::agent_id(wire)?)?)
+        let id = crate::rail::agent_id(wire)?;
+        self.shared
+            .on_state(here!(), move |state| Ok(state.rail().pin_checks(id)?))
+            .await
     }
 
     /// RS8854: the cause Agent `wire`'s current Attempt ended with, kept across a Daemon restart.
-    pub fn run_end(&self, wire: &str) -> Result<Option<contracts::agent::RunEnd>, RpcError> {
-        Ok(self.shared.rail().run_end(crate::rail::agent_id(wire)?)?)
+    pub async fn run_end(&self, wire: &str) -> Result<Option<contracts::agent::RunEnd>, RpcError> {
+        let id = crate::rail::agent_id(wire)?;
+        self.shared
+            .on_state(here!(), move |state| Ok(state.rail().run_end(id)?))
+            .await
     }
 
     /// TS16: the Agents whose first prompt has no receipt yet, so an `idle` they show is the
     /// start-up prompt, not the end of a turn.
-    pub fn owing_first_turn(&self) -> Result<std::collections::HashSet<String>, RpcError> {
-        Ok(self
-            .shared
-            .rail()
-            .owing_first_instructions()?
-            .into_iter()
-            .collect())
+    pub async fn owing_first_turn(&self) -> Result<std::collections::HashSet<String>, RpcError> {
+        self.shared
+            .on_state(here!(), |state| {
+                Ok(state
+                    .rail()
+                    .owing_first_instructions()?
+                    .into_iter()
+                    .collect())
+            })
+            .await
     }
 
     /// Resolve an Agent's current Rail name for prose, preserving storage failures.

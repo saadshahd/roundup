@@ -232,7 +232,7 @@ async fn check(
 }
 
 async fn checks(f: &Fixture, child: &str) -> Value {
-    serde_json::to_value(f.agents.pin_checks(child).unwrap()).unwrap()
+    serde_json::to_value(f.agents.pin_checks(child).await.unwrap()).unwrap()
 }
 
 async fn pinned_child(f: &Fixture) -> (String, String) {
