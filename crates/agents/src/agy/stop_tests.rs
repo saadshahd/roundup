@@ -66,6 +66,7 @@ fn run_stop_hook(reply: &str) -> (String, String) {
     let setup = Setup::new();
     launch_with(setup.var(), &setup.request()).unwrap();
     let hooks = read(&setup.dir().join(".agents/hooks.json"));
+    assert_eq!(hooks["roundup"]["Stop"][0]["timeout"], 60);
     let command = hooks["roundup"]["Stop"][0]["command"]
         .as_str()
         .unwrap()

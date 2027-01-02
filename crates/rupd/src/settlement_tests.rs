@@ -393,6 +393,8 @@ async fn dtc2_a_deferred_digest_does_not_hold_back_the_stop_note() {
     let entry = contracts::agent::DigestEntry {
         name: "open-job".into(),
         kind: Kind::Idle,
+        earlier: Vec::new(),
+        answered: false,
         last: String::new(),
         todos: 0,
         link: None,

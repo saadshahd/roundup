@@ -62,3 +62,21 @@ fn a5482g_an_accepted_report_is_told_once_with_the_next_note() {
     assert!(note.last.starts_with("The outer part is ready. (then: "));
     assert!(!seen.has_unheard_report("m", "a", &failed));
 }
+
+#[test]
+fn dtc2a_an_entry_holds_an_answer_only_while_it_is_news() {
+    let seen = Seen::default();
+    seen.baseline_state(&state(Kind::Working, 1, "", None));
+    let first = state(Kind::Idle, 2, "The outer part is ready.", None);
+    let pushes = seen.changed_state(&first);
+    assert!(pushes[0].entry.answered);
+    assert_eq!(pushes[0].entry.last, "The outer part is ready.");
+    let again = seen.entry_of_state("a", &first, false).unwrap();
+    assert!(!again.answered, "the parent was told");
+
+    let mut stuck = state(Kind::Idle, 3, "All well.", None);
+    stuck.replace_undelivered(HashMap::from([("a".to_owned(), "no answer".to_owned())]));
+    let entry = &seen.changed_state(&stuck)[0].entry;
+    assert_eq!(entry.earlier, ["All well."]);
+    assert_eq!(entry.last, "order not delivered: no answer");
+}

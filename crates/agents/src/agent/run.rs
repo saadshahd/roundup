@@ -8,7 +8,7 @@ use rpc::RpcError;
 use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
-use super::states::{Naming, Resume, SideChannel};
+use super::states::{Naming, Resume, SideChannel, Turns};
 use crate::first_prompt::FirstNote;
 use crate::models::Adapter;
 use crate::rail::KeptEnd;
@@ -323,6 +323,7 @@ pub(crate) struct Run {
     saved_finished: u64,
     first: FirstSteer,
     session_started: Option<tokio::time::Instant>,
+    turns: Turns,
     starred: bool,
     steer: Option<SteerWait>,
     interrupt: Option<oneshot::Sender<()>>,
@@ -362,6 +363,7 @@ impl Run {
             fold,
             first,
             session_started: None,
+            turns: Turns::Unprompted,
             starred: false,
             steer: None,
             interrupt: None,
@@ -822,6 +824,14 @@ impl Run {
     pub(crate) fn release_prompt(&mut self) -> Option<String> {
         let ready = self.session_started.is_some() || self.shows_idle_prompt();
         self.first.prompt.take_if(|_| ready)
+    }
+
+    pub(crate) fn note_prompted(&mut self) {
+        self.turns = Turns::Prompted;
+    }
+
+    pub(crate) fn prompted(&self) -> bool {
+        self.turns == Turns::Prompted
     }
 
     pub(crate) fn answers_launch(&self) -> bool {

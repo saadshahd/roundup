@@ -53,6 +53,17 @@ fn store_with(
 }
 
 #[test]
+fn rd11831d_only_a_session_that_opencode_holds_can_be_resumed() {
+    for table in ["session_v2", "session"] {
+        let (_home, var) = store_with(table, &[("ses_one", "/w/a", 1)]);
+        assert_eq!(has_session(&var, "ses_one"), Some(true), "{table}");
+        assert_eq!(has_session(&var, "ses_two"), Some(false), "{table}");
+    }
+    let (_home, var) = store_with("other", &[]);
+    assert_eq!(has_session(&var, "ses_one"), None);
+}
+
+#[test]
 fn oa13_an_adopted_agent_with_no_hook_yet_takes_its_session_from_the_store_read_only() {
     let (_home, var) = store_with(
         "session_v2",

@@ -54,20 +54,24 @@ impl Agents {
                 Ok(models::adapter(node.engine().as_deref()).ok().zip(saved))
             })
             .await?;
-        match saved {
-            Some((models::Adapter::ClaudeCode, (conversation, _))) => {
-                Ok(!self.launcher.has_transcript(&conversation).await?)
-            }
-            Some((models::Adapter::Codex, (conversation, _))) => {
-                let holds = crate::lane::unlaned()
-                    .blocking(move || {
-                        crate::codex::has_session(|name| std::env::var_os(name), &conversation)
-                    })
-                    .await;
-                Ok(holds.is_ok_and(|holds| !holds))
-            }
-            _ => Ok(false),
+        let Some((adapter, (conversation, _))) = saved else {
+            return Ok(false);
+        };
+        if adapter == models::Adapter::ClaudeCode {
+            return Ok(!self.launcher.has_transcript(&conversation).await?);
         }
+        let holds = crate::lane::unlaned()
+            .blocking(move || {
+                let var = |name: &str| std::env::var_os(name);
+                match adapter {
+                    models::Adapter::Codex => crate::codex::has_session(var, &conversation).ok(),
+                    models::Adapter::Agy => crate::agy::has_conversation(var, &conversation).ok(),
+                    models::Adapter::OpenCode => crate::opencode::has_session(&var, &conversation),
+                    models::Adapter::ClaudeCode => None,
+                }
+            })
+            .await;
+        Ok(holds == Some(false))
     }
 
     async fn start_again(

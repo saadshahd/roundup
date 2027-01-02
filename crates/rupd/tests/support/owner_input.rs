@@ -92,6 +92,8 @@ impl Run {
         let digest = messages::digest::push_body(&contracts::agent::DigestEntry {
             name: format!("child-{round}"),
             kind: contracts::Kind::Done,
+            earlier: Vec::new(),
+            answered: false,
             last: format!("completed result {round}"),
             todos: 0,
             link: None,

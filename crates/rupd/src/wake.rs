@@ -300,6 +300,8 @@ impl Waker {
         Ok(DigestEntry {
             name: self.agents.rail_name(id)?,
             kind: Kind::Done,
+            earlier: Vec::new(),
+            answered: false,
             last: String::new(),
             todos: 0,
             link: None,
@@ -574,7 +576,10 @@ impl Waker {
                 .digests
                 .repeats_last_note(&parent, &status.id, status.status.kind)
                 || unheard)
-            && let Err(err) = self.messages.note_attention(&parent, &entry).await
+            && let Err(err) = self
+                .messages
+                .note_attention(&parent, &status.id, &entry)
+                .await
         {
             log::warn!("rupd: wake: note to {parent} not sent: {}", err);
         }

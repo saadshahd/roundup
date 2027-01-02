@@ -74,7 +74,8 @@ pub(crate) fn are_quiet_digests(
         let prior = before.get(entry.name.as_str()).and_then(Option::as_ref);
         let alarming = matches!(entry.kind, Kind::Error | Kind::NeedsYou)
             && prior.map(|e| e.kind) != Some(entry.kind);
-        let new_last = prior.map_or(!entry.last.is_empty(), |e| e.last != entry.last);
+        let new_last = !entry.earlier.is_empty()
+            || prior.map_or(!entry.last.is_empty(), |e| e.last != entry.last);
         let todo_done = prior.is_some_and(|e| entry.todos < e.todos);
         !(alarming || new_last || todo_done)
     })
@@ -92,6 +93,8 @@ mod tests {
         DigestEntry {
             name: "c".into(),
             kind,
+            earlier: Vec::new(),
+            answered: false,
             last: last.into(),
             todos,
             link: None,

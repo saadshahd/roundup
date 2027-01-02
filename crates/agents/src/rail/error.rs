@@ -30,6 +30,14 @@ impl StoreError {
             if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy))
     }
 
+    pub(crate) fn passes(&self) -> bool {
+        use rusqlite::ErrorCode::*;
+        matches!(self, Self::Sql(err) if matches!(
+            err.sqlite_error_code(),
+            Some(DatabaseBusy | DatabaseLocked | DiskFull | SystemIoFailure | CannotOpen)
+        ))
+    }
+
     pub(crate) fn not_found(what: impl std::fmt::Display) -> Self {
         Self::NotFound(what.to_string())
     }

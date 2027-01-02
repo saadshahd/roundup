@@ -6,6 +6,8 @@ use super::*;
 
 const ENOUGH: usize = 200;
 
+pub(crate) const RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -73,6 +75,9 @@ impl Messages {
         agent: &str,
         text: &str,
     ) -> Result<Option<Message>, Error> {
+        if self.inner.opened.elapsed() >= RETRY {
+            return Ok(None);
+        }
         let mut recovered = lock(&self.inner.recovered);
         for (nth, id) in recovered.iter().enumerate() {
             let found = lock(&self.inner.store).get(*id)?;

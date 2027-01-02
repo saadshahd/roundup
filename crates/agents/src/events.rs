@@ -317,6 +317,11 @@ impl Shared {
                 Some((Slot::Running(run), agent_facts)) => {
                     if run.ended() {
                         Self::own_shell_call(agent_facts, tool_git.shell);
+                        if let Some(rail) = rail.as_deref_mut()
+                            && save_late_conversation(rail, id, attempt, run.cwd(), &observation)?
+                        {
+                            return Ok(None);
+                        }
                         return poll::ended_run_answer(&name, &observation);
                     }
                     if let Observation::Signal(payload) = &observation
@@ -354,9 +359,14 @@ impl Shared {
                     Self::own_shell_call(agent_facts, tool_git.shell);
                     self.finish_resuming(rail.as_deref_mut(), &mut runs, id, actor, payload)?
                 }
-                None => return Err(RpcError::not_found(&name)),
-                Some((Slot::Gone, _)) => {
+                None | Some((Slot::Gone, _)) => {
                     Self::keep_shell_read(&mut runs, id, tool_git);
+                    let project = self.project_dir.to_string_lossy();
+                    if let Some(rail) = rail.as_deref_mut()
+                        && save_late_conversation(rail, id, attempt, &project, &observation)?
+                    {
+                        return Ok(None);
+                    }
                     return Err(RpcError::not_found(&name));
                 }
                 Some((Slot::Closing | Slot::ResumeCleanup { .. }, _)) => {
@@ -632,7 +642,7 @@ impl Shared {
                 if let Some(rail) = rail
                     && let Some(id) = crate::id::AgentId::parse(id)
                 {
-                    rail.set_finished(id, finished)?;
+                    rail.set_finished(id, finished, run.prompted())?;
                     run.note_finished_saved(finished);
                 }
             }
@@ -930,6 +940,8 @@ mod later;
 pub(crate) use inbox::InboxState;
 pub use inbox::{InboxObserver, PromptObserver};
 pub(crate) use later::{AfterGuards, Job, Later};
+#[cfg(test)]
+mod ga11485b_tests;
 #[cfg(test)]
 mod ph12787_tests;
 mod poll;

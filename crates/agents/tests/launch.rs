@@ -302,6 +302,7 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
     let command = ["ROUNDUP_ATTEMPT=1", s.rup.to_str().unwrap(), "signal", "7"];
     let signal = json!({"type": "command", "command": command, "timeout": 5});
     let entry = json!([{"hooks": [signal]}]);
+    let turn_end = json!([{"hooks": [{"type": "command", "command": command, "timeout": 60}]}]);
     let context = json!([
         format!(
             "ROUNDUP_BRIEF_FILE={}",
@@ -325,6 +326,8 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
                 &at_start
             } else if ["PreToolUse", "PostToolUse"].contains(event) {
                 &urgent
+            } else if ["Stop", "StopFailure"].contains(event) {
+                &turn_end
             } else {
                 &entry
             };
