@@ -8,14 +8,17 @@ impl Daemon {
         tokio::spawn(read_limits_every(
             std::time::Duration::from_secs(600),
             move || {
-                let daemon = daemon.upgrade()?;
-                Some((daemon.agents.working(), daemon))
+                let daemon = daemon.upgrade();
+                async move {
+                    let daemon = daemon?;
+                    Some((daemon.agents.working().await, daemon))
+                }
             },
             |daemon| daemon.agents.refresh_limits(),
         ));
     }
 
-    pub(crate) fn watch_quota(&self, params: &Value) {
+    pub(crate) async fn watch_quota(&self, params: &Value) {
         let (Some(id), Some(payload)) = (
             params.get("id").and_then(Value::as_str),
             params.get("payload"),
@@ -23,10 +26,13 @@ impl Daemon {
             return;
         };
         let now = self.agents.now();
-        let Some(until) = agents::claude_code::quota_exhausted(payload, now)
+        let until = match agents::claude_code::quota_exhausted(payload, now)
             .or_else(|| agents::agy_quota_exhausted(payload, now))
-            .or_else(|| self.agents.note_spent(id, payload))
-        else {
+        {
+            Some(until) => Some(until),
+            None => self.agents.note_spent(id, payload).await,
+        };
+        let Some(until) = until else {
             return;
         };
         self.agents.refresh_limits();
@@ -47,9 +53,9 @@ impl Daemon {
     }
 }
 
-async fn read_limits_every<D>(
+async fn read_limits_every<D, F: Future<Output = Option<(bool, D)>>>(
     period: std::time::Duration,
-    state: impl Fn() -> Option<(bool, D)>,
+    state: impl Fn() -> F,
     read: impl Fn(&D),
 ) {
     let mut every = tokio::time::interval(period);
@@ -57,7 +63,7 @@ async fn read_limits_every<D>(
     let mut first = true;
     loop {
         every.tick().await;
-        let Some((working, daemon)) = state() else {
+        let Some((working, daemon)) = state().await else {
             break;
         };
         if first || working {
@@ -136,7 +142,7 @@ mod tests {
             period,
             {
                 let working = Arc::clone(&working);
-                move || Some((working.load(Ordering::SeqCst), ()))
+                move || std::future::ready(Some((working.load(Ordering::SeqCst), ())))
             },
             {
                 let reads = Arc::clone(&reads);
