@@ -481,6 +481,12 @@ impl Ctx {
             .map_err(RpcError::internal)
     }
 
+    pub fn touch_done(&self, item: &str) {
+        if let Err(err) = self.touch(Verb::Wrote, item) {
+            log::warn!("rpc: the touch of {item} was not saved: {err}");
+        }
+    }
+
     pub fn emit(&self, data: EventData) {
         self.bus.emit(self.actor.clone(), data);
     }

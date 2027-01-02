@@ -6,6 +6,7 @@ use contracts::agent::Inbox;
 use super::*;
 use crate::failure;
 use crate::inbox::tests::{BatchInbox, BatchRail, live, pending};
+use crate::pushes::Payload;
 
 #[derive(Default)]
 struct Flaky {
@@ -297,6 +298,51 @@ async fn u6296b_a_message_to_a_stopped_receiver_shows_its_reason() {
         assert_eq!(shown().as_deref(), reason);
     }
     assert_eq!(written(&inbox), vec![vec![note.id]]);
+}
+
+#[tokio::test]
+async fn b42a_a_wake_note_outlives_the_end_of_its_receiver() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, rail, _, _) = open(dir.path());
+    let inner = &messages.inner;
+    let bound = lock(&inner.store).generation("m").unwrap().unwrap();
+    let note = |body: &str, payload: Payload| {
+        let (from, at) = (Actor::daemon(), (bound.attempt, bound.revision));
+        let note = MessageKind::Note;
+        let status = MessageStatus::Pending;
+        lock(&inner.store)
+            .insert(&from, "m", note, body, None, status, None, 0, at, &payload)
+            .unwrap()
+            .id
+    };
+    let wake = note(
+        "[wake]\nb is idle",
+        Payload::Wake {
+            ids: vec!["b".into()],
+        },
+    );
+    let other = note("[settled] c", Payload::Note);
+
+    let running = lock(&rail.nodes)[0].clone();
+    {
+        let mut nodes = lock(&rail.nodes);
+        let door = nodes[0].door_mut().unwrap();
+        door.terminal_id = None;
+        door.status.as_mut().unwrap().kind = Kind::Error;
+    }
+    crate::on_status(inner, "m", "1", "9", Kind::Error).await;
+    let status = |id: u32| lock(&inner.store).get(id).unwrap().unwrap().status;
+    assert_eq!(
+        (status(wake), status(other)),
+        (MessageStatus::Pending, MessageStatus::Dropped)
+    );
+
+    let mut resumed = running;
+    resumed.door_mut().unwrap().attempt = contracts::agent::Ordinal::parse("2");
+    lock(&rail.nodes)[0] = resumed;
+    crate::on_status(inner, "m", "2", "1", Kind::Working).await;
+    assert_eq!(status(wake), MessageStatus::Pending);
+    assert_eq!(lock(&inner.store).bound(wake).unwrap().0, 2);
 }
 
 #[tokio::test]

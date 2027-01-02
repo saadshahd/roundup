@@ -7,6 +7,8 @@ use super::*;
 fn blocked(name: &str) -> DigestEntry {
     DigestEntry {
         kind: Kind::Blocked,
+        earlier: Vec::new(),
+        answered: false,
         last: "which way?".into(),
         ..entry(name, 0)
     }

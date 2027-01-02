@@ -123,6 +123,8 @@ fn a5482e_the_plugin_tells_a_sessions_last_answer_once_when_it_rests() {
     .unwrap();
     launch_with(fx.var(), &fx.request()).unwrap();
     let plugin = fx.data.join("agents/7.opencode/index.js");
+    let source = std::fs::read_to_string(&plugin).unwrap();
+    assert!(source.contains("signal({ type: \"session.idle\", sessionID, text }, 60);"));
     let driver = format!(
         r#"const {{ default: plugin, RoundupSignal }} = await import({plugin:?});
 const answer = (id) => ({{ id, type: "assistant", content: [{{ type: "text", text: `answer ${{id}}` }}] }});

@@ -116,7 +116,9 @@ impl Day {
             bus: self.bus.clone(),
             touches: self.touches(),
         };
-        let (text, carry) = crate::handoff::with_unread(self.jobs.sender.get(), id, note.text);
+        let order = self.agents.order_of_successor(id).await?;
+        let (text, carry) =
+            crate::handoff::with_unread(self.jobs.sender.get(), id, order.as_deref(), note.text);
         let moved = |node: &contracts::agent::RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_reroute(&ctx, id, &pad, &text, Some(&moved))

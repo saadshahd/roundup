@@ -625,17 +625,14 @@ pub(super) fn reconcile_into(
             Event::ReceiverExit
         )
     }) {
-        let rebind = (through.0 < at.0).then_some((at.0, 0));
-        let keep = Some(rebind);
+        let keep = store::Keep {
+            rebind: (through.0 < at.0).then_some((at.0, 0)),
+            notes: restart,
+            wakes: end != End::Gone,
+        };
         let (dropped, notes) = store.atomically(|store| {
-            let dropped = store.drop_all_pending(
-                agent,
-                Reason::ReceiverGone,
-                through,
-                gone_drops,
-                keep,
-                restart,
-            )?;
+            let dropped =
+                store.drop_all_pending(agent, Reason::ReceiverGone, through, gone_drops, &keep)?;
             let notes = return_notes(store, agent, &dropped)?;
             Ok((dropped, notes))
         })?;

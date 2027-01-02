@@ -126,13 +126,32 @@ const Parts = (props: { record: NonNullable<RecordReach>; file: ChangedFile | un
   {props.reader(part, at)}
 </>}</For>;
 
+const partsOf = (readers: Map<string, DiffKeys>) => {
+  const partReaders = new Map<string, Set<DiffKeys>>();
+
+  return {
+    of: (path: string) => partReaders.get(path) ?? new Set<DiffKeys>(),
+    clear: (path: string) => partReaders.delete(path),
+    add: (path: string, api: DiffKeys, index: number) => {
+      if (index === 0) readers.set(path, api);
+      partReaders.set(path, (partReaders.get(path) ?? new Set()).add(api));
+
+      onCleanup(() => {
+        partReaders.get(path)?.delete(api);
+
+        if (readers.get(path) === api) readers.delete(path);
+      });
+    },
+  };
+};
+
 const expectedLines = (file: ChangedFile | undefined) => Math.min(40, 4 + (file?.counts ? file.counts.added + file.counts.removed : 8));
 
 export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: string; name: string; files: readonly ChangedFile[]; start: { path: string } | undefined; scroll: { get: () => number | undefined; set: (top: number) => void }; places: Places; keys: (keys: ScrollKeys) => void; item?: ItemTarget | undefined; itemOutdated: (note: ItemNote) => boolean; target: DiffTarget | undefined; arrived: () => void; onReady: () => void; to: CompareTarget; group?: OwnedGroupKey | undefined; record?: RecordReach; folds: AgentFolds; notes: Notes; recover: () => void; open: (path: string, at?: Line) => void; spots?: readonly Spot[] | undefined }) => {
   let scroller: HTMLDivElement | undefined;
   const sections = new Map<string, HTMLElement>();
   const readers = new Map<string, DiffKeys>();
-  const partReaders = new Map<string, Set<DiffKeys>>();
+  const parted = partsOf(readers);
   const [wanted, setWanted] = createSignal<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = createSignal<LineNote>();
   const { form, compose } = createComposer(() => here()?.focus());
@@ -275,7 +294,7 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
 
   const here = () => readers.get(current);
 
-  createEffect(() => paths().filter(foldedPath), folded => { for (const path of folded) { readers.delete(path); partReaders.delete(path); } });
+  createEffect(() => paths().filter(foldedPath), folded => { for (const path of folded) { readers.delete(path); parted.clear(path); } });
 
   createEffect(() => props.keys, keys => keys({
     focus: () => here()?.focus(),
@@ -295,7 +314,7 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
     remove: () => here()?.remove(),
     at: () => here()?.at() ?? { path: current, side: "new", line: 1 },
     read: () => here()?.read(),
-    outdated: note => [...partReaders.get(note.comparison.newPath) ?? []].some(reader => reader.outdated(note)),
+    outdated: note => [...parted.of(note.comparison.newPath)].some(reader => reader.outdated(note)),
     noteItem: (item, from) => compose({ item }, from),
   }));
 
@@ -318,10 +337,10 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
 
         sections.delete(path);
         readers.delete(path);
-        partReaders.delete(path);
+        parted.clear(path);
       });
 
-      const reader = (part: ChangePart | undefined, at: () => number) => <DiffReader waiting={!wanted().has(path)} shared={shared} updates={updates} batch={false} id={props.id} name={props.name} path={path} from={fileOf(path)?.from} blob={part?.after ?? fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} record={sliceOf(props.record, part)} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { setDrawn(true); props.onReady(); resume(); }} keys={api => { if (at() === 0) readers.set(path, api); partReaders.set(path, (partReaders.get(path) ?? new Set()).add(api)); resume(); }} recover={props.recover} />;
+      const reader = (part: ChangePart | undefined, at: () => number) => <DiffReader waiting={!wanted().has(path)} shared={shared} updates={updates} batch={false} id={props.id} name={props.name} path={path} from={fileOf(path)?.from} blob={part?.after ?? fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} record={sliceOf(props.record, part)} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { setDrawn(true); props.onReady(); resume(); }} keys={api => { parted.add(path, api, at()); resume(); }} recover={props.recover} />;
 
       return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() || drawn() ? undefined : { "min-block-size": `calc(var(--space-5) * ${expectedLines(fileOf(path))})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
         <Show when={fileOf(path)}>{file => <FileLine file={file()} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>

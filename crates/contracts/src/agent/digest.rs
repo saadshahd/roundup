@@ -15,7 +15,17 @@ pub struct DigestEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub link: Option<String>,
+    #[schemars(
+        description = "DTC2a: the final answers of the child that its parent has not read and that came before `last`,\noldest first, one line each."
+    )]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional, type = Vec<String>)]
+    pub earlier: Vec<String>,
     pub last: String,
+    #[schemars(description = "DTC2a: whether `last` is itself such an answer.")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional, type = bool)]
+    pub answered: bool,
     pub todos: u32,
     pub pads: Vec<String>,
 }

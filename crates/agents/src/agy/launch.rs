@@ -196,7 +196,7 @@ fn write_launch_files(
     let handler = json!([{
         "type": "command",
         "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg} 2>/dev/null; echo '{{}}'"),
-        "timeout": 5,
+        "timeout": crate::hooks::LIMIT,
     }]);
     let mut hooks: serde_json::Map<String, Value> = EVENTS
         .iter()
@@ -211,7 +211,7 @@ fn write_launch_files(
                  r=$(printf '%s' \"$p\" | ROUNDUP_ATTEMPT={attempt} {rup} stop-handover {id_arg} 2>/dev/null); \
                  [ -n \"$r\" ] || r='{{}}'; printf '%s' \"$r\""
             ),
-            "timeout": 5,
+            "timeout": crate::hooks::TURN_END_LIMIT,
         }]),
     );
     let mut pre: Vec<Value> = Vec::new();

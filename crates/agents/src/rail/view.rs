@@ -83,12 +83,32 @@ impl Rail {
             .map(|finished| finished.unwrap_or_default().cast_unsigned())?)
     }
 
-    pub(crate) fn set_finished(&mut self, id: AgentId, finished: u64) -> Result<(), StoreError> {
+    pub(crate) fn set_finished(
+        &mut self,
+        id: AgentId,
+        finished: u64,
+        prompted: bool,
+    ) -> Result<(), StoreError> {
         Ok(self
             .db
             .execute(
-                "UPDATE nodes SET finished=?1 WHERE id=?2",
-                params![finished.cast_signed(), id.get()],
+                "UPDATE nodes SET finished=?1, \
+                 spawn_prompt=CASE WHEN ?3 AND kind='workstream' THEN NULL ELSE spawn_prompt END WHERE id=?2",
+                params![finished.cast_signed(), id.get(), prompted],
+            )
+            .map(drop)?)
+    }
+
+    pub(crate) fn keep_first_order(
+        &mut self,
+        workstream: AgentId,
+        order: Option<&str>,
+    ) -> Result<(), StoreError> {
+        Ok(self
+            .db
+            .execute(
+                "UPDATE nodes SET spawn_prompt=?1 WHERE id=?2 AND kind='workstream' AND spawn_prompt IS NOT ?1",
+                params![order, workstream.get()],
             )
             .map(drop)?)
     }

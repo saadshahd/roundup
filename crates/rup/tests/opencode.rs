@@ -238,7 +238,7 @@ fn seed_store(data: &std::path::Path, directory: &str, session: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     let db = rusqlite::Connection::open(dir.join("opencode.db")).unwrap();
     db.execute(
-        "CREATE TABLE session_v2 (id TEXT, directory TEXT, time_updated INTEGER)",
+        "CREATE TABLE IF NOT EXISTS session_v2 (id TEXT, directory TEXT, time_updated INTEGER)",
         [],
     )
     .unwrap();
@@ -346,6 +346,7 @@ async fn oa12_an_agent_that_lost_its_server_resumes_the_same_session() {
         )
         .await
         .unwrap();
+    seed_store(&data, &dir, "ses_fromhook00001");
     seed_store(&data, &dir, "ses_newerinstore01");
     client
         .request("agent.stop", json!({"id": id}))

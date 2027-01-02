@@ -1,6 +1,11 @@
 use super::*;
 
 impl Rail {
+    pub(crate) fn write_ahead_log(&self) -> Option<std::path::PathBuf> {
+        let path = self.db.path().filter(|path| !path.is_empty())?;
+        Some(format!("{path}-wal").into())
+    }
+
     pub(crate) fn open_reader(path: &Path) -> rusqlite::Result<Self> {
         let db = Connection::open_with_flags(
             path,
