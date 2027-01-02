@@ -156,13 +156,13 @@ impl Git {
         before: Option<&str>,
         after: Option<&str>,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
-        use super::comparison::{Side as Held, file_content};
+        use super::comparison::{Side as Blob, file_content};
         use contracts::agent::{ChangedStatus, Unshown};
         let side = |blob: Option<&str>| match blob {
-            None => Held::Absent,
+            None => Blob::Absent,
             Some(blob) => self
                 .change_blob(repo, blob)
-                .map_or(Held::Unshown(Unshown::Oversize), Held::Bytes),
+                .map_or(Blob::Unshown(Unshown::Oversize), Blob::Bytes),
         };
         let status = match (before, after) {
             (None, _) => ChangedStatus::Added,

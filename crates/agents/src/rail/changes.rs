@@ -329,27 +329,20 @@ impl Rail {
             })?
             .collect::<Result<_, _>>()?;
         let mut files: Vec<RecordFile> = Vec::new();
-        let mut at = 0;
-        while at < rows.len() {
-            let (repo, path) = (&rows[at].0, &rows[at].1);
-            let end = rows[at..]
-                .iter()
-                .position(|r| (&r.0, &r.1) != (repo, path))
-                .map_or(rows.len(), |n| at + n);
+        for file_rows in rows.chunk_by(|a, b| (&a.0, &a.1) == (&b.0, &b.1)) {
+            let Some(first) = file_rows.first() else {
+                continue;
+            };
             let mut file = RecordFile {
-                repo: repo.clone(),
-                path: path.clone(),
-                too_large: rows[at..end].iter().any(|r| r.6),
+                repo: first.0.clone(),
+                path: first.1.clone(),
+                too_large: file_rows.iter().any(|r| r.6),
                 parts: Vec::new(),
             };
-            let mut from = at;
-            while from < end {
-                let checkout = &rows[from].2;
-                let stop = rows[from..end]
-                    .iter()
-                    .position(|r| &r.2 != checkout)
-                    .map_or(end, |n| from + n);
-                let group = &rows[from..stop];
+            for group in file_rows.chunk_by(|a, b| a.2 == b.2) {
+                let Some(head) = group.first() else {
+                    continue;
+                };
                 let earliest = group.iter().min_by_key(|r| r.9).map(|r| r.4.clone());
                 let latest = group.iter().max_by_key(|r| r.10).map(|r| r.5.clone());
                 let (before, after) = (earliest.flatten(), latest.flatten());
@@ -362,20 +355,18 @@ impl Rail {
                     }
                     let single = group.len() == 1;
                     file.parts.push(Part {
-                        checkout: checkout.clone(),
+                        checkout: head.2.clone(),
                         agents,
                         before,
                         after,
-                        added: single.then_some(group[0].7).flatten(),
-                        removed: single.then_some(group[0].8).flatten(),
+                        added: single.then_some(head.7).flatten(),
+                        removed: single.then_some(head.8).flatten(),
                     });
                 }
-                from = stop;
             }
             if !file.parts.is_empty() {
                 files.push(file);
             }
-            at = end;
         }
         Ok(files)
     }

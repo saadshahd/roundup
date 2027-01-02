@@ -54,7 +54,7 @@ pub struct CompareFileParams {
     #[specta(optional, type = String)]
     pub from: Option<String>,
     #[schemars(
-        description = "WHC3b: read one part of a Workstream's record, held as stored blobs, with no checkout."
+        description = "WHC3b: read one part of a Workstream's record, read from stored blobs, with no checkout."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = CompareRecord)]

@@ -79,7 +79,7 @@ impl Agents {
         path: &str,
         record: contracts::agent::CompareRecord,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
-        let held = self.record_of(id).await?.into_iter().any(|file| {
+        let present = self.record_of(id).await?.into_iter().any(|file| {
             file.repo == record.repo
                 && file.path == path
                 && file
@@ -87,7 +87,7 @@ impl Agents {
                     .iter()
                     .any(|part| part.before == record.before && part.after == record.after)
         });
-        if !held {
+        if !present {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 "unsafe_path: the record holds no such part",

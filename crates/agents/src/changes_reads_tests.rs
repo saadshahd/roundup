@@ -266,12 +266,12 @@ fn kept_record() -> Record {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn whc3a_a_workstream_answers_from_its_record() {
-    let held = kept_record();
-    let before = calls(&held.log);
+    let rec = kept_record();
+    let before = calls(&rec.log);
 
-    let groups = held.agents.owned_changes(&held.ws).await.unwrap().groups;
+    let groups = rec.agents.owned_changes(&rec.ws).await.unwrap().groups;
 
-    assert_eq!(calls(&held.log), before);
+    assert_eq!(calls(&rec.log), before);
     assert_eq!(groups.len(), 1);
     let files = &groups[0].files;
     let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
@@ -282,25 +282,25 @@ async fn whc3a_a_workstream_answers_from_its_record() {
         .map(|part| part.checkout.as_str())
         .collect();
     assert_eq!(checkouts, ["/gone/one", "/gone/two"]);
-    assert_eq!(files[0].parts[0].before.as_deref(), Some(&*held.blobs[0]));
-    assert_eq!(files[0].parts[1].after.as_deref(), Some(&*held.blobs[2]));
+    assert_eq!(files[0].parts[0].before.as_deref(), Some(&*rec.blobs[0]));
+    assert_eq!(files[0].parts[1].after.as_deref(), Some(&*rec.blobs[2]));
     assert_eq!(files[0].parts[0].agents.len(), 1);
     assert_eq!(files[1].status, contracts::agent::ChangedStatus::Added);
     assert_eq!(files[1].parts[0].before, None);
 
-    let agent = running_agent(&held.agents.shared, Some(&held.ws));
-    let own = held.agents.owned_changes(&agent).await.unwrap();
+    let agent = running_agent(&rec.agents.shared, Some(&rec.ws));
+    let own = rec.agents.owned_changes(&agent).await.unwrap();
     assert!(own.groups.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn whc3b_a_listed_part_opens_without_its_checkout() {
     use contracts::agent::{CompareRecord, CompareTarget, FileContent};
-    let held = kept_record();
-    let repo = held._dir.path().display().to_string();
+    let rec = kept_record();
+    let repo = rec._dir.path().display().to_string();
     let open = |path: &'static str, before: Option<&String>, after: Option<&String>| {
-        held.agents.compare_file(
-            &held.ws,
+        rec.agents.compare_file(
+            &rec.ws,
             path,
             CompareTarget::Tree,
             None,
@@ -313,19 +313,19 @@ async fn whc3b_a_listed_part_opens_without_its_checkout() {
         )
     };
 
-    let changed = open("x.rs", Some(&held.blobs[0]), Some(&held.blobs[2]))
+    let changed = open("x.rs", Some(&rec.blobs[0]), Some(&rec.blobs[2]))
         .await
         .unwrap();
     assert!(matches!(&changed.old, FileContent::Text { text, .. } if text == "one\n"));
     assert!(matches!(&changed.new, FileContent::Text { text, .. } if text == "three\n"));
 
-    let added = open("y.rs", None, Some(&held.blobs[3])).await.unwrap();
+    let added = open("y.rs", None, Some(&rec.blobs[3])).await.unwrap();
     assert!(matches!(added.old, FileContent::Absent { .. }));
     assert!(matches!(&added.new, FileContent::Text { text, .. } if text == "new\n"));
 
     for (path, before, after) in [
-        ("x.rs", Some(&held.blobs[1]), Some(&held.blobs[2])),
-        ("z.rs", Some(&held.blobs[0]), Some(&held.blobs[2])),
+        ("x.rs", Some(&rec.blobs[1]), Some(&rec.blobs[2])),
+        ("z.rs", Some(&rec.blobs[0]), Some(&rec.blobs[2])),
     ] {
         let refused = open(path, before, after).await.unwrap_err();
         assert!(refused.message.starts_with("unsafe_path"), "{refused:?}");
