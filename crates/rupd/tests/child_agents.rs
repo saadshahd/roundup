@@ -23,6 +23,7 @@ mod user_steer;
 
 mod af17_stopping_signal;
 mod af8717_agent_folders;
+mod ai13571_agent_id_as_integer;
 mod ax11208a_urgent_message;
 mod ax11208c_stop_an_ended_agent;
 mod ax11208d_prompt_to_a_long_turn;
