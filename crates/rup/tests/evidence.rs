@@ -205,12 +205,23 @@ async fn u3078c_message_replacements_make_a_result_historical() {
         .unwrap();
     assert_eq!(unrelated["results"][0]["current"], true);
 
-    let original = before["instructions"]["deliveries"][0]["text"]
-        .as_str()
-        .unwrap();
+    let original = {
+        let order = &order;
+        let limits: String = order["limits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|limit| format!("\n- {}", limit.as_str().unwrap()))
+            .collect();
+        format!(
+            "{}\n\nDone when: {}\n\nLimits:{limits}",
+            order["ask"].as_str().unwrap(),
+            order["done"].as_str().unwrap()
+        )
+    };
     for body in [
         "Replace the implementation; done when the new checks pass",
-        original,
+        original.as_str(),
     ] {
         let message = e
             .client
