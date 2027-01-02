@@ -155,7 +155,6 @@ fn clone_observation(observation: &Observation) -> Observation {
         | Observation::Exit { .. }
         | Observation::Program { .. }
         | Observation::Finished(_)
-        | Observation::Failed(_)
         | Observation::Resumed(_)
         | Observation::Restored(_)
         | Observation::Delivered

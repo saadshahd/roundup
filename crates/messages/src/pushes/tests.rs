@@ -243,3 +243,29 @@ async fn b5640d_flush_preserves_lifecycle_and_retries() {
         7
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn dtc2a_a_quiet_note_keeps_what_the_child_said_in_the_ones_it_replaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, _, _) = setup(dir.path());
+    for last in [
+        "The outer part is ready.",
+        "working",
+        "Done.",
+        "ended with no finding",
+    ] {
+        let entry = DigestEntry {
+            last: last.into(),
+            ..entry()
+        };
+        push(&messages.inner, "stopped", "child-id", &entry, false).await;
+    }
+    let ledger = messages.inner.pushes.lock().await;
+    let (body, _) = rollup_body(&ledger.metas["stopped"].waiting);
+    assert!(
+        body.contains(
+            "last: ended with no finding | before: Done. | before: The outer part is ready."
+        ),
+        "{body}"
+    );
+}

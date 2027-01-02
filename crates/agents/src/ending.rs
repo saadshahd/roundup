@@ -117,7 +117,7 @@ impl Agents {
                     if matches!(kind, Some(Kind::NeedsYou | Kind::Idle)) {
                         waiting.insert(run.terminal_id().to_owned());
                     } else {
-                        run.note_end(by, None);
+                        run.note_end(by);
                     }
                 }
                 waiting
@@ -319,21 +319,6 @@ impl Shared {
         });
     }
 
-    /// A21: stop a Terminal in the background, for a failure that must not block the caller
-    /// (`observe`'s own `Err` return) and has no actor to attribute a `rail.changed` to.
-    pub(super) fn spawn_kill(&self, terminal_id: String) {
-        let kill = Arc::clone(&self.ending.kill);
-        let terminals = Arc::clone(&self.terminals);
-        tokio::spawn(async move {
-            if let Err(err) = kill_or_already_gone(&*kill, &terminals, &terminal_id).await {
-                log::warn!(
-                    "agents: could not stop terminal {terminal_id} after a conversation save \
-                     failure: {err}"
-                );
-            }
-        });
-    }
-
     pub(super) async fn stop(self: &Arc<Self>, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.end_with(actor, id, Ending::Stop, RailPublication::Immediate)
             .await
@@ -465,34 +450,38 @@ impl Shared {
         };
         {
             let (id, actor) = (id.to_owned(), actor.clone());
-            self.on_state(here!(), move |state| {
-                let id = id.as_str();
-                let marked = matches!(ending, Ending::Asleep(_));
-                let stopped = if !marked
-                    && let Some(Agent {
-                        slot: Slot::Running(run),
-                        facts,
-                    }) = state.runs().agent_mut(id)
-                {
-                    if ending == Ending::Relaunch {
-                        run.note_relaunch(true);
+            let agent = id.clone();
+            let noted = self
+                .on_state(here!(), move |state| {
+                    let id = id.as_str();
+                    let marked = matches!(ending, Ending::Asleep(_));
+                    let stopped = if !marked
+                        && let Some(Agent {
+                            slot: Slot::Running(run),
+                            facts,
+                        }) = state.runs().agent_mut(id)
+                    {
+                        if ending == Ending::Relaunch {
+                            run.note_relaunch(true);
+                        }
+                        let shared = state.shared();
+                        shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
+                        run.kept_end()
+                    } else {
+                        None
+                    };
+                    state.shared().run_later();
+                    if let Some(end) = stopped {
+                        state
+                            .rail()
+                            .record_run_end(crate::rail::agent_id(id)?, &end)?;
                     }
-                    let shared = state.shared();
-                    shared.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
-                    run.kept_end()
-                } else {
-                    None
-                };
-                state.shared().run_later();
-                // RS8854: taken after `runs` is released, as the rail's lock comes first.
-                if let Some(end) = stopped {
-                    state
-                        .rail()
-                        .record_run_end(crate::rail::agent_id(id)?, &end)?;
-                }
-                Ok::<(), RpcError>(())
-            })
-            .await?;
+                    Ok::<(), RpcError>(())
+                })
+                .await;
+            if let Err(error) = noted {
+                log::warn!("agents: how {agent} ended was not saved: {error}");
+            }
         }
         let killed = match terminal_id {
             Some(terminal_id) => {

@@ -230,6 +230,10 @@ impl FirstSteer {
         self.progress == Some(Progress::LaunchSent)
     }
 
+    pub(crate) fn launch_prompt_due(&self) -> bool {
+        self.awaiting_launch_receipt() && !self.lapsed
+    }
+
     pub(crate) fn acknowledge_launch(&mut self) {
         if self.progress == Some(Progress::LaunchSent) {
             self.progress = Some(Progress::Acknowledged);
@@ -324,7 +328,7 @@ pub(crate) struct Run {
     interrupt: Option<oneshot::Sender<()>>,
     named: Naming,
     terminal_id: String,
-    end_hint: Option<(EndedBy, Option<String>)>,
+    end_hint: Option<EndedBy>,
     relaunching: bool,
     end: Option<RunEnd>,
     cwd: String,
@@ -536,15 +540,13 @@ impl Run {
             self.signals += 1;
         }
         let signalled = matches!(observation, Observation::Exit { code: None });
-        match &observation {
-            Observation::Stopped => self.note_end(EndedBy::UserStop, None),
-            Observation::Failed(label) => self.note_end(EndedBy::Guard, Some(label.clone())),
-            _ => {}
+        if matches!(observation, Observation::Stopped) {
+            self.note_end(EndedBy::UserStop);
         }
         if self.end.is_none() {
             self.end = match &observation {
                 Observation::Exit { code } => Some(self.exit_end(*code)),
-                Observation::Stopped | Observation::Failed(_) => self.hinted_end(None),
+                Observation::Stopped => self.hinted_end(None),
                 _ => None,
             };
         }
@@ -555,8 +557,7 @@ impl Run {
         if signalled && let Some(end) = &self.end {
             let by = match end.ended_by {
                 EndedBy::UserStop => "stopped by you",
-                EndedBy::Guard if end.cause.is_none() => "ended by the memory guard",
-                EndedBy::Guard => "ended by roundup",
+                EndedBy::Guard => "ended by the memory guard",
                 EndedBy::AppQuit => "ended by an App quit",
                 EndedBy::DaemonRestart => "ended by a Daemon restart",
                 EndedBy::AgentExit | EndedBy::HostDied | EndedBy::Asleep | EndedBy::Unknown => {
@@ -606,8 +607,8 @@ impl Run {
         })
     }
 
-    pub(crate) fn note_end(&mut self, by: EndedBy, cause: Option<String>) {
-        self.end_hint.get_or_insert((by, cause));
+    pub(crate) fn note_end(&mut self, by: EndedBy) {
+        self.end_hint.get_or_insert(by);
     }
 
     pub(crate) fn note_relaunch(&mut self, relaunching: bool) {
@@ -619,11 +620,10 @@ impl Run {
     }
 
     fn hinted_end(&self, code: Option<i32>) -> Option<RunEnd> {
-        let (ended_by, cause) = self.end_hint.clone()?;
         Some(RunEnd {
-            ended_by,
+            ended_by: self.end_hint?,
             exit_code: code,
-            cause,
+            cause: None,
         })
     }
 
@@ -845,7 +845,10 @@ impl Run {
     }
 
     pub(crate) fn awaiting_first_turn(&self) -> bool {
-        !self.ended() && self.asleep().is_none() && self.first.awaiting_first_turn()
+        !self.ended()
+            && self.end.is_none()
+            && self.asleep().is_none()
+            && self.first.awaiting_first_turn()
     }
 
     pub(crate) fn until_first_turn(&self, status: Status) -> Status {

@@ -1,4 +1,5 @@
 use crate::ledger::{Answer, Kind, Ledger, Order, Reach, Wait};
+use crate::user::node;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -283,20 +284,6 @@ fn plain(why: &str) -> String {
         .map_or_else(|| why.to_owned(), |(_, words)| (*words).to_owned())
 }
 
-pub(crate) fn node<'a>(tree: &'a Value, name: &str) -> Option<&'a Value> {
-    match tree {
-        Value::Object(fields)
-            if fields.get("name").is_some_and(|found| found == name)
-                && fields.contains_key("id") =>
-        {
-            Some(tree)
-        }
-        Value::Object(fields) => fields.values().find_map(|value| node(value, name)),
-        Value::Array(items) => items.iter().find_map(|value| node(value, name)),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,7 +464,11 @@ mod tests {
         let mut ledger = Ledger::default();
         wake(&mut ledger, 1);
         let mut later = shown(json!([]));
-        later.tree = json!([{"id": "3", "name": "Ben", "status": {"kind": "working"}}]);
+        let waits = json!([{"id": "wake:1", "kind": "wake", "name": "Ben"}]);
+        later.tree = json!([
+            {"id": "1", "name": "Lead", "status": {"kind": "blocked"}, "waits": waits},
+            {"id": "3", "name": "Ben", "status": {"kind": "working"}},
+        ]);
         assert_eq!(last_verdict(&ledger, &later), Verdict::Ok);
         later.wall = 5 * 60_000;
         assert_eq!(last_verdict(&ledger, &later), Verdict::Lost);

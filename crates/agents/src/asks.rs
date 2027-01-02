@@ -90,6 +90,10 @@ impl Asks {
         }
     }
 
+    pub fn recover(&self, ctx: &Ctx) -> Result<(), RpcError> {
+        self.shared.recover(ctx)
+    }
+
     pub fn extension_slot(&self) -> ExtensionSlot {
         self.shared.extensions.clone()
     }

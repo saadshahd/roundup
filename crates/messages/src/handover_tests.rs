@@ -35,6 +35,11 @@ async fn stop(messages: &Messages, turn: &str, continued: bool) -> Value {
     ask(messages, turn, continued, asked_at, false).await
 }
 
+async fn pass_the_grace() {
+    let grace = std::time::Duration::from_millis(failure::RECEIPT_GRACE_MS.unsigned_abs());
+    tokio::time::advance(grace).await;
+}
+
 async fn give_up(messages: &Messages, turn: &str) {
     let asked_at = lock(&messages.inner.store).handed_to("agy-1").unwrap()[0].asked_at;
     ask(messages, turn, false, asked_at, true).await;
@@ -81,6 +86,15 @@ fn transcript(messages: &Messages) -> std::path::PathBuf {
         std::fs::write(&path, format!("{}\n", json!({"text": "[from you]\none"}))).unwrap();
     }
     path
+}
+
+fn write_down(messages: &Messages, text: &str) {
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(transcript(messages))
+        .unwrap();
+    let line = json!({"payload": {"content": [{"text": text}]}});
+    writeln!(file, "{line}").unwrap();
 }
 
 fn next_attempt(rail: &crate::inbox::tests::BatchRail) {
@@ -162,10 +176,7 @@ async fn ch3_a_word_that_cannot_be_saved_never_gives_the_message_again() {
     assert_eq!(stop(&messages, "t1", true).await, json!({}));
     assert_eq!(stop(&messages, "t2", false).await, json!({}));
     set_kind(&rail, Kind::Idle);
-    typist.now.fetch_add(
-        failure::RECEIPT_GRACE_MS,
-        std::sync::atomic::Ordering::SeqCst,
-    );
+    pass_the_grace().await;
     crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
     assert!(lock(&typist.typed).is_empty());
 
@@ -183,10 +194,7 @@ async fn ch4_typing_skips_a_handed_message_until_the_grace_ends() {
     crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
     assert!(lock(&typist.typed).is_empty());
 
-    typist.now.fetch_add(
-        failure::RECEIPT_GRACE_MS,
-        std::sync::atomic::Ordering::SeqCst,
-    );
+    pass_the_grace().await;
     crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
     assert_eq!(*lock(&typist.typed), ["[from you, resent]\none"]);
     assert_eq!(status(&messages, one).0, MessageStatus::Delivered);
@@ -198,10 +206,7 @@ async fn ch3_the_engines_word_delivers_even_after_a_failed_retyping() {
     let one = messages.send(&ctx, note("one")).await.unwrap().id;
     stop(&messages, "t1", false).await;
     set_kind(&rail, Kind::Idle);
-    typist.now.fetch_add(
-        failure::RECEIPT_GRACE_MS,
-        std::sync::atomic::Ordering::SeqCst,
-    );
+    pass_the_grace().await;
     typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
     crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
     assert!(!lock(&messages.inner.store).in_flight(one).unwrap());
@@ -246,7 +251,6 @@ async fn ch8_a_handover_the_hook_never_printed_is_given_again_as_new() {
 
 #[tokio::test(start_paused = true)]
 async fn ch8_a_new_attempt_gets_only_what_the_ended_engine_did_not_take() {
-    let line = |text: &str| format!("{}\n", json!({"payload": {"content": [{"text": text}]}}));
     for (wrote, typed) in [
         ("<hook_prompt>[from you]\none</hook_prompt>", vec![]),
         ("[from you]\none more", vec!["[from you, resent]\none"]),
@@ -254,11 +258,7 @@ async fn ch8_a_new_attempt_gets_only_what_the_ended_engine_did_not_take() {
         let (messages, rail, typist, ctx) = mid_turn().await;
         let id = messages.send(&ctx, note("one")).await.unwrap().id;
         stop(&messages, "t1", false).await;
-        let mut file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(transcript(&messages))
-            .unwrap();
-        file.write_all(line(wrote).as_bytes()).unwrap();
+        write_down(&messages, wrote);
         next_attempt(&rail);
         set_kind(&rail, Kind::Idle);
         let at = crate::delivery::binding(&lock(&rail.nodes)[0]);
@@ -287,4 +287,37 @@ async fn ch8_a_stop_answered_after_its_hook_gave_up_hands_nothing_over() {
         ask(&messages, "t1", false, 6, false).await,
         block("[from you]\none")
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn ch8_a_handover_the_conversation_holds_is_never_given_again() {
+    for next_stop in [true, false] {
+        let (messages, rail, typist, ctx) = mid_turn().await;
+        let one = messages.send(&ctx, note("one")).await.unwrap().id;
+        stop(&messages, "t1", false).await;
+        write_down(&messages, "<hook_prompt>[from you]\none</hook_prompt>");
+        if next_stop {
+            assert_eq!(stop(&messages, "t2", false).await, json!({}));
+        } else {
+            set_kind(&rail, Kind::Idle);
+            pass_the_grace().await;
+            crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        }
+        assert!(lock(&typist.typed).is_empty());
+        assert_eq!(status(&messages, one), (MessageStatus::Delivered, None));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn ch4_a_macs_sleep_ends_no_grace() {
+    let (messages, rail, typist, ctx) = mid_turn().await;
+    messages.send(&ctx, note("one")).await.unwrap();
+    stop(&messages, "t1", false).await;
+    set_kind(&rail, Kind::Idle);
+
+    typist
+        .now
+        .fetch_add(8 * 3_600_000, std::sync::atomic::Ordering::SeqCst);
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    assert!(lock(&typist.typed).is_empty());
 }

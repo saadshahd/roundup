@@ -70,7 +70,7 @@ const reopen = async (mode: "done" | "slow") => {
 
     for (let open = 1; open <= OPENS; open++) {
       try {
-        await browser("click", ".changes-icon");
+        await browser("click", ".rail-row[data-id=\"agent-1\"] .changes-icon");
         await until("!!document.querySelector('.changes-view .changes-side [data-key]')");
 
         if (mode === "done") await until(DRAWN);

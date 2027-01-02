@@ -50,6 +50,12 @@ pub(crate) fn cut(payload: &Value) -> Value {
             ("tool_name", SHORT),
         ],
     );
+    if let Some(words) = text(payload, "last_assistant_message") {
+        kept.insert(
+            "last_assistant_message".to_owned(),
+            Value::from(crate::stop_judge::model_input(words)),
+        );
+    }
     if let Some(cwd) = text(payload, "cwd")
         .filter(|cwd| cwd.len() <= PATH)
         .filter(|_| text(payload, "tool_name").is_some())
@@ -67,6 +73,12 @@ pub(crate) fn cut(payload: &Value) -> Value {
         kept.insert("tool_input".to_owned(), json!({ "command": heads }));
     }
     Value::Object(kept)
+}
+
+pub(super) fn last_words(payload: &Value) -> Option<&str> {
+    text(payload, "last_assistant_message")
+        .filter(|_| text(payload, "hook_event_name") == Some("Stop"))
+        .filter(|words| !words.is_empty())
 }
 
 pub(crate) fn read_stop(payload: &Value) -> StopRead {

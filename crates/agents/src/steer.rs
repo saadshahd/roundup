@@ -505,6 +505,7 @@ impl Agents {
             .on_state(here!(), move |state| match state.runs().slot(&target) {
                 Some(Slot::Running(run))
                     if run.side_channel_open()
+                        && !run.first().launch_prompt_due()
                         && !run.ended()
                         && !run.closing()
                         && !run.view().ended

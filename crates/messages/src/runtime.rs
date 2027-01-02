@@ -13,10 +13,6 @@ impl IdLabels {
         self.0.get(*id as usize)?.as_deref()
     }
 
-    pub(crate) fn contains_key(&self, id: &u32) -> bool {
-        self.get(id).is_some()
-    }
-
     pub(crate) fn insert(&mut self, id: u32, label: impl Into<std::borrow::Cow<'static, str>>) {
         let at = id as usize;
         if self.0.len() <= at {
@@ -90,7 +86,8 @@ pub(super) struct Inner {
     pub(super) events: Mutex<Option<rpc::Live>>,
     pub(super) touches: Arc<provenance::Touches>,
     pub(super) clock: Clock,
-    pub(super) opened: i64,
+    pub(super) opened: tokio::time::Instant,
+    pub(super) handed: Mutex<HashMap<u32, tokio::time::Instant>>,
     pub(super) fault: Fault,
     #[cfg(test)]
     pub(super) completed: tokio::sync::broadcast::Sender<&'static str>,
@@ -110,6 +107,7 @@ pub(super) struct Inner {
     pub(super) rested: Mutex<HashMap<String, store::Binding>>,
     pub(super) waiting: Mutex<IdLabels>,
     pub(super) urgent: Mutex<std::collections::BTreeSet<u32>>,
+    pub(super) restarting: Mutex<std::collections::HashSet<String>>,
     pub(super) inbox: std::sync::OnceLock<Arc<dyn NoteInbox>>,
     pub(super) rail: std::sync::OnceLock<Arc<dyn agents::RailRead>>,
 }
@@ -146,7 +144,8 @@ impl Messages {
             listener_started: std::sync::Once::new(),
             events: Mutex::new(Some(events)),
             touches: env.touches,
-            opened: (env.clock)(),
+            opened: tokio::time::Instant::now(),
+            handed: Mutex::default(),
             clock: env.clock,
             fault: env.fault,
             #[cfg(test)]
@@ -164,6 +163,7 @@ impl Messages {
             failures: Mutex::default(),
             waiting: Mutex::default(),
             urgent: Mutex::default(),
+            restarting: Mutex::default(),
             rail_changes: std::sync::atomic::AtomicU64::new(0),
             sweep_quiet: Mutex::new(None),
             rested: Mutex::default(),
@@ -180,6 +180,11 @@ impl Messages {
             return Err(Error::internal(
                 "could not reconcile recovered Message receivers",
             ));
+        }
+        for node in load_rail_nodes(&self.inner).await? {
+            if !ended(&node) {
+                delivery::end_left_restart(&self.inner, &node.id)?;
+            }
         }
         self.listen();
         Ok(())

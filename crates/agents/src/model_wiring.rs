@@ -246,14 +246,7 @@ impl Agents {
                 NodeKind::Workstream => START_DOOR_ACK_BOUND,
                 _ => RESUME_ACK_BOUND,
             };
-            self.resume_saved(
-                ctx,
-                id,
-                bound,
-                self.launcher.selected_permission_mode(id),
-                self.default_terminal_size(),
-            )
-            .await?;
+            self.relaunch(ctx, id, bound).await?;
         }
         Ok(())
     }

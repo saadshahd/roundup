@@ -29,6 +29,19 @@ impl Daemon {
             ));
         }
         let _gate = self.restarting.lock().await;
+        let id = p.id.clone();
+        let restarted = self.run_mode_restart(actor, p).await;
+        if let Some(messages) = self.sender.get() {
+            messages.leave_restart(&id);
+        }
+        restarted
+    }
+
+    async fn run_mode_restart(
+        &self,
+        actor: &Actor,
+        p: ModeRestartParams,
+    ) -> Result<RailNode, RpcError> {
         let nodes = self.rail().await?;
         let node = nodes
             .iter()
@@ -55,10 +68,15 @@ impl Daemon {
             .get()
             .ok_or_else(|| RpcError::internal("Messages unavailable"))?;
         let key = format!("mode:{}", p.request);
-        if messages.session_restart(&p.id, &key)?.is_none() {
+        let first_prompt = match messages.session_restart(&p.id, &key)? {
+            None => Some(node.mode_prompt()),
+            Some((prompt, SessionRestart::Reserved)) => Some(prompt),
+            Some(_) => None,
+        };
+        if let Some(first_prompt) = first_prompt {
             messages.take_over_restart(&p.id, &key).await?;
             messages
-                .reserve_restart(&p.id, &key, node.mode_prompt().as_deref())
+                .reserve_restart(&p.id, &key, first_prompt.as_deref())
                 .await?;
         }
         let (prompt, mut state) = messages

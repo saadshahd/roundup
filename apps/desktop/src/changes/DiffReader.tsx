@@ -19,7 +19,8 @@ import { changeAt, changeStarts, placeOf, revealerOf, sideName } from "./lines";
 import type { ChangeStart, LineSelection, Places } from "./lines";
 import { isLine, notable } from "./notes";
 import type { LineNote, Notes } from "./notes";
-import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead, unshownWhy } from "./fileState";
+import type { CompareRecord } from "@contracts/agent/CompareRecord";
+import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead, sameRevisions, unshownWhy } from "./fileState";
 import { annotate, drawDiff, gatheredNotes, lineAnnotations, renderedApart } from "./diffDraw";
 import { outdated } from "./diffDraw";
 import { isMark } from "./diffDraw";
@@ -89,10 +90,18 @@ const createChangeCursor = () => {
 
 type Draft = { comparison: FileComparison; selection: LineSelection; editing?: LineNote };
 
-const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () => void }, read: () => FileComparison | undefined, refocus: () => void) => {
+const createNoteField = (props: { editing?: LineNote | undefined; record?: CompareRecord | undefined; onEdited: () => void }, read: () => FileComparison | undefined, refocus: () => void) => {
   const [form, setForm] = createSignal<Draft>();
 
-  const edit = (note: LineNote | undefined) => { if (note && note.sent === undefined) setForm({ comparison: note.comparison, selection: note, editing: note }); };
+  const ownNote = (note: LineNote) => {
+    if (!props.record) return true;
+
+    const value = untrack(read);
+
+    return value !== undefined && sameRevisions(note.comparison, value);
+  };
+
+  const edit = (note: LineNote | undefined) => { if (note && note.sent === undefined && ownNote(note)) setForm({ comparison: note.comparison, selection: note, editing: note }); };
 
   createEffect(() => props.editing, edit);
 
@@ -111,7 +120,7 @@ const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () =
   return { form, edit, open, composer, close: () => { setForm(undefined); props.onEdited(); refocus(); } };
 };
 
-type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; from?: string | undefined; name?: string | undefined };
+type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; record?: CompareRecord | undefined; from?: string | undefined; name?: string | undefined };
 
 const createComparisonRead = (props: ReadProps) => {
   const { app, worktrees, owned } = useConnectedProject();
@@ -163,7 +172,7 @@ const createComparisonRead = (props: ReadProps) => {
 
   const from = createMemo(() => props.from);
 
-  const params = () => compareParams(props.id, props.path, props.to ?? "tree", props.group, from());
+  const params = () => compareParams(props.id, props.path, props.to ?? "tree", props.group, from(), props.record);
 
   const worktree = createMemo(() => worktrees.read(props.id));
 
@@ -178,7 +187,7 @@ const createComparisonRead = (props: ReadProps) => {
   const line = () => failure() === null ? unshownWhy(read()) : why() ?? { words: copy.fileUnread, retry: true };
 
   const retry = async () => {
-    if (props.group === undefined) return load(params());
+    if (props.group === undefined || props.record !== undefined) return load(params());
     stopLoading();
     setLoading(true);
     const next = await owned.refresh(props.id) ?? owned.read(props.id);
@@ -201,7 +210,7 @@ const createComparisonRead = (props: ReadProps) => {
   return { read, failure, line, setFailure, loading, updated, retry, reread: () => { redraw = true; load(params()); } };
 };
 
-export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; from?: string | undefined; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
+export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; from?: string | undefined; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; record?: CompareRecord | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
   const [selection, setSelection] = createSignal<LineSelection>({ side: "new", start: 1, end: 1 });
   const [focused, setFocused] = createSignal(false, { ownedWrite: true });
   const [placed, setPlaced] = createSignal(false);
@@ -257,7 +266,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
   let stamp = (_stamped: Partial<Stamped>) => {};
 
-  createEffect(() => ({ view: renderer(), lines: lineAnnotations(read(), notes(), composer(), spotted()), active: focused() }), ({ view, lines, active }) => {
+  createEffect(() => ({ view: renderer(), lines: lineAnnotations(read(), notes(), composer(), spotted(), props.record !== undefined), active: focused() }), ({ view, lines, active }) => {
     if (!view) return;
     annotate(view, lines, untrack(placed) ? untrack(selection) : undefined);
     sweep(new Set(lines.map(line => line.metadata)));
@@ -369,7 +378,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   });
 
   createEffect(() => props.keys, keys => keys?.({
-    at: () => ({ path: props.path, side: selection().side, line: selection().start }), outdated: note => outdated(note, read()), read: () => read(),
+    at: () => ({ path: props.path, side: selection().side, line: selection().start }), outdated: note => outdated(note, read(), props.record !== undefined), read: () => read(),
     focus: () => focusHost(), reload: () => reload(), reveal: () => revealNearest(), note: () => openNote(selection()), edit: () => edit(noteOnLine()),
     remove: () => { const note = noteOnLine();
 
@@ -392,7 +401,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
     },
   }));
 
-  const gathered = createMemo(() => gatheredNotes(read(), notes()));
+  const gathered = createMemo(() => gatheredNotes(read(), notes(), props.record !== undefined));
 
   const noteOnLine = () => {
     const at = selection();

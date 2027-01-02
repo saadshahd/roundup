@@ -85,3 +85,39 @@ fn dcl10a_reopen_after_a_refused_write_queues_the_fact_once() {
     let seen = Seen::open(dir.path()).unwrap();
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
 }
+
+#[test]
+fn a5482f_a_report_after_a_restart_is_told_though_revisions_start_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut nodes = rail();
+    let attempt = nodes[1].attempt().unwrap();
+    let mut told = |revision: &str, turn: u32, last: &str| {
+        nodes[1].door_mut().unwrap().status_revision = contracts::agent::Ordinal::parse(revision);
+        let mut from = sources(&nodes, &[], &[], &[]);
+        from.completed.insert(
+            "a".into(),
+            (format!("{attempt}:{turn}"), 10, 20, last.into()),
+        );
+        let pushes = Seen::open(dir.path()).unwrap().changed(&from);
+        pushes.iter().filter(|push| push.subagent() == "a").count()
+    };
+    assert_eq!(told("4", 1, "Part one is ready"), 1);
+    assert_eq!(told("2", 2, "Part two is ready"), 1);
+    assert_eq!(told("3", 2, "Part two is ready"), 0);
+}
+
+#[test]
+fn dcl10a_a_child_that_ended_with_the_last_daemon_is_no_news_at_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut nodes = rail();
+    let mut told = |revision: Option<&str>, kind, label: &str| {
+        let door = nodes[1].door_mut().unwrap();
+        door.status_revision = revision.and_then(contracts::agent::Ordinal::parse);
+        door.status = Some(status(kind, label));
+        let from = sources(&nodes, &[], &[], &[]);
+        let pushes = Seen::open(dir.path()).unwrap().changed(&from);
+        pushes.iter().filter(|push| push.subagent() == "a").count()
+    };
+    assert_eq!(told(Some("4"), Kind::Idle, "done"), 1);
+    assert_eq!(told(None, Kind::Done, "exited: terminal is gone"), 0);
+}

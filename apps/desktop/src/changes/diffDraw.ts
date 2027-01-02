@@ -3,7 +3,7 @@ import type { FileComparison } from "@contracts/agent/FileComparison";
 import type { Spot } from "@contracts/agent/Spot";
 import { layoutRested } from "../resize/motion";
 import { copy } from "./copy";
-import { sameRevisions } from "./fileState";
+import { revisionOfSide, sameRevisions } from "./fileState";
 import { sideName, sourceAt } from "./lines";
 import { hunkFunction } from "./modules";
 import type { LineSelection } from "./lines";
@@ -20,13 +20,15 @@ export const isMark = (metadata: Annotated): metadata is Spotted => "spotting" i
 
 export type Noted = { side: "old" | "new"; start: number; end: number; focused: boolean };
 
-export const outdated = (note: LineNote, value: FileComparison | undefined) => note.sent !== undefined && value !== undefined && !sameRevisions(note.comparison, value) && sourceAt(value, note) !== note.source;
+const ofPart = (note: LineNote, value: FileComparison, part: boolean) => !part || revisionOfSide(note.comparison.old) === revisionOfSide(value.old);
 
-const shown = (note: LineNote, value: FileComparison) => sameRevisions(note.comparison, value) || (note.sent !== undefined && note.comparison.newPath === value.newPath && !outdated(note, value));
+export const outdated = (note: LineNote, value: FileComparison | undefined, part = false) => note.sent !== undefined && value !== undefined && ofPart(note, value, part) && !sameRevisions(note.comparison, value) && sourceAt(value, note) !== note.source;
 
-export const lineAnnotations = (value: FileComparison | undefined, notes: readonly LineNote[], composer?: Composer, spots: readonly Spotted[] = []): DiffLineAnnotation<Annotated>[] => [
+const shown = (note: LineNote, value: FileComparison, part: boolean) => sameRevisions(note.comparison, value) || (note.sent !== undefined && note.comparison.newPath === value.newPath && ofPart(note, value, part) && !outdated(note, value, part));
+
+export const lineAnnotations = (value: FileComparison | undefined, notes: readonly LineNote[], composer?: Composer, spots: readonly Spotted[] = [], part = false): DiffLineAnnotation<Annotated>[] => [
   ...(composer ? [{ side: sideName(composer.side), lineNumber: composer.end, metadata: composer }] : []),
-  ...notes.flatMap((note): DiffLineAnnotation<LineNote>[] => value && shown(note, value) && note.id !== composer?.replacing ? [{ side: sideName(note.side), lineNumber: note.end, metadata: note }] : []),
+  ...notes.flatMap((note): DiffLineAnnotation<LineNote>[] => value && shown(note, value, part) && note.id !== composer?.replacing ? [{ side: sideName(note.side), lineNumber: note.end, metadata: note }] : []),
   ...spots.map((spot): DiffLineAnnotation<Spotted> => ({ side: sideName(spot.side), lineNumber: spot.end, metadata: spot })),
 ];
 
@@ -42,7 +44,7 @@ export const annotate = (view: VirtualizedFileDiff<Annotated>, lines: readonly D
   if (at) view.setSelectedLines({ side: sideName(at.side), start: at.start, end: at.end });
 };
 
-export const gatheredNotes = (value: FileComparison | undefined, notes: readonly LineNote[]) => value ? notes.filter(note => note.comparison.newPath === value.newPath && !shown(note, value)) : [];
+export const gatheredNotes = (value: FileComparison | undefined, notes: readonly LineNote[], part = false) => value ? notes.filter(note => note.comparison.newPath === value.newPath && ofPart(note, value, part) && !shown(note, value, part)) : [];
 
 const diffLook = (value: FileComparison, dark: boolean) => {
   const plain = value.status === "deleted";

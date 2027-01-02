@@ -334,3 +334,30 @@ fn na11639a_a_repainted_star_with_no_signal_since_reads_idle() {
     let mut a = reattached(Kind::Working);
     assert_eq!(a.title(20, "✳ Ready"), Some(Kind::Idle));
 }
+
+#[test]
+fn a5482f_a_turn_whose_start_no_daemon_heard_ends_as_a_turn_of_its_own() {
+    let mut a = Clocked::new();
+    a.adapter.observe(Observation::Finished(1));
+    a.adapter.observe(Observation::Restored(Status {
+        kind: Kind::Idle,
+        label: "idle".into(),
+        since: 40,
+        finished: "1".into(),
+        waiting: None,
+    }));
+    a.now.store(100, Ordering::SeqCst);
+    let stop = json!({
+        "hook_event_name": "Stop",
+        "prompt_id": "p2",
+        "last_assistant_message": "The second part is ready.",
+    });
+    let view = a.adapter.observe(Observation::Signal(stop.clone())).view;
+    let (turn, started, finished, text) = &*view.completed.unwrap();
+    assert_eq!(
+        (turn.as_str(), *started, *finished, text.as_str()),
+        ("2", 40, 100, "The second part is ready.")
+    );
+    let again = a.adapter.observe(Observation::Signal(stop)).view;
+    assert_eq!(again.finished, 2);
+}

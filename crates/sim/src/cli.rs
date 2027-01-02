@@ -1,3 +1,4 @@
+use crate::engine::Engine;
 use crate::fate::{Fault, Harm};
 use crate::flow::Scenario;
 use crate::isolate;
@@ -79,6 +80,8 @@ struct Place {
     at: Vec<u64>,
     #[arg(long)]
     fault: Vec<Harm>,
+    #[arg(long, value_delimiter = ',')]
+    team: Vec<Engine>,
 }
 
 impl Place {
@@ -95,6 +98,7 @@ impl Place {
             faults: faults.map(|(at, harm)| Fault { at, harm }).collect(),
             bin: self.bin,
             habits: self.habits,
+            team: self.team,
         }
     }
 }
@@ -109,8 +113,9 @@ fn report(request: &Request, outcome: &Outcome) {
         harms => harms,
     };
     println!(
-        "{} seed {} {}: {} orders, {} effects, {:.0} s played in {:.1} s, log {:016x}",
+        "{} {} seed {} {}: {} orders, {} effects, {:.0} s played in {:.1} s, log {:016x}",
         request.scenario.name(),
+        request.team_name(),
         request.seed,
         harms,
         outcome.orders,

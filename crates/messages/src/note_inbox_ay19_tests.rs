@@ -225,6 +225,34 @@ async fn ay19_a_failed_terminal_write_leaves_the_message_pending() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn hm1_a_waiting_message_keeps_one_delivery_row_however_often_it_is_retried() {
+    let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+    lock(&messages.inner.store)
+        .db
+        .execute(
+            "INSERT OR REPLACE INTO instruction_homes(agent,home) VALUES('agy-1',NULL)",
+            [],
+        )
+        .unwrap();
+    *lock(&typist.wait) = Some(agents::Wait::Draft);
+    let sent = messages.send(&ctx, note("hello")).await.unwrap();
+
+    for _ in 0..5 {
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    }
+
+    let rows: u32 = lock(&messages.inner.store)
+        .db
+        .query_row(
+            "SELECT count(*) FROM instruction_deliveries WHERE message=?1",
+            [sent.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(rows, 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn ay37_the_users_text_to_a_missing_channel_is_typed() {
     let (messages, _rail, typist, ctx) = idle_agy(Channel::Missing).await;
     typist
