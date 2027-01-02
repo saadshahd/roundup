@@ -114,7 +114,7 @@ enum DueKind {
     Settled {
         sent: bool,
         retry: bool,
-        orders: Vec<String>,
+        needed: Vec<String>,
     },
 }
 
@@ -180,7 +180,8 @@ pub(crate) async fn settle_doors(
         if door.kind != NodeKind::Workstream {
             continue;
         }
-        let stopped = door.status.as_ref().is_some_and(|s| s.kind == Kind::Done);
+        let stopped =
+            door.has_ended() && door.status.as_ref().is_some_and(|s| s.kind == Kind::Done);
         if stopped
             || door.is_busy()
             || !state.door_has_finished_child(&door.id)
@@ -193,7 +194,7 @@ pub(crate) async fn settle_doors(
             .chain(
                 children
                     .iter()
-                    .filter(|c| !c.is_end() && !state.undelivered().contains_key(&c.id))
+                    .filter(|c| !c.has_ended() && !state.undelivered().contains_key(&c.id))
                     .map(|c| c.id.as_str()),
             )
             .collect();
@@ -236,7 +237,10 @@ pub(crate) async fn settle_doors(
         }
         let marker = marker(&children);
         let mut jobs = Vec::new();
-        let mut orders = Vec::new();
+        let mut needed: Vec<String> = children
+            .iter()
+            .map(|child| format!("note-{}", child.id))
+            .collect();
         let mut open_err = false;
         for child in &children {
             let attempt = child
@@ -254,18 +258,18 @@ pub(crate) async fn settle_doors(
                 })
                 .await;
             match open {
-                Ok(true) => match stopped_by_door(agents, &child.id) {
-                    Ok(false) => {
-                        jobs.push(child.name.clone());
-                        orders.extend(agents.order_text(&child.id).await);
+                Ok(true) => {
+                    needed.extend(agents.order_text(&child.id).await);
+                    match stopped_by_door(agents, &child.id) {
+                        Ok(false) => jobs.push(child.name.clone()),
+                        Ok(true) => {}
+                        Err(err) => {
+                            log::warn!("settlement could not read how {} ended: {err}", child.id);
+                            open_err = true;
+                            break;
+                        }
                     }
-                    Ok(true) => {}
-                    Err(err) => {
-                        log::warn!("settlement could not read how {} ended: {err}", child.id);
-                        open_err = true;
-                        break;
-                    }
-                },
+                }
                 Ok(false) => {}
                 Err(err) => {
                     log::warn!("settlement could not read open Jobs: {err}");
@@ -305,7 +309,7 @@ pub(crate) async fn settle_doors(
         }
         found.push(Due {
             kind: DueKind::Settled {
-                orders,
+                needed,
                 sent: publishing.as_deref() == Some(&marker)
                     && state.has_settled_note(&door.id, &marker),
                 retry: publishing.as_deref() == Some(&marker),
@@ -342,7 +346,7 @@ pub(crate) async fn settle_doors(
             DueKind::Settled {
                 sent,
                 retry,
-                orders,
+                needed,
             } => {
                 if !sent {
                     match reader.load_state().await {
@@ -388,7 +392,7 @@ pub(crate) async fn settle_doors(
                     let mut settled = if holds_work {
                         None
                     } else {
-                        reader.settle_pads(&door, at, &orders)
+                        reader.settle_pads(&door, at, &needed)
                     };
                     if retry && settled.as_ref().is_none_or(|s| s.cleared.is_empty()) {
                         let since = store.pass_at(&door).unwrap_or(i64::MAX);

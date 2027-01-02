@@ -63,6 +63,8 @@ pub use agy::{
     quota_exhausted as agy_quota_exhausted,
 };
 pub use hooks::cut_payload;
+#[cfg(feature = "test-support")]
+pub mod engine_launch;
 mod id;
 mod launch_files;
 #[cfg(feature = "test-support")]
@@ -547,7 +549,7 @@ mod steer_error;
 mod steer_wait;
 mod stop_handover;
 mod terminal_guards;
-pub use stop_handover::{StopRead, StopTurn, stop_fields};
+pub use stop_handover::{StopRead, StopTurn, stop_fields, stop_turn};
 mod engines;
 mod inbox_reach;
 mod store;
@@ -565,7 +567,7 @@ mod github_fold;
 
 use door::{Scan, scan_interval_from_env};
 use ending::{Ending, RailPublication};
-pub use events::InboxObserver;
+pub use events::{InboxObserver, PromptObserver};
 use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
 pub use first_prompt::StallObserver;
 use rail_view::{agent_lock, cut_title, valid_explicit_order};

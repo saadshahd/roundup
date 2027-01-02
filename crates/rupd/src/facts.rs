@@ -36,16 +36,17 @@ impl Facts {
 
     fn ended_pending<'a>(&self, state: &'a DigestState, child: &'a DigestNode) -> Option<&'a str> {
         let door = self.door_of(state, child)?;
-        if !child
-            .status
-            .as_ref()
-            .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error))
+        if !Self::over(child)
             || state.has_agent_reported(&child.id, door)
             || self.ended.contains(&Self::ended_key(door, child))
         {
             return None;
         }
         Some(door)
+    }
+
+    fn over(child: &DigestNode) -> bool {
+        child.has_ended() || child.status.as_ref().is_some_and(|s| s.kind == Kind::Error)
     }
 
     fn ended_key(door: &str, child: &DigestNode) -> String {
@@ -171,12 +172,7 @@ impl Facts {
         let ended: HashSet<String> = state
             .nodes_in_order()
             .into_iter()
-            .filter(|child| {
-                child
-                    .status
-                    .as_ref()
-                    .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error))
-            })
+            .filter(|child| Self::over(child))
             .filter_map(|child| {
                 self.door_of(state, child)
                     .map(|door| Self::ended_key(door, child))

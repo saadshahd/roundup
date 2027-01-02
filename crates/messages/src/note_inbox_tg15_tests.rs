@@ -67,6 +67,8 @@ async fn tg16_a_retyped_message_reads_resent() {
     lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
     typist.late.store(true, Ordering::SeqCst);
     crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    typist.now.fetch_add(failure::TAKEN_UP_MS, Ordering::SeqCst);
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
     let listed = messages
         .list(
             &ctx,

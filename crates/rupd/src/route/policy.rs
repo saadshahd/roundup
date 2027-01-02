@@ -133,6 +133,10 @@ pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
 }
 
+pub(crate) fn queues_a_prompt(method: &str) -> bool {
+    method == "agent.prompt"
+}
+
 pub(crate) fn leaves_group(method: &str) -> bool {
     matches!(method, "rail.move" | "rail.remove" | "agent.stop")
 }

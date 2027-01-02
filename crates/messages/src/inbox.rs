@@ -100,6 +100,7 @@ pub(crate) async fn send(
     state: Inbox,
 ) -> Result<Plan, Error> {
     failure::forget_settled(inner)?;
+    crate::submitted::submit_left(inner, agent, at).await?;
     let (batch, session) = match load(inner, agent, at, pick, notes, state).await? {
         Ok(loaded) => loaded,
         Err(plan) => return Ok(plan),

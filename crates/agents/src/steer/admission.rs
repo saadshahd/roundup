@@ -8,6 +8,7 @@ pub(super) struct Admission {
     pub(super) text: String,
     pub(super) first: Option<String>,
     pub(super) verbatim: bool,
+    pub(super) message: bool,
     pub(super) record_attempt: Option<String>,
     pub(super) has_record: bool,
     pub(super) retry_enter: bool,
@@ -21,7 +22,40 @@ pub(super) type AdmittedWrite = (
     Option<Arc<Mutex<bool>>>,
 );
 
+const READS_PASTE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Shared {
+    fn reads_paste(&self, state: &crate::core::State<'_>, id: &str, terminal: &str) -> bool {
+        let engine = crate::rail::agent_id(id)
+            .and_then(|agent| state.rail().node(agent))
+            .ok()
+            .and_then(|node| node.engine());
+        models::adapter(engine.as_deref()) == Ok(models::Adapter::ClaudeCode)
+            || self.terminals.takes_paste(terminal)
+    }
+
+    pub(super) async fn wait_to_read_paste(self: &Arc<Self>, id: &str) {
+        let target = id.to_owned();
+        let output = self
+            .on_state(here!(), move |state| {
+                let terminal = match state.runs().slot(&target) {
+                    Some(Slot::Running(run)) if !run.ended() => run.terminal_id().to_owned(),
+                    _ => return None,
+                };
+                let output = state.shared().terminals.subscribe_output(&terminal).ok()?;
+                (!state.shared().reads_paste(state, &target, &terminal))
+                    .then_some((terminal, output))
+            })
+            .await;
+        let Some((terminal, mut output)) = output else {
+            return;
+        };
+        let reads = async {
+            while output.next().await.is_some() && !self.terminals.takes_paste(&terminal) {}
+        };
+        let _ = tokio::time::timeout(READS_PASTE_BOUND, reads).await;
+    }
+
     pub(super) fn admit(
         state: &crate::core::State<'_>,
         want: &Admission,
@@ -45,10 +79,8 @@ impl Shared {
                 _ => not_found(&want.name),
             }));
         };
-        if (run.relaunching() || run.resumed_cold() && !want.verbatim)
-            && want.first.is_none()
-            && !want.has_record
-        {
+        let cold = run.resumed_cold() && !want.verbatim && !want.message;
+        if (run.relaunching() || cold) && want.first.is_none() && !want.has_record {
             return Err(SteerError::Refused(PromptError::Busy {
                 id: want.id.clone(),
                 name: want.name.clone(),
@@ -90,6 +122,13 @@ impl Shared {
                     kind,
                 }));
             }
+        }
+        if want.first.is_none() && !shared.reads_paste(state, &want.id, run.terminal_id()) {
+            return Err(SteerError::Refused(PromptError::Busy {
+                id: want.id.clone(),
+                name: want.name.clone(),
+                kind: Kind::Working,
+            }));
         }
         if !want.verbatim
             && want.first.is_none()

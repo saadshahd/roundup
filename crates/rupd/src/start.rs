@@ -63,6 +63,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         .map_or_else(std::env::current_dir, |dir| Ok(PathBuf::from(dir)))?;
     let data = crate::data::data_dir()?;
     let path = rpc::socket_path()?;
+    let former = crate::data::lock_holder(&data, &project).map(|holder| holder.socket);
     let _project_lock = match crate::data::lock_project(&data, &project, &path, LOCK_WAIT) {
         Ok(lock) => lock,
         Err(err) => {
@@ -193,6 +194,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     if let Err(err) = daemon.start_phone().await {
         let _ = writeln!(io::stderr(), "rupd: phone access did not start: {err}");
     }
+    let former = former.filter(|former| *former != path && !retained.contains(former));
     for old in retained {
         if old == path {
             continue;
@@ -204,7 +206,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     daemon.save_drafts();
     daemon.delete_leftover_worktrees();
     daemon.resume_removals();
-    tokio::spawn(crate::drain::run(root, path.clone()));
+    tokio::spawn(crate::drain::run_after(root, path.clone(), former));
     if !attached {
         return crate::connection::serve_watched(listener, daemon, running).await;
     }

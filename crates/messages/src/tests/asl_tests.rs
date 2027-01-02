@@ -12,7 +12,7 @@ fn asl5_a_sleep_tells_the_parent_nothing() {
         let live = child.door_mut().unwrap();
         live.attempt = Ordinal::parse("1");
         live.status_revision = Ordinal::parse("1");
-        assert!(delivery::takes_now(&child));
+        assert!(delivery::takes_now(&child, false));
         let sources = |nodes| Sources {
             nodes,
             ..Default::default()
@@ -27,7 +27,7 @@ fn asl5_a_sleep_tells_the_parent_nothing() {
         asleep.ended_by = Some(EndedBy::Asleep);
         asleep.status.as_mut().unwrap().label = agents::ASLEEP.into();
         assert!(!delivery::ended(&child));
-        assert!(!delivery::takes_now(&child));
+        assert!(!delivery::takes_now(&child, false));
         assert!(seen.changed(&sources(&[door, child])).is_empty());
     }
 }

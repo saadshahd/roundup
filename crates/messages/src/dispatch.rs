@@ -157,6 +157,10 @@ impl Messages {
         self.store()?.list()
     }
 
+    pub fn replies(&self) -> Result<Vec<Message>, Error> {
+        self.store()?.replies()
+    }
+
     pub fn carry(&self, ids: &[u32], replacement: &str) -> Result<(), Error> {
         let mut store = self.store()?;
         for id in ids {

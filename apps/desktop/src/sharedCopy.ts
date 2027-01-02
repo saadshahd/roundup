@@ -181,6 +181,7 @@ export const copy = {
   saving: "Saving…",
   send: "Send",
   sending: "Sending…",
+  notSent: (why: string) => `Not sent: ${why}`,
   checking: "Checking…",
   waiting: "Waiting",
   copying: "Copying…",

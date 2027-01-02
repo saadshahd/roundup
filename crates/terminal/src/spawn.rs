@@ -8,6 +8,7 @@ pub struct Adopted {
     pub program: String,
     pub machine: Option<String>,
     pub draft: Draft,
+    pub found: bool,
 }
 
 pub(super) fn resume_after(path: &Path) -> u64 {
@@ -124,6 +125,7 @@ impl Terminals {
                 program: program_name(params.command.as_deref()),
                 machine: params.machine,
                 draft: Draft::Unknown,
+                found: true,
             };
             return self
                 .adopt(
@@ -169,6 +171,7 @@ impl Terminals {
                 program: program_name(params.command.as_deref()),
                 machine: params.machine,
                 draft: Draft::Clear,
+                found: false,
             },
             owner,
             number,
@@ -297,6 +300,7 @@ impl Terminals {
                 program: shell.program,
                 machine: None,
                 draft: Draft::Unknown,
+                found: true,
             };
             if self
                 .reattach(&shell.address, adopted, Some(shell.owner))
@@ -334,6 +338,7 @@ impl Terminals {
                     program: text("program").unwrap_or_else(|| "terminal".to_owned()),
                     machine: None,
                     draft: Draft::Unknown,
+                    found: true,
                 },
                 None,
                 number,
@@ -372,6 +377,7 @@ impl Terminals {
                 program: entry.info.program.clone(),
                 machine: handle.machine.clone(),
                 draft: handle.line.draft(),
+                found: true,
             },
         )))
     }
@@ -474,6 +480,7 @@ impl Terminals {
             None => writer,
         };
         let screen = Arc::new(Mutex::new(ScreenState::new(params.cols, params.rows)));
+        screen.locked("terminal screen lock")?.found = params.found;
         let log = Arc::clone(&screen.locked("terminal screen lock")?.log);
         let (ended, program_ended) = watch::channel(false);
         let (output, output_receiver) = broadcast::channel(OUTPUT_BACKLOG);
