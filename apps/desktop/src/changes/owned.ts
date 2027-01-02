@@ -74,16 +74,16 @@ export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Acc
 
   const endsBelow = (id: string, child: string) => descendantsOf(nodes(), id).some(node => node.id === child);
 
+  const turnEnded = (child: string) => {
+    for (const id of wanted.keys()) if (recordOf(id) && endsBelow(id, child)) void refresh(id);
+
+    if (wanted.has(child) && !recordOf(child)) void refresh(child);
+  };
+
   const stop = events.subscribe(event => {
-    if (event.name === "agent.status" && TURN_ENDS.includes(event.data.status.kind)) {
-      const child = event.data.id;
-
-      for (const id of wanted.keys()) if (recordOf(id) && endsBelow(id, child)) void refresh(id);
-    }
-
     if (event.name === "agent.toolCall" && event.data.call.state !== "running" && movesCheckout(event.data.call)) { if (wanted.has(event.data.id) || reads.has(event.data.id)) void refresh(event.data.id); }
     else if (event.name === "agent.toolCall" && (WRITING.has(event.data.call.tool) || PATHLESS.has(event.data.call.tool)) && event.data.call.state !== "running") { if (wanted.has(event.data.id)) void refresh(event.data.id); }
-    else if (event.name === "agent.status" && TURN_ENDS.includes(event.data.status.kind) && wanted.has(event.data.id) && !recordOf(event.data.id)) void refresh(event.data.id);
+    else if (event.name === "agent.status" && TURN_ENDS.includes(event.data.status.kind)) turnEnded(event.data.id);
   });
 
   onCleanup(stop);
