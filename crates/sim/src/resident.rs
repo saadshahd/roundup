@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::os::fd::AsRawFd;
+use std::path::Path;
 use std::sync::Mutex;
 
 static LOCKED: Mutex<BTreeSet<(String, usize, usize)>> = Mutex::new(BTreeSet::new());
@@ -28,18 +29,32 @@ pub(crate) fn lock(maps: &str) {
             continue;
         }
         let Ok(file) = File::open(path) else { continue };
-        unsafe {
-            let at = libc::mmap(
-                std::ptr::null_mut(),
-                length,
-                libc::PROT_READ,
-                libc::MAP_SHARED,
-                file.as_raw_fd(),
-                offset as i64,
-            );
-            if at != libc::MAP_FAILED {
-                libc::mlock(at, length);
-            }
+        lock_part(&file, offset, length);
+    }
+}
+
+pub(crate) fn lock_file(path: &Path) {
+    let Ok(file) = File::open(path) else { return };
+    let Ok(about) = file.metadata() else { return };
+    let mut locked = LOCKED.lock().expect("one thread runs the world");
+    let length = about.len() as usize;
+    if locked.insert((path.display().to_string(), 0, length)) {
+        lock_part(&file, 0, length);
+    }
+}
+
+fn lock_part(file: &File, offset: usize, length: usize) {
+    unsafe {
+        let at = libc::mmap(
+            std::ptr::null_mut(),
+            length,
+            libc::PROT_READ,
+            libc::MAP_SHARED,
+            file.as_raw_fd(),
+            offset as i64,
+        );
+        if at != libc::MAP_FAILED {
+            libc::mlock(at, length);
         }
     }
 }
