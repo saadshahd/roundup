@@ -109,6 +109,89 @@ mod scaling {
         }
     }
 
+    async fn lagged_rescan(notes: usize) -> (u64, usize, Vec<String>) {
+        use crate::auto_tests::{as_door, call, door, running_daemon};
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = Arc::new(running_daemon(dir.path()));
+        let door = door(&daemon).await;
+        for name in ["first", "second"] {
+            call(&daemon, "pad.create", json!({"name": name, "text": "x"})).await;
+            as_door(
+                &daemon,
+                &door,
+                "pad.need",
+                json!({"name": name, "kind": "read", "why": "read me"}),
+            )
+            .await;
+        }
+        let mut asked = 0;
+        for index in 0..notes {
+            let sent = as_door(
+                &daemon,
+                &door,
+                "message.send",
+                json!({"to": "you", "kind": "note", "body": format!("n{index}")}),
+            )
+            .await;
+            asked = sent["id"].as_u64().unwrap();
+        }
+        for _ in 0..2 {
+            call(
+                &daemon,
+                "message.send",
+                json!({"to": door, "kind": "note", "body": "picked", "replyTo": asked}),
+            )
+            .await;
+        }
+        let messages = daemon.sender.get().unwrap().clone();
+        let mut replies = 0;
+        let bytes = allocation_counter::measure(|| {
+            replies = messages.replies().unwrap().len();
+        })
+        .bytes_total;
+        daemon.start_pad_answer_clear();
+        for _ in 0..2_000 {
+            daemon.bus.emit(
+                contracts::Actor::user(),
+                contracts::EventData::TerminalChanged,
+            );
+        }
+        let cleared = Box::pin(crate::test_support::until_async(
+            std::time::Duration::from_secs(10),
+            "the lagged rescan clears both needs",
+            async || {
+                let pads = call(&daemon, "pad.list", json!({})).await;
+                let cleared: Vec<String> = pads
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|pad| pad["need"].is_null())
+                    .map(|pad| pad["name"].as_str().unwrap().to_owned())
+                    .collect();
+                (cleared.len() == 2).then_some(cleared)
+            },
+        ))
+        .await;
+        let mut cleared = cleared;
+        cleared.sort();
+        (bytes, replies, cleared)
+    }
+
+    #[tokio::test]
+    async fn cb8787l_a_lagged_answer_rescan_costs_the_same_at_100x_the_messages() {
+        let (small, small_replies, small_cleared) = lagged_rescan(2).await;
+        let (big, big_replies, big_cleared) = lagged_rescan(200).await;
+        assert_eq!(small_replies, 2);
+        assert_eq!(big_replies, small_replies, "the rescan reads non-replies");
+        assert_eq!(small_cleared, ["first", "second"]);
+        assert_eq!(big_cleared, small_cleared);
+        assert!(
+            big.abs_diff(small) * 10 <= small.max(1),
+            "rescan allocated {small} bytes at 1x and {big} at 100x"
+        );
+    }
+
     #[test]
     fn cb8787f_every_listed_pass_has_a_scaling_guard() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
