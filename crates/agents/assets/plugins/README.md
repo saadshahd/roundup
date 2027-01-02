@@ -6,8 +6,8 @@ file count and each plugin's version; `pack.py` writes it.
 `moo.json.gz` contains every tracked file
 under those seven directories, moo's native OpenCode plugin (`opencode/` and the root
 `package.json`) and the upstream MIT LICENSE. Tests are
-retained too. Every entry preserves its source UTF-8 bytes and Git executable
-mode, and records its Git blob and SHA-256. `inventory.tsv` exposes those records
+retained too. Every entry preserves its source bytes (text as itself, any other file,
+such as a picture, as base64) and Git executable mode, and records its Git blob and SHA-256. `inventory.tsv` exposes those records
 without decompressing the archive. `moo.sha256` pins the complete archive.
 
 Update to moo.md main, or reproduce a commit, without trusting working-tree edits:

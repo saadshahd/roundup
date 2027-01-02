@@ -5,6 +5,7 @@ pack.py                                   # moo.md main, from a fresh clone
 pack.py --source CHECKOUT --commit REV    # a commit of a local checkout
 """
 import argparse
+import base64
 import gzip
 import hashlib
 import json
@@ -15,6 +16,14 @@ import tempfile
 REPOSITORY = "https://github.com/saadshahd/moo.md"
 PLUGINS = ["hope", "hunch", "hold", "sound", "structure", "craft", "design"]
 EXTRA = ["opencode", "package.json", "LICENSE"]
+
+
+def packed_content(content):
+    """Text as itself, so the archive stays small and readable; any other bytes as base64."""
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"base64": base64.b64encode(content).decode()}
 
 
 def pack(source, rev, out):
@@ -30,7 +39,7 @@ def pack(source, rev, out):
         assert kind == "blob" and mode in ("100644", "100755"), row
         content = git("cat-file", "blob", blob)
         assets.append(dict(path=path, mode=int(mode[-3:], 8), sha256=hashlib.sha256(content).hexdigest(),
-                           blob=blob, content=content.decode("utf-8")))
+                           blob=blob, content=packed_content(content)))
     contents = {a["path"]: a["content"] for a in assets}
     versions = [(name, json.loads(contents[f"{name}/.claude-plugin/plugin.json"])["version"]) for name in PLUGINS]
     bundle = dict(repository=REPOSITORY, commit=commit, assets=assets)
