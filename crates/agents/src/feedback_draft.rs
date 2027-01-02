@@ -157,7 +157,7 @@ impl Agents {
                     .rail()
                     .feedback_record_now(&key, &tool, &call, &text)?;
                 if recorded {
-                    state.shared().announce_drafts([agent].into());
+                    state.announce_drafts([agent].into());
                 }
                 Ok(recorded)
             })
@@ -207,7 +207,7 @@ impl Agents {
                 call.engine = engine;
                 call.model = model;
                 state.rail().feedback_record(&key, &tool, &call, &text)?;
-                state.shared().announce_drafts([agent].into());
+                state.announce_drafts([agent].into());
                 Ok(())
             })
             .await
@@ -260,7 +260,7 @@ impl Agents {
                         agents.insert(pending.agent.clone());
                     }
                 }
-                state.shared().announce_drafts(agents);
+                state.announce_drafts(agents);
                 Ok(())
             })
             .await
@@ -292,7 +292,7 @@ impl Agents {
                 note.engine = node.engine();
                 note.model = node.model();
                 let draft = state.rail().feedback_note(tool.as_deref(), issue, &note)?;
-                state.shared().announce_drafts([agent].into());
+                state.announce_drafts([agent].into());
                 Ok(Drafted { draft })
             })
             .await
@@ -322,7 +322,7 @@ impl Agents {
             .on_state(here!(), move |state| -> Result<(), RpcError> {
                 let kept = state.rail().feedback_remove(&id)?;
                 if let Some(kept) = kept {
-                    state.shared().announce_drafts(Self::included(&kept.draft));
+                    state.announce_drafts(Self::included(&kept.draft));
                 }
                 Ok(())
             })
@@ -339,7 +339,7 @@ impl Agents {
                     .ok_or_else(|| RpcError::not_found(format!("feedback draft {id}")))?;
                 let agents = Self::included(&kept.draft);
                 state.shared().drafts.map().insert(id, kept);
-                state.shared().announce_drafts(agents);
+                state.announce_drafts(agents);
                 Ok(())
             })
             .await
@@ -357,7 +357,7 @@ impl Agents {
                     state.shared().drafts.map().insert(id, kept);
                     return Err(err.into());
                 }
-                state.shared().announce_drafts(Self::included(&kept.draft));
+                state.announce_drafts(Self::included(&kept.draft));
                 Ok(())
             })
             .await
@@ -368,7 +368,7 @@ impl Agents {
         self.shared
             .on_state(here!(), move |state| -> Result<Draft, RpcError> {
                 let merged = state.rail().feedback_merge(&ids)?;
-                state.shared().announce_drafts(Self::included(&merged));
+                state.announce_drafts(Self::included(&merged));
                 Ok(merged)
             })
             .await
@@ -384,18 +384,20 @@ impl Agents {
     }
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     pub(crate) fn announce_drafts(&self, agents: BTreeSet<String>) {
         for agent in agents {
             if crate::rail::agent_id(&agent).is_err() {
                 continue;
             }
             let drafts = self.rail().feedback_ids_of(&agent).unwrap_or_default();
-            self.bus.emit(
+            self.shared().bus.emit(
                 Actor::daemon(),
                 EventData::FeedbackDrafted { agent, drafts },
             );
         }
-        self.bus.emit(Actor::daemon(), EventData::RailChanged);
+        self.shared()
+            .bus
+            .emit(Actor::daemon(), EventData::RailChanged);
     }
 }
