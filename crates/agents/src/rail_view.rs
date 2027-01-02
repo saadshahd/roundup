@@ -594,8 +594,11 @@ impl Agents {
     }
 
     /// A8645g: the pin kept for Agent `wire`, `None` when it has none.
-    pub fn pin(&self, wire: &str) -> Result<Option<contracts::agent::Pin>, RpcError> {
-        Ok(self.shared.rail().pin(crate::rail::agent_id(wire)?)?)
+    pub async fn pin(&self, wire: &str) -> Result<Option<contracts::agent::Pin>, RpcError> {
+        let id = crate::rail::agent_id(wire)?;
+        self.shared
+            .on_state(here!(), move |state| Ok(state.rail().pin(id)?))
+            .await
     }
 
     /// A8646a: the latest verdict on each pin fact of Agent `wire`, `None` until a check.
@@ -626,17 +629,25 @@ impl Agents {
     }
 
     /// Resolve an Agent's current Rail name for prose, preserving storage failures.
-    pub fn rail_name(&self, wire: &str) -> Result<String, RpcError> {
-        Ok(self.shared.rail().name_or_gone(wire)?)
+    pub async fn rail_name(&self, wire: &str) -> Result<String, RpcError> {
+        let wire = wire.to_owned();
+        self.shared
+            .on_state(here!(), move |state| Ok(state.rail().name_or_gone(&wire)?))
+            .await
     }
 
-    pub fn former_holder(&self, name: &str) -> Option<RailNode> {
-        self.shared.rail().former_holder(name)
+    pub async fn former_holder(&self, name: &str) -> Option<RailNode> {
+        let name = name.to_owned();
+        self.shared
+            .on_state(here!(), move |state| state.rail().former_holder(&name))
+            .await
     }
 
     /// Preserve canonical Rail identities after their nodes leave the live tree.
-    pub fn rail_last_id(&self) -> Result<i64, RpcError> {
-        Ok(self.shared.rail().last_id()?)
+    pub async fn rail_last_id(&self) -> Result<i64, RpcError> {
+        self.shared
+            .on_state(here!(), |state| Ok(state.rail().last_id()?))
+            .await
     }
 
     /// D8: each running Agent with the pid of its program; an Agent that is not running has none.
