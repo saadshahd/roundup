@@ -4,7 +4,8 @@ use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
-use serde::Deserialize;
+use base64::Engine;
+use serde::{Deserialize, Deserializer, de::Error as _};
 use sha2::{Digest, Sha256};
 
 const REPOSITORY: &str = "https://github.com/saadshahd/moo.md";
@@ -54,7 +55,23 @@ pub(crate) struct Asset {
     pub(crate) path: String,
     pub(crate) mode: u32,
     pub(crate) sha256: String,
-    pub(crate) content: String,
+    #[serde(deserialize_with = "content_bytes")]
+    pub(crate) content: Vec<u8>,
+}
+
+fn content_bytes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Content {
+        Text(String),
+        Binary { base64: String },
+    }
+    match Content::deserialize(deserializer)? {
+        Content::Text(text) => Ok(text.into_bytes()),
+        Content::Binary { base64 } => base64::engine::general_purpose::STANDARD
+            .decode(base64)
+            .map_err(D::Error::custom),
+    }
 }
 
 #[derive(Deserialize)]
@@ -72,8 +89,8 @@ impl Source {
                 .iter()
                 .find(|a| a.path == path)
                 .ok_or_else(|| Error::Integrity(path.clone()))?;
-            let manifest: Manifest =
-                serde_json::from_str(&asset.content).map_err(|_| Error::Integrity(path.clone()))?;
+            let manifest: Manifest = serde_json::from_slice(&asset.content)
+                .map_err(|_| Error::Integrity(path.clone()))?;
             if manifest.name != name || manifest.version != version {
                 return Err(Error::Integrity(path));
             }
@@ -82,14 +99,17 @@ impl Source {
     }
 }
 
+fn unpack(packed: &[u8]) -> Result<Source, Error> {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(packed).read_to_end(&mut bytes)?;
+    serde_json::from_slice(&bytes).map_err(|e| Error::Integrity(e.to_string()))
+}
+
 pub(crate) fn source() -> Result<Source, Error> {
     if checksum(PACKED) != CHECKSUM.trim() {
         return Err(Error::Integrity("embedded moo.json.gz".into()));
     }
-    let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(PACKED).read_to_end(&mut bytes)?;
-    let source: Source =
-        serde_json::from_slice(&bytes).map_err(|e| Error::Integrity(e.to_string()))?;
+    let source = unpack(PACKED)?;
     if source.commit != PIN
         || source.repository != REPOSITORY
         || source.assets.len() != EXPECTED_ASSETS
@@ -103,7 +123,7 @@ pub(crate) fn source() -> Result<Source, Error> {
             .any(|c| !matches!(c, Component::Normal(_)))
             || !paths.insert(&asset.path)
             || !matches!(asset.mode, 0o644 | 0o755)
-            || checksum(asset.content.as_bytes()) != asset.sha256
+            || checksum(&asset.content) != asset.sha256
         {
             return Err(Error::Integrity(asset.path.clone()));
         }
@@ -206,7 +226,7 @@ pub(crate) fn files(
                 .next()
                 .is_some_and(|first| names.contains(&first))
         })
-        .map(|asset| (PathBuf::from(asset.path), asset.content.into_bytes()))
+        .map(|asset| (PathBuf::from(asset.path), asset.content))
         .collect())
 }
 
@@ -280,4 +300,58 @@ fn inventory(root: &Path, directory: &Path, files: &mut BTreeSet<String>) -> Res
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn q13_a_picture_in_a_plugin_is_packed_and_delivered_byte_for_byte() {
+        const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n\0\xff";
+        let run =
+            |command: &mut std::process::Command| assert!(command.status().unwrap().success());
+        let repo = tempfile::tempdir().unwrap();
+        for (name, version) in PLUGINS {
+            let folder = repo.path().join(name).join(".claude-plugin");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(
+                folder.join("plugin.json"),
+                format!(r#"{{"name":"{name}","version":"{version}"}}"#),
+            )
+            .unwrap();
+            std::fs::write(folder.join("icon.png"), PICTURE).unwrap();
+        }
+        for args in [
+            &["init", "--quiet"][..],
+            &["add", "."],
+            &["commit", "--quiet", "-m", "plugins"],
+        ] {
+            run(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args));
+        }
+        let out = tempfile::tempdir().unwrap();
+        run(std::process::Command::new("python3")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/plugins/pack.py"
+            ))
+            .arg("--source")
+            .arg(repo.path())
+            .arg("--out")
+            .arg(out.path()));
+
+        let source = unpack(&std::fs::read(out.path().join("moo.json.gz")).unwrap()).unwrap();
+        let delivered = tempfile::tempdir().unwrap();
+        write_and_validate(delivered.path(), &source.assets).unwrap();
+        assert_eq!(
+            std::fs::read(delivered.path().join("hope/.claude-plugin/icon.png")).unwrap(),
+            PICTURE
+        );
+    }
 }
