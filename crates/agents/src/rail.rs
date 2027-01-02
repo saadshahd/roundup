@@ -4,7 +4,6 @@
 
 mod alert;
 mod changes;
-pub(crate) use changes::{RecordFile, record_groups};
 mod closed;
 pub(crate) mod error;
 mod feedback;
@@ -22,7 +21,7 @@ mod settings;
 mod view;
 mod worktree_record;
 use crate::id::AgentId;
-pub(crate) use changes::{Keeper, Written};
+pub(crate) use changes::{Keeper, RecordFile, Written, record_groups};
 use error::StoreError;
 pub(crate) use feedback::Kept;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
