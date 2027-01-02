@@ -30,8 +30,9 @@ async fn o12_the_door_spawns_with_order_and_the_users_words() {
         .unwrap();
     let model = project.model.as_ref().unwrap();
     let result = model.tool_result("toolu_o12_spawn").await;
-    let spawned: contracts::agent::RailNode =
+    let spawned: serde_json::Value =
         serde_json::from_str(result["content"].as_str().unwrap()).unwrap();
+    let spawned_id = spawned["id"].as_str().unwrap().to_owned();
     let journal = model.journal();
     let typed = journal
         .iter()
@@ -47,12 +48,12 @@ async fn o12_the_door_spawns_with_order_and_the_users_words() {
         .0;
     assert_eq!(typed, TYPED);
     let stored = client
-        .request("agent.spawnPrompt", json!({"id": spawned.id}))
+        .request("agent.spawnPrompt", json!({"id": spawned_id}))
         .await
         .unwrap();
     assert_eq!(stored["prompt"], typed);
     let tree = project.rail_tree(&client).await;
-    let node = tree.iter().find(|node| node.id == spawned.id).unwrap();
+    let node = tree.iter().find(|node| node.id == spawned_id).unwrap();
     let order = serde_json::to_value(node).unwrap();
     assert_eq!(order["work"]["ask"], "Make the build pass on main.");
     assert_ne!(order["work"]["ask"], typed);
@@ -61,7 +62,7 @@ async fn o12_the_door_spawns_with_order_and_the_users_words() {
     loop {
         let kind = project
             .next(&mut client, |event| match event {
-                EventData::AgentStatus(status) if status.id == spawned.id => {
+                EventData::AgentStatus(status) if status.id == spawned_id => {
                     Some(status.status.kind)
                 }
                 _ => None,

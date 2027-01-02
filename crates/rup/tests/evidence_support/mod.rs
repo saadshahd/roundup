@@ -89,7 +89,11 @@ impl Evidence {
         daemon::poll_until("arrival observations", async || {
             let progress = self
                 .client
-                .request("message.progress", self.query())
+                .request("message.progress", {
+                    let mut query = self.query();
+                    query["order"] = true.into();
+                    query
+                })
                 .await
                 .unwrap();
             progress["results"]
