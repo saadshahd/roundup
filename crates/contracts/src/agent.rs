@@ -5,6 +5,7 @@ use specta::Type;
 
 use crate::common::Status;
 
+pub(crate) mod agent_id;
 mod order;
 mod order_schema;
 pub use order_schema::*;
@@ -126,6 +127,9 @@ pub type OperationKey = crate::Text<256, { crate::text::NONEMPTY }>;
     description = "A client key requests data-only removal; omission keeps irreversible removal's consent path."
 )]
 pub struct RemoveParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
@@ -531,6 +535,9 @@ pub struct RunParams {
     #[specta(optional, type = u16)]
     pub rows: Option<u16>,
 
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub command: Vec<String>,
     #[serde(default)]
@@ -541,6 +548,9 @@ pub struct RunParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "U7889c: run one of `id`'s printed commands in a shell the Agent owns.")]
 pub struct RunPrintedParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub command: String,
 }
@@ -551,6 +561,9 @@ pub struct RunPrintedParams {
     description = "What `agent.worktreeState` takes: the Agent, and whether the Daemon runs git whatever moved\nsince its last read (RWM1b). Removal sets it."
 )]
 pub struct WorktreeStateParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default)]
     #[specta(optional)]
@@ -559,6 +572,9 @@ pub struct WorktreeStateParams {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct NodeId {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
 }
 
@@ -647,6 +663,9 @@ pub struct ResumeParams {
     #[schemars(skip)]
     pub permission_mode: Option<PermissionMode>,
 
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = ResumeMode)]
@@ -658,6 +677,9 @@ pub struct ResumeParams {
     description = "A Steer: `text` sent to the running Agent `id` as its next prompt (H11)."
 )]
 pub struct PromptParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub text: String,
 }
@@ -693,6 +715,9 @@ pub struct StopReply {
     description = "A Signal for an Agent (a Claude Code hook payload); `report` (MC20) `<agent>:<seq>` is idempotent;\n`<agent>:<seq>+` is a Signal the Spool could not take: the Daemon holds it and applies it after report `<seq>` (A8473p)."
 )]
 pub struct SignalParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[specta(type = String)]
     pub attempt: Ordinal,
@@ -723,6 +748,9 @@ pub struct CapturedOrder {
     description = "O4, U2773c: replace the Order of Agent or Door `id`.\nWith `captured`, compare and replace atomically at execution. A mismatch is CONFLICT; a removed id is NOT_FOUND.\nOmit `captured` for an unconditional write."
 )]
 pub struct SetOrderParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[schemars(schema_with = "set_order_schema")]
     pub order: Order,
@@ -742,6 +770,9 @@ pub struct GroupParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "Re-parent and position a node. `parent: None` moves it to the root.")]
 pub struct MoveParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub parent: Option<String>,
     pub index: u32,
@@ -754,6 +785,9 @@ pub const MODE_PROMPT_MAX: usize = 4000;
     description = "A4452c: the user's saved prompt for a root Agent Mode; `None` or blank clears it."
 )]
 pub struct ModePromptParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
@@ -763,12 +797,18 @@ pub struct ModePromptParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "A5214b: `agent.saveAsMode`, the Mode's name.")]
 pub struct SaveAsModeParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub name: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct RenameParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub name: String,
 }
@@ -777,6 +817,9 @@ pub const STOPPED_LABEL: &str = "stopped";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct RegenerateNameParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
 }
 
@@ -929,6 +972,9 @@ pub enum RailVisibility {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct SetVisibilityParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub visibility: RailVisibility,
 }

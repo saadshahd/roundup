@@ -21,6 +21,9 @@ pub enum CompareTarget {
     description = "The Agent's changed-file list: the remote's main against its Worktree's `to` (U7672a)."
 )]
 pub struct ChangedFilesParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default)]
     #[specta(optional, type = CompareTarget)]
@@ -39,6 +42,9 @@ pub struct ChangedFilesParams {
     description = "Select one relative path in an Agent's Worktree (U2540a) and the `to` it is compared as. With\n`group` the path is read in that group's checkout instead, as Changes lists it (U7853a); an\nAgent with no Worktree is read only this way, and `to` stays `tree`."
 )]
 pub struct CompareFileParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub path: String,
     #[serde(default)]

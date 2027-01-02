@@ -141,6 +141,13 @@ impl Daemon {
     ) -> Result<Value, RpcError> {
         policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
         let inputs = agent_inputs(method);
+        for field in inputs.params() {
+            if let Some(value) = params.get_mut(*field)
+                && let Some(number) = value.as_u64()
+            {
+                *value = Value::String(number.to_string());
+            }
+        }
         if inputs == Inputs::StartDoor
             && let Some(id) = params.field("id").as_str()
         {
