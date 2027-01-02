@@ -5,6 +5,7 @@ import { copy } from "./copy";
 import type { OwnedChanges } from "@contracts/agent/OwnedChanges";
 import { agent, event, mode, node, NOW, workstream } from "../testing/nodes";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
+import { message } from "../testing/centreFixture";
 import { createFakeApp } from "../testing/fakeApp";
 import { ToastHost } from "../testing/toastHost";
 import { ChangesView } from "./ChangesView";
@@ -169,4 +170,43 @@ it("whc4d_a_sent_note_belongs_to_its_own_part", () => {
   expect(lineAnnotations(two, [note], undefined, [], true)).toHaveLength(1);
   expect(outdated(note, changed, true)).toBe(true);
   expect(outdated(note, partOf("b1", "a3", "edited\nsecond new\n"), true)).toBe(false);
+});
+
+it("whc4e_a_removed_part_is_not_read_for_its_notes", async () => {
+  let record = RECORD;
+  const { app } = await mountWith(id => id === "ws" ? record : { groups: [] });
+  let second = "a2";
+
+  app.handlers["agent.compareFile"] = ({ path, record: part }) => ({ ...COMPARISON, oldPath: path, newPath: path, old: { ...COMPARISON.old, revision: `${part?.before}` }, new: { ...COMPARISON.new, revision: part?.after === "a2" ? second : `${part?.after}`, text: part?.after === "a2" && second !== "a2" ? "rewritten\nrest\n" : COMPARISON.new.text } });
+  fireEvent.click(await within(rowOf("Release")).findByRole("button", { name: "1 changed file" }));
+  fireEvent.click(await treeRow("shared.ts"));
+  await screen.findByText("Bo in /w/b");
+  await waitFor(() => expect(vi.mocked(VirtualizedFileDiff).mock.calls.length).toBeGreaterThanOrEqual(2));
+  await settled();
+
+  const calls = vi.mocked(VirtualizedFileDiff).mock.calls;
+
+  calls[calls.length - 1]?.[0]?.onGutterUtilityClick?.({ side: "additions", start: 1, end: 1 });
+  fireEvent.input(await screen.findByLabelText(copy.note), { target: { value: "for Bo" } });
+  fireEvent.click(within(screen.getByRole("form", { name: copy.lineNote })).getByRole("button", { name: "Save" }));
+  app.handlers["message.send"] = params => message(1, { to: params.to, body: params.body });
+  fireEvent.click(await screen.findByRole("button", { name: /Send notes:/ }));
+  await openBatch();
+  await waitFor(() => expect(document.querySelector(".note-view")?.getAttribute("data-state")).toBe("sent"));
+
+  second = "a9";
+  app.emit(event({ name: "agent.toolCall", data: { id: "ws", call: { tool: "Write", arguments: "{}", state: "done", started: 0 } } }));
+  await waitFor(() => expect(document.querySelector(".note-view")?.getAttribute("data-state")).toBe("outdated"));
+
+  record = { groups: RECORD.groups.map(group => ({ ...group, files: [file("shared.ts", SHARED.slice(0, 1))] })) };
+  app.emit(event({ name: "agent.toolCall", data: { id: "ws", call: { tool: "Write", arguments: "{}", state: "done", started: 1 } } }));
+  await waitFor(() => expect(document.querySelectorAll(".module-part")).toHaveLength(0));
+  await settled();
+  expect(document.querySelector("[data-state=outdated]")).toBeNull();
+
+  second = "a2";
+  record = RECORD;
+  app.emit(event({ name: "agent.toolCall", data: { id: "ws", call: { tool: "Write", arguments: "{}", state: "done", started: 2 } } }));
+  await screen.findByText("Bo in /w/b");
+  await waitFor(() => expect(document.querySelector(".note-view")?.getAttribute("data-state")).toBe("sent"));
 });
