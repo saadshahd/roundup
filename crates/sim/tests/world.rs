@@ -215,6 +215,57 @@ fn probe() {
             let mut answer = [0; 5];
             timed(|| stream.read_exact(&mut answer).unwrap());
         }
+        "upgrade" => {
+            let open = || {
+                let db = rusqlite::Connection::open("upgrade.db").unwrap();
+                db.busy_timeout(Duration::from_secs(5)).unwrap();
+                db
+            };
+            let db = open();
+            db.execute_batch(
+                "PRAGMA journal_mode = WAL; CREATE TABLE t (n); INSERT INTO t VALUES (0);",
+            )
+            .unwrap();
+            let other = open();
+            let (go, gone) = mpsc::sync_channel(1);
+            let busy = thread(move || {
+                for () in gone {
+                    other.execute("UPDATE t SET n = n + 1", []).unwrap();
+                }
+            });
+            let refused = (0..500).filter(|_| {
+                go.send(()).unwrap();
+                let tx = db.unchecked_transaction().unwrap();
+                tx.query_row("SELECT n FROM t", [], |_| Ok(())).unwrap();
+                tx.execute("UPDATE t SET n = n + 1", []).is_err()
+            });
+            println!("> {}", refused.count());
+            drop(go);
+            busy.join().unwrap();
+        }
+        "terminal" => {
+            let line = nix::pty::openpty(None, None).unwrap();
+            thread(|| {
+                loop {
+                    wait(Duration::from_millis(1));
+                }
+            });
+            let mut slave = fs::File::from(line.slave);
+            let (heard, hear) = mpsc::channel();
+            thread(move || {
+                let mut line = [0; 8];
+                while slave.read(&mut line).is_ok() {
+                    heard.send(Instant::now()).unwrap();
+                }
+            });
+            let mut master = fs::File::from(line.master);
+            let late = (0..2_000).filter(|_| {
+                let typed = Instant::now();
+                master.write_all(b"go\n").unwrap();
+                hear.recv().unwrap() - typed >= Duration::from_millis(1)
+            });
+            println!("> {}", late.count());
+        }
         other => panic!("no probe {other}"),
     }
 }
@@ -634,4 +685,49 @@ fn sim11_a_program_without_the_shim_ends_the_run() {
     while clock.elapsed() < Duration::from_secs(5) {
         world.run_until(Some(world.clock().now() + HOUR));
     }
+}
+
+#[test]
+fn sim25_a_signal_that_the_caller_ignores_still_ends_a_program_of_the_world() {
+    if std::env::var_os("SIM_STAGE").is_none() {
+        unsafe { libc::signal(libc::SIGHUP, libc::SIG_IGN) };
+    }
+    if !isolate::enter_test(
+        "sim25_a_signal_that_the_caller_ignores_still_ends_a_program_of_the_world",
+    ) {
+        return;
+    }
+    let mine = unsafe { libc::signal(libc::SIGHUP, libc::SIG_DFL) };
+    assert_eq!(mine, libc::SIG_DFL);
+}
+
+#[test]
+fn sim31_another_thread_writes_between_the_read_and_the_write_of_a_transaction() {
+    if !isolate::enter_test(
+        "sim31_another_thread_writes_between_the_read_and_the_write_of_a_transaction",
+    ) {
+        return;
+    }
+    let refused = |shuffle| {
+        let mut world = World::new(&Config {
+            shuffle,
+            ..Config::default()
+        });
+        start(&mut world, "upgrade", &[]);
+        assert!(ends(&mut world).success(), "{:?}", printed(&world));
+        printed(&world)[0].parse::<u32>().unwrap()
+    };
+    assert_eq!(refused(0), 0);
+    assert!(refused(20_000) > 0);
+}
+
+#[test]
+fn sim32_what_is_typed_in_a_terminal_arrives_before_the_clock_moves() {
+    if !isolate::enter_test("sim32_what_is_typed_in_a_terminal_arrives_before_the_clock_moves") {
+        return;
+    }
+    let mut world = World::new(&Config::default());
+    start(&mut world, "terminal", &[]);
+    assert!(ends(&mut world).success(), "{:?}", printed(&world));
+    assert_eq!(printed(&world), ["0"]);
 }

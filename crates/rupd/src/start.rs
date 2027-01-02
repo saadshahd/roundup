@@ -63,7 +63,6 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         .map_or_else(std::env::current_dir, |dir| Ok(PathBuf::from(dir)))?;
     let data = crate::data::data_dir()?;
     let path = rpc::socket_path()?;
-    let former = crate::data::lock_holder(&data, &project).map(|holder| holder.socket);
     let _project_lock = match crate::data::lock_project(&data, &project, &path, LOCK_WAIT) {
         Ok(lock) => lock,
         Err(err) => {
@@ -71,6 +70,9 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
             std::process::exit(1)
         }
     };
+    let mut former = crate::data::lock_holder(&data, &project)
+        .map(|holder| holder.former)
+        .unwrap_or_default();
     crate::daemon_log::init(&data)?;
     agents::file_stream::open(data.join("file-event-id"));
     let observers = crate::Observers::from_env();
@@ -194,7 +196,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     if let Err(err) = daemon.start_phone().await {
         let _ = writeln!(io::stderr(), "rupd: phone access did not start: {err}");
     }
-    let former = former.filter(|former| *former != path && !retained.contains(former));
+    former.retain(|former| !retained.contains(former));
     for old in retained {
         if old == path {
             continue;

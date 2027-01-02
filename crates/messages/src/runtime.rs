@@ -88,6 +88,7 @@ pub(super) struct Inner {
     pub(super) clock: Clock,
     pub(super) opened: tokio::time::Instant,
     pub(super) handed: Mutex<HashMap<u32, tokio::time::Instant>>,
+    pub(super) queued: Mutex<HashMap<String, store::Binding>>,
     pub(super) fault: Fault,
     #[cfg(test)]
     pub(super) completed: tokio::sync::broadcast::Sender<&'static str>,
@@ -146,6 +147,7 @@ impl Messages {
             touches: env.touches,
             opened: tokio::time::Instant::now(),
             handed: Mutex::default(),
+            queued: Mutex::default(),
             clock: env.clock,
             fault: env.fault,
             #[cfg(test)]
@@ -176,6 +178,7 @@ impl Messages {
     pub async fn recover(&self) -> Result<(), Error> {
         let waiting = self.store()?.pending_urgent()?;
         lock(&self.inner.urgent).extend(waiting);
+        crate::submitted::settle_answered(&self.inner, None).await?;
         if !resync(&self.inner).await {
             return Err(Error::internal(
                 "could not reconcile recovered Message receivers",

@@ -2,6 +2,9 @@ use super::*;
 use crate::rail::error::StoreError;
 use rusqlite::{Connection, OptionalExtension, params};
 
+pub(super) const UNCONFIRMED: &str =
+    "roundup stopped before this was seen to arrive; read the Terminal before you send it again";
+
 pub(super) struct Store(pub(super) Connection);
 
 impl Store {
@@ -24,6 +27,10 @@ impl Store {
             [placement],
         )?;
         db.execute("UPDATE ask_parts SET state='failed',reason='roundup restarted before delivering this' WHERE state='placing' AND json_extract(placement,'$.kind')='routed'", [])?;
+        db.execute(
+            "UPDATE ask_parts SET state='failed' WHERE state='typed' AND reason IS NOT NULL",
+            [],
+        )?;
         Ok(Self(db))
     }
 
@@ -99,11 +106,12 @@ impl Store {
         })?;
         rows.map(|row| {
             let (text, placement, state, reason) = row?;
+            let state = serde_json::from_value(Value::String(state))?;
             Ok(Part {
                 text,
                 placement: serde_json::from_str(&placement)?,
-                state: serde_json::from_value(Value::String(state))?,
-                reason,
+                state,
+                reason: reason.filter(|_| state != State::Typed),
             })
         })
         .collect()

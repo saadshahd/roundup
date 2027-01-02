@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub const YOU: &str = "You";
+const UNCONFIRMED: &str = "typed once, never confirmed";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -73,8 +74,35 @@ pub fn judge(ledger: &Ledger, names: &BTreeMap<String, String>, shown: &Shown) -
     ledger
         .orders
         .iter()
-        .map(|order| rule(order, names, shown))
+        .map(|order| rule(ledger, order, names, shown))
         .collect()
+}
+
+fn shares_a_note(ledger: &Ledger, order: &Order, shown: &Shown) -> bool {
+    let Some(taken) = order.taken else {
+        return false;
+    };
+    let equal = |other: &&Order| {
+        other.wait.is_some()
+            && (&other.to, other.project) == (&order.to, order.project)
+            && other.wait.as_ref().map(|wait| &wait.names)
+                == order.wait.as_ref().map(|wait| &wait.names)
+    };
+    let mut others = ledger.orders.iter().filter(equal);
+    let read = others.any(|other| other.reached.iter().any(|reach| reach.at > taken));
+    let listed = shown.messages.as_array().into_iter().flatten();
+    let repeats = listed.filter(|message| {
+        let note = message["body"]
+            .as_str()
+            .and_then(|body| body.strip_prefix("[wake]"));
+        message["reason"] == "repeat of last inbox entry"
+            && message["project"] == order.project
+            && note.is_some_and(|note| order.is_named_in(note))
+    });
+    let orders = ledger.orders.iter().filter(equal);
+    let unread = orders
+        .filter(|other| other.accepted() && other.taken_back.is_none() && other.reached.is_empty());
+    read && unread.count() <= repeats.count()
 }
 
 pub fn stuck(ledger: &Ledger, shown: &Shown) -> Vec<String> {
@@ -152,7 +180,12 @@ fn stopped_unbegun(node: &Value) -> bool {
     node["status"]["label"] == "stopped" && node["has_conversation"] != true
 }
 
-fn rule(order: &Order, names: &BTreeMap<String, String>, shown: &Shown) -> Finding {
+fn rule(
+    ledger: &Ledger,
+    order: &Order,
+    names: &BTreeMap<String, String>,
+    shown: &Shown,
+) -> Finding {
     let stray = order.reached.iter().find(|reach| {
         order.kind != Kind::First
             && names
@@ -204,6 +237,13 @@ fn rule(order: &Order, names: &BTreeMap<String, String>, shown: &Shown) -> Findi
             format!("roundup shows it as dropped: {}", plain(reason)),
         );
     }
+    if let Some(message) = message
+        && message["status"] == "pending"
+        && (message["waiting"] == UNCONFIRMED
+            || node(&shown.tree, &order.to).is_some_and(|row| row["unreachable"] == UNCONFIRMED))
+    {
+        return finding(Verdict::Told, format!("roundup shows it as {UNCONFIRMED}"));
+    }
     if let Some(part) = ask_of(order, &shown.asks)
         && ["failed", "dropped", "waiting"].contains(&part["state"].as_str().unwrap_or_default())
     {
@@ -235,6 +275,12 @@ fn rule(order: &Order, names: &BTreeMap<String, String>, shown: &Shown) -> Findi
     }
     if let Some(open) = order.wait.as_ref().and_then(|wait| still_open(wait, shown)) {
         return finding(Verdict::Ok, open);
+    }
+    if order.kind == Kind::Wake && shares_a_note(ledger, order, shown) {
+        return finding(
+            Verdict::Ok,
+            "an equal note, read after the request, stands for it",
+        );
     }
     if order.accepted() {
         let ask = ask_of(order, &shown.asks).map(|part| {
@@ -369,6 +415,18 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn sim16_a_note_roundup_calls_unconfirmed_is_told() {
+        let mut note = message("pending");
+        note.messages[0]["waiting"] = "the receiver is busy".into();
+        assert_eq!(verdict(Kind::Note, &[], &note), Verdict::Lost);
+        note.messages[0]["waiting"] = UNCONFIRMED.into();
+        assert_eq!(verdict(Kind::Note, &[], &note), Verdict::Told);
+        note.messages[0]["waiting"] = Value::Null;
+        note.tree = json!([{"id": "2", "name": "Ada", "unreachable": UNCONFIRMED}]);
+        assert_eq!(verdict(Kind::Note, &[], &note), Verdict::Told);
     }
 
     #[test]
@@ -508,6 +566,23 @@ mod tests {
         assert!(findings.iter().all(|found| found.verdict == Verdict::Ok));
         ledger.reach(Duration::ZERO, ("1", "Lead"), "as a note", WOKEN);
         assert_eq!(ledger.orders[orders[0]].reached.len(), 2);
+    }
+
+    #[test]
+    fn sim19_a_wake_closed_as_a_repeat_came_only_with_an_equal_note_read_after_the_request() {
+        for (read, verdict) in [(1, Verdict::Lost), (3, Verdict::Ok)] {
+            let mut ledger = Ledger::default();
+            wake(&mut ledger, 1);
+            let second = wake(&mut ledger, 2);
+            ledger.orders[second].taken = Some(Duration::from_secs(2));
+            let lead = ("1", "Lead");
+            ledger.reach(Duration::from_secs(read), lead, "as a note", WOKEN);
+            let mut later = shown(json!([{"project": 0, "to": "1", "body": WOKEN,
+                "status": "delivered", "reason": "repeat of last inbox entry"}]));
+            later.wall = 5 * 60_000;
+            let found = judge(&ledger, &BTreeMap::new(), &later);
+            assert_eq!(found[second].verdict, verdict, "read at {read} s");
+        }
     }
 
     #[test]

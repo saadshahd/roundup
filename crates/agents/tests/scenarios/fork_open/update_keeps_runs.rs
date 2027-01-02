@@ -309,6 +309,22 @@ async fn ukr7_a_first_order_in_the_launch_is_matched_after_a_reopen() {
 }
 
 #[tokio::test]
+async fn a5717d_a_first_order_opens_the_input_after_a_crash_in_the_start() {
+    for (order, admitted) in [(Some("build it"), true), (None, false)] {
+        let f = Fixture::running(LAUNCHES);
+        let id = f.spawn(None, order).await.unwrap().base.id;
+        let path = f.dir.path().join("owners").join(format!("{id}.json"));
+        let mut stored = record(&f, &id);
+        stored["input_started"] = false.into();
+        std::fs::write(&path, stored.to_string()).unwrap();
+
+        let f = f.reopen_over_core();
+        assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+        assert_eq!(f.agents.input_started(&id).await, admitted);
+    }
+}
+
+#[tokio::test]
 async fn a8473l_a_saved_starting_status_resolves_to_idle_on_reattach() {
     let f = Fixture::running(LAUNCHES);
     let id = f.spawn(None, None).await.unwrap().base.id;

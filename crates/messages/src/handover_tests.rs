@@ -336,8 +336,15 @@ async fn tg20_a_typed_message_the_conversation_holds_is_never_typed_again() {
 #[tokio::test(start_paused = true)]
 async fn tg20_a_prompt_typed_by_hand_is_looked_up_by_the_lead_in_too() {
     let lead_in = agents::claude_code::LEAD_IN;
-    for (stored, taken) in [(format!("{lead_in}yes"), true), ("yes".to_owned(), false)] {
+    for (stored, inbox, taken) in [
+        (format!("{lead_in}yes"), false, true),
+        (format!("{lead_in}yes"), true, true),
+        ("yes".to_owned(), false, false),
+    ] {
         let (messages, rail, typist, _ctx) = idle_agy(Channel::Up).await;
+        typist
+            .inbox
+            .store(inbox, std::sync::atomic::Ordering::SeqCst);
         transcript(&messages);
         let user = Actor::user();
         messages
@@ -362,6 +369,72 @@ async fn tg20_a_prompt_typed_by_hand_is_looked_up_by_the_lead_in_too() {
         } else {
             assert_eq!(typed, ["[from you, resent]\nyes"]);
         }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn tg21_a_prompt_answered_yes_that_the_engine_never_wrote_down_is_given_again() {
+    let again = "[from you, resent]\nyes";
+    for (inbox, kept, ended, restarted, given) in [
+        (false, None, false, false, vec![again]),
+        (false, None, false, true, vec![again]),
+        (true, None, false, false, vec!["yes"]),
+        (
+            false,
+            Some("Follow this instruction: yes"),
+            false,
+            false,
+            vec![],
+        ),
+        (
+            false,
+            Some("Follow this instruction: yes"),
+            false,
+            true,
+            vec![],
+        ),
+        (false, None, true, false, vec![]),
+    ] {
+        let (messages, rail, typist, _ctx) = idle_agy(Channel::Up).await;
+        typist
+            .inbox
+            .store(inbox, std::sync::atomic::Ordering::SeqCst);
+        transcript(&messages);
+        let user = Actor::user();
+        for text in ["earlier", "yes"] {
+            messages
+                .record_typed_prompt(&user, "agy-1", text)
+                .await
+                .unwrap();
+            messages.confirm_submitted("agy-1", text).await;
+            messages.answer_typed_prompt(&user, "agy-1", text);
+        }
+        if !inbox {
+            crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        }
+        if let Some(text) = kept {
+            write_down(&messages, text);
+        }
+        if ended {
+            stop(&messages, "t1", false).await;
+        }
+        if restarted {
+            set_kind(&rail, Kind::Done);
+            let terminal = lock(&rail.nodes)[0].door_mut().unwrap().terminal_id.take();
+            messages.recover().await.unwrap();
+            messages.confirm_submitted("agy-1", "yes").await;
+            let waits = lock(&messages.inner.store)
+                .list_pending_to("agy-1")
+                .unwrap();
+            assert_eq!(waits.len(), given.len());
+            lock(&rail.nodes)[0].door_mut().unwrap().terminal_id = terminal;
+        }
+
+        next_attempt(&rail);
+        crate::delivery::on_status(&messages.inner, "agy-1", "2", "1", Kind::Idle).await;
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+
+        assert_eq!(*lock(&typist.typed), given);
     }
 }
 

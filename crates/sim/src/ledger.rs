@@ -65,6 +65,7 @@ pub struct Order {
     pub maybe_taken_back: bool,
     pub takes_place: bool,
     pub since: Option<u64>,
+    pub taken: Option<Duration>,
     pub wait: Option<Wait>,
 }
 
@@ -95,6 +96,20 @@ impl Order {
         reply["id"].as_str()
     }
 
+    pub fn is_named_in(&self, note: &str) -> bool {
+        let lines = note.lines().take_while(|line| !line.starts_with('['));
+        let mut named: Vec<&str> = lines
+            .filter(|line| !line.starts_with(' '))
+            .filter_map(|line| line.split_once(" is ").map(|(name, _)| name))
+            .collect();
+        named.sort_unstable();
+        self.wait.as_ref().is_some_and(|wait| {
+            let mut names: Vec<&str> = wait.names.iter().map(String::as_str).collect();
+            names.sort_unstable();
+            names == named
+        })
+    }
+
     fn refused(&self) -> bool {
         self.answers
             .iter()
@@ -122,6 +137,7 @@ impl Ledger {
             maybe_taken_back: false,
             takes_place: false,
             since: None,
+            taken: None,
             wait: None,
         });
         self.orders.len() - 1
@@ -153,6 +169,7 @@ impl Ledger {
     pub fn answer(&mut self, id: OrderId, answer: Answer, at: Duration, wall: u64) {
         if let Answer::Accepted(reply) = &answer {
             self.orders[id].since.get_or_insert(wall);
+            self.orders[id].taken.get_or_insert(at);
             if let Some(wait) = &mut self.orders[id].wait {
                 let minutes = if reply["fired"] == true {
                     0
@@ -272,18 +289,8 @@ impl Ledger {
 
     fn woken(&self, name: &str, text: &str, found: &mut Vec<OrderId>) {
         for note in text.split("[wake]").skip(1) {
-            let lines = note.lines().take_while(|line| !line.starts_with('['));
-            let mut named: Vec<&str> = lines
-                .filter(|line| !line.starts_with(' '))
-                .filter_map(|line| line.split_once(" is ").map(|(name, _)| name))
-                .collect();
-            named.sort_unstable();
             found.extend(self.meant(name, found, |order| {
-                order.wait.as_ref().is_some_and(|wait| {
-                    let mut names: Vec<&str> = wait.names.iter().map(String::as_str).collect();
-                    names.sort_unstable();
-                    order.to == name && names == named
-                })
+                order.to == name && order.is_named_in(note)
             }));
         }
     }

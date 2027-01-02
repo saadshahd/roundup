@@ -74,6 +74,9 @@ pub trait NoteInbox: Send + Sync {
     async fn stored(&self, _agent: &str, _message: u32) -> Option<Stored> {
         None
     }
+    async fn queue_waits(&self, _agent: &str) -> bool {
+        false
+    }
     async fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
@@ -193,6 +196,10 @@ impl NoteInbox for agents::Agents {
         agents::Agents::stored(self, agent, message).await
     }
 
+    async fn queue_waits(&self, agent: &str) -> bool {
+        agents::Agents::queue_waits(self, agent).await
+    }
+
     async fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
         agents::Agents::read_stop(self, agent, attempt, payload).await
     }
@@ -201,9 +208,6 @@ impl NoteInbox for agents::Agents {
         agents::Agents::take_preface(self, agent).await
     }
 }
-
-const QUEUE_WAITS: &str = "[from rupd]\nYour last run ended before you read a Message that waits in \
-your queue. You get it next, so there is nothing to do for this line.";
 
 struct TypedGuard<'a> {
     set: &'a Mutex<crate::runtime::IdSet>,
@@ -424,10 +428,12 @@ pub(crate) async fn deliver_typed(
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
     crate::handover::settle_unanswered(inner, agent, at.0).await?;
-    crate::submitted::settle_written_down(inner, agent).await?;
-    crate::submitted::submit_left(inner, agent, at).await?;
+    submitted::settle_answered(inner, Some((agent, at.0))).await?;
+    submitted::settle_written_down(inner, agent).await?;
+    submitted::submit_left(inner, agent, at).await?;
     let notes = load_typed_queue(inner, agent, at, pick).await?;
     if notes.is_empty() {
+        submitted::wake_queue(inner, agent, at).await;
         return Ok(());
     }
     let Some((empty_ids, mut pieces)) = render_typed_batch(inner, &notes).await? else {
@@ -514,13 +520,14 @@ pub(crate) async fn deliver_typed(
         if matches!(handed_over, Handover::Typed) {
             match inbox.stored(agent, *id).await {
                 Some(Stored::Read) => handed_over = Handover::Delivered,
-                Some(Stored::Waiting) => QUEUE_WAITS.clone_into(text),
+                Some(Stored::Waiting) => submitted::QUEUE_WAITS.clone_into(text),
                 None => {}
             }
         }
         match handed_over {
             Handover::Typed => break,
             Handover::Delivered => {
+                lock(&inner.queued).insert(agent.to_owned(), at);
                 landed(inner, inbox.as_ref(), agent, &notes, &[*id]).await;
                 handed += 1;
             }

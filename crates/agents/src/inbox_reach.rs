@@ -28,6 +28,7 @@ impl Agents {
 
     pub async fn transcript_end(&self, id: &str) -> Option<contracts::message::TranscriptEnd> {
         let agent = crate::rail::agent_id(id).ok()?;
+        let followed = self.shared.events.inbox.transcript(id);
         let (adapter, conversation) = self
             .shared
             .on_state(crate::core::here!(), move |state| {
@@ -45,7 +46,8 @@ impl Agents {
                         crate::codex::session_file(var, &conversation).ok()??
                     }
                     models::Adapter::Agy => crate::agy::transcript(var, &conversation)?,
-                    models::Adapter::OpenCode | models::Adapter::ClaudeCode => return None,
+                    models::Adapter::ClaudeCode => followed?,
+                    models::Adapter::OpenCode => return None,
                 };
                 let bytes = std::fs::metadata(&file).ok()?.len();
                 Some(contracts::message::TranscriptEnd {
@@ -57,9 +59,24 @@ impl Agents {
     }
 
     pub async fn stored(&self, id: &str, message: u32) -> Option<crate::Stored> {
+        let session = self.opencode_session(id).await?;
+        crate::lane::unlaned()
+            .blocking(move || opencode::stored(&|name| std::env::var_os(name), &session, message))
+            .await
+    }
+
+    pub async fn queue_waits(&self, id: &str) -> bool {
+        let Some(session) = self.opencode_session(id).await else {
+            return false;
+        };
+        crate::lane::unlaned()
+            .blocking(move || opencode::queue_waits(&|name| std::env::var_os(name), &session))
+            .await
+    }
+
+    async fn opencode_session(&self, id: &str) -> Option<String> {
         let agent = crate::rail::agent_id(id).ok()?;
-        let session = self
-            .shared
+        self.shared
             .on_state(crate::core::here!(), move |state| {
                 let rail = state.rail();
                 let engine = rail.node(agent).ok()?.engine();
@@ -67,9 +84,6 @@ impl Agents {
                 (models::adapter(engine.as_deref()) == Ok(models::Adapter::OpenCode))
                     .then_some(session)
             })
-            .await?;
-        crate::lane::unlaned()
-            .blocking(move || opencode::stored(&|name| std::env::var_os(name), &session, message))
             .await
     }
 }

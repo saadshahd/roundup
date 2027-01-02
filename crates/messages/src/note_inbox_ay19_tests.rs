@@ -13,24 +13,34 @@ pub(super) struct Typist {
     pub(super) plugin: Mutex<std::collections::VecDeque<Handover>>,
     pub(super) handed: Mutex<Vec<(u32, String)>>,
     pub(super) stored: Mutex<Option<Stored>>,
+    pub(super) queue_waits: std::sync::atomic::AtomicBool,
     pub(super) wait: Mutex<Option<agents::Wait>>,
     pub(super) enters: std::sync::atomic::AtomicUsize,
     pub(super) dir: std::path::PathBuf,
     pub(super) clears: std::sync::atomic::AtomicUsize,
     pub(super) idle: Mutex<Option<i64>>,
     pub(super) keys: tokio::sync::Notify,
+    pub(super) inbox: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait]
 impl NoteInbox for Typist {
     async fn has_inbox(&self, _: &str) -> bool {
-        false
+        self.inbox.load(std::sync::atomic::Ordering::SeqCst)
     }
-    async fn check(&self, _: &str) -> Inbox {
-        Inbox::Missing
+    async fn check(&self, agent: &str) -> Inbox {
+        if self.has_inbox(agent).await {
+            Inbox::Ok
+        } else {
+            Inbox::Missing
+        }
     }
-    async fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
-        Err(Inbox::Missing)
+    async fn write(&self, agent: &str, entries: &[Entry]) -> Result<(), Inbox> {
+        if !self.has_inbox(agent).await {
+            return Err(Inbox::Missing);
+        }
+        lock(&self.typed).extend(entries.iter().map(|entry| entry.text.clone()));
+        Ok(())
     }
     async fn reads_input(&self, _: &str) -> bool {
         self.reads.load(std::sync::atomic::Ordering::SeqCst)
@@ -109,6 +119,9 @@ impl NoteInbox for Typist {
     async fn stored(&self, _: &str, _: u32) -> Option<Stored> {
         *lock(&self.stored)
     }
+    async fn queue_waits(&self, _: &str) -> bool {
+        self.queue_waits.load(std::sync::atomic::Ordering::SeqCst)
+    }
     async fn read_stop(&self, _: &str, _: &str, payload: &Value) -> agents::StopRead {
         let continued = payload.get("stop_hook_active").and_then(Value::as_bool);
         match (payload.get("turn_id").and_then(Value::as_str), continued) {
@@ -147,12 +160,14 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         handed: Mutex::default(),
         reads: false.into(),
         stored: Mutex::default(),
+        queue_waits: false.into(),
         wait: Mutex::default(),
         enters: 0.into(),
         dir: tempfile::tempdir().unwrap().keep(),
         clears: 0.into(),
         idle: Mutex::new(Some(i64::MAX)),
         keys: tokio::sync::Notify::new(),
+        inbox: std::sync::atomic::AtomicBool::new(false),
     });
     let (messages, ctx) = open(&rail, &typist);
     (messages, rail, typist, ctx)
@@ -318,4 +333,20 @@ async fn ap2b_a_receiver_at_done_with_its_program_running_takes_its_messages() {
     let sent = messages.send(&ctx, note("gone")).await;
     assert_eq!(lock(&typist.typed).len(), 2, "its program is gone");
     assert!(sent.is_err_and(|err| err.to_string().contains("no Terminal is attached")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn u6296b_a_stopped_agent_whose_program_still_runs_is_not_typed_to() {
+    for channel in [Channel::Up, Channel::Missing] {
+        let (messages, rail, typist, ctx) = idle_agy(channel).await;
+        {
+            let mut nodes = lock(&rail.nodes);
+            let status = nodes[0].door_mut().unwrap().status.as_mut().unwrap();
+            (status.kind, status.label) = (Kind::Done, contracts::agent::STOPPED_LABEL.into());
+        }
+        let sent = messages.send(&ctx, note("hello")).await.unwrap();
+        assert!(lock(&typist.typed).is_empty());
+        assert_eq!(sent.status, MessageStatus::Pending);
+        assert_eq!(sent.waiting.as_deref(), Some(failure::RECEIVER_STOPPED));
+    }
 }

@@ -59,8 +59,10 @@ fn rd11831d_only_a_session_that_opencode_holds_can_be_resumed() {
         assert_eq!(has_session(&var, "ses_one"), Some(true), "{table}");
         assert_eq!(has_session(&var, "ses_two"), Some(false), "{table}");
     }
-    let (_home, var) = store_with("other", &[]);
+    let (home, var) = store_with("other", &[]);
     assert_eq!(has_session(&var, "ses_one"), None);
+    std::fs::remove_file(home.path().join("opencode/opencode.db")).unwrap();
+    assert_eq!(has_session(&var, "ses_one"), Some(false));
 }
 
 #[test]
@@ -106,4 +108,10 @@ fn op7_the_store_tells_a_waiting_message_from_a_read_one() {
     assert_eq!(stored("ses_abc", 3), Some(crate::Stored::Waiting));
     assert_eq!(stored("ses_abc", 4), None);
     assert_eq!(stored("ses_other", 3), None);
+
+    let waits = |session| super::store::queue_waits(&var, session);
+    assert!(waits("ses_abc"));
+    assert!(!waits("ses_ab"));
+    db.execute_batch("DELETE FROM session_inbox").unwrap();
+    assert!(!waits("ses_abc"));
 }

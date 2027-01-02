@@ -6,19 +6,19 @@ use libc::{AT_FDCWD, c_char};
 use sim_page::{Class, Clock, journal as record, sys};
 
 fn stamp(fd: i32) {
-    let now = timespec(page().now(Clock::Wall));
-    unsafe { sys!(SYS_utimensat, fd, 0, [now, now].as_ptr(), 0) };
+    let times = [timespec(page().now(Clock::Wall)); 2];
+    unsafe { sys!(SYS_utimensat, fd, 0, times.as_ptr(), 0) };
 }
 
 fn stamp_path(path: &Path) {
-    let now = timespec(page().now(Clock::Wall));
+    let times = [timespec(page().now(Clock::Wall)); 2];
     let flags = libc::AT_SYMLINK_NOFOLLOW;
     unsafe {
         sys!(
             SYS_utimensat,
             AT_FDCWD,
             path.pointer(),
-            [now, now].as_ptr(),
+            times.as_ptr(),
             flags
         )
     };
@@ -84,6 +84,7 @@ pub unsafe fn open_at(directory: i32, name: *const c_char, flags: i32, mode: u32
 enum Kind {
     File,
     Channel,
+    Terminal,
     Other,
 }
 
@@ -91,7 +92,26 @@ fn kind(fd: i32) -> Kind {
     match path::stat_fd(fd).map(|stat| stat.st_mode & libc::S_IFMT) {
         Some(libc::S_IFREG) => Kind::File,
         Some(libc::S_IFIFO | libc::S_IFSOCK) => Kind::Channel,
+        Some(libc::S_IFCHR) => Kind::Terminal,
         _ => Kind::Other,
+    }
+}
+
+fn hand_over(master: i32) {
+    let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
+    let peer = unsafe { sys!(SYS_ioctl, master, libc::TIOCGPTPEER, flags) } as i32;
+    if peer < 0 {
+        return;
+    }
+    let mut asked = libc::pollfd {
+        fd: peer,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let now = timespec(0);
+    unsafe {
+        sys!(SYS_ppoll, &raw mut asked, 1, &raw const now, 0, 0);
+        sys!(SYS_close, peer);
     }
 }
 
@@ -103,6 +123,11 @@ unsafe fn write_to(
 ) -> isize {
     match kind(fd) {
         Kind::Other => call(size),
+        Kind::Terminal => {
+            let wrote = call(size);
+            hand_over(fd);
+            wrote
+        }
         Kind::Channel => unsafe { sockets::send_to(fd, size, call) },
         Kind::File => effect(Class::Write, &of_fd(fd), size, |part| {
             let size = if part == Part::Half { size / 2 } else { size };

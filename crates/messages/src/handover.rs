@@ -155,6 +155,7 @@ impl Messages {
         };
         let _delivery = inner.delivery.write().await;
         acknowledge(inner, &p.id, &stop).await?;
+        lock(&inner.store).forget_answered(&p.id, attempt)?;
         let Some(at) = load_rail_nodes(inner)
             .await
             .ok()
@@ -166,6 +167,7 @@ impl Messages {
             return Ok(StopHandover::default());
         };
         settle_unanswered(inner, &p.id, attempt).await?;
+        submitted::settle_answered(inner, Some((&p.id, attempt))).await?;
         submitted::settle_written_down(inner, &p.id).await?;
         let reason = hand(inner, &p.id, at, &stop).await?;
         Ok(StopHandover {

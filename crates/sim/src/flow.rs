@@ -145,19 +145,36 @@ fn wake(names: &[&str], minutes: u64, then: Vec<Act>) -> Act {
     Act::Wake { wait, then }
 }
 
+const UNCONFIRMED_MINUTES: u32 = 16;
+const LAST_LOOKS: u32 = 8;
+
+async fn ask_about_children(user: &User, name: &str) {
+    let number = user.0.ledger.borrow().orders.len();
+    let text = format!("{name}, what have your agents done ({number})?");
+    user.prompt(name, &text, vec![Act::Work(1, 5)]).await;
+}
+
 async fn end(user: &User, minutes: u64, names: &[&str]) {
     user.0.stage.after(Duration::from_mins(minutes)).await;
     user.see_to(names).await;
     for name in names {
         if !user.0.children(name).is_empty() {
-            let text = format!("{name}, what have your agents done?");
-            user.prompt(name, &text, vec![Act::Work(1, 5)]).await;
+            ask_about_children(user, name).await;
         }
     }
-    for _ in 0..3 {
+    for _ in 0..LAST_LOOKS {
         user.0.stage.after(Duration::from_mins(1)).await;
-        if !user.see_to(names).await {
+        user.see_to(names).await;
+        for name in names {
+            if user.0.waits_for_a_report(name) {
+                ask_about_children(user, name).await;
+            }
+        }
+    }
+    for _ in 0..UNCONFIRMED_MINUTES {
+        if !user.waits_unsaid().await {
             break;
         }
+        user.0.stage.after(Duration::from_mins(1)).await;
     }
 }

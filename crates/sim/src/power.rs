@@ -152,12 +152,12 @@ pub fn lose(root: &Path, now: u64, seed: u64) -> io::Result<()> {
             .filter(|record| record.on_bytes() && record.head.inode == *inode)
             .collect();
         if !changes.is_empty() {
-            let modified = fs::metadata(path)?.modified()?;
-            fs::write(path, before(fs::read(path)?, &changes, &mut draw))?;
-            File::options()
-                .append(true)
-                .open(path)?
-                .set_modified(modified)?;
+            let (now, new) = (fs::metadata(path)?, place.join("after"));
+            fs::write(&new, before(fs::read(path)?, &changes, &mut draw))?;
+            let file = File::options().append(true).open(&new)?;
+            file.set_permissions(now.permissions())?;
+            file.set_modified(now.modified()?)?;
+            fs::rename(new, path)?;
         }
     }
 

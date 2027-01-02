@@ -114,6 +114,7 @@ impl Intake {
                         }
                     }
                     part.state = State::Typed;
+                    part.reason = Some(store::UNCONFIRMED.to_owned());
                     if !self.update(&id, ord, &part, State::Queued).await? {
                         continue;
                     }
@@ -140,11 +141,14 @@ impl Intake {
                         .map_err(PromptError::from)
                     {
                         Ok(()) => {
+                            part.reason = None;
+                            self.update(&id, ord, &part, State::Typed).await?;
                             lock(&self.queued_since, "Ask queue clock")?.remove(&(id, ord));
                             continue;
                         }
                         Err(PromptError::Busy { .. }) => {
                             part.state = State::Queued;
+                            part.reason = None;
                             self.update(&id, ord, &part, State::Typed).await?;
                             self.stay_queued(workstream, &id, ord, part, observed)
                                 .await?;

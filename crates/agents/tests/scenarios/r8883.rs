@@ -122,13 +122,23 @@ async fn eo1f_an_order_is_not_typed_until_the_disk_holds_its_record() {
     })
     .await;
 
-    until_holds("the order is given up", || {
-        f.agents.undelivered_prompts().contains_key(&id)
+    let mut beat = tokio::time::interval(Duration::from_millis(10));
+    let refused = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            beat.tick().await;
+            let read = f.call("agent.instructions", json!({"id": id})).await;
+            if let Ok(read) = read
+                && read["deliveries"][0]["state"] == "refused"
+            {
+                break read["deliveries"][0].clone();
+            }
+        }
     })
-    .await;
+    .await
+    .expect("the delivery is refused in time");
 
     assert!(
-        delivery(&f, &id).await["cause"]
+        refused["cause"]
             .as_str()
             .is_some_and(|cause| cause.contains("the disk refused the record"))
     );

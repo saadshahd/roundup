@@ -22,6 +22,9 @@ fn open(var: &impl Fn(&str) -> Option<OsString>) -> Option<Connection> {
 }
 
 pub(crate) fn has_session(var: &impl Fn(&str) -> Option<OsString>, id: &str) -> Option<bool> {
+    if !db_path(var)?.try_exists().ok()? {
+        return Some(false);
+    }
     let db = open(var)?;
     let holds = TABLES.iter().filter_map(|table| {
         db.query_row(
@@ -53,6 +56,17 @@ pub(crate) fn stored(
             |_| Ok(stored),
         )
         .ok()
+    })
+}
+
+pub(crate) fn queue_waits(var: &impl Fn(&str) -> Option<OsString>, session: &str) -> bool {
+    open(var).is_some_and(|db| {
+        db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM session_inbox WHERE substr(id, 1, length(?1)) = ?1)",
+            [super::inbox::ids_of(session)],
+            |row| row.get(0),
+        )
+        .unwrap_or_default()
     })
 }
 

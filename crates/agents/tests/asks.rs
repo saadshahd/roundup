@@ -725,7 +725,7 @@ async fn a41_removing_a_workstream_fails_its_queued_part() {
 }
 
 #[test]
-fn a41_a_killed_daemon_never_types_a_part_twice() {
+fn a9543e_a_part_typed_by_a_killed_daemon_is_told_and_never_typed_twice() {
     const OBSERVER: &str = "ROUNDUP_A41_CRASH_STORE";
     let runtime = || {
         tokio::runtime::Builder::new_current_thread()
@@ -748,7 +748,7 @@ fn a41_a_killed_daemon_never_types_a_part_twice() {
     let status = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "a41_a_killed_daemon_never_types_a_part_twice",
+            "a9543e_a_part_typed_by_a_killed_daemon_is_told_and_never_typed_twice",
             "--nocapture",
         ])
         .env(OBSERVER, dir.path())
@@ -758,8 +758,10 @@ fn a41_a_killed_daemon_never_types_a_part_twice() {
     runtime().block_on(async {
         let h = Harness::open(dir.path());
         let asks = h.list().await;
-        assert_eq!(asks[0]["parts"][0]["state"], "typed");
-        assert_eq!(asks[0]["parts"][0]["text"], "once");
+        let part = &asks[0]["parts"][0];
+        assert_eq!(part["state"], "failed");
+        assert!(part["reason"].as_str().unwrap().contains("Terminal"));
+        assert_eq!(part["text"], "once");
         assert_eq!(h.count.load(Ordering::SeqCst), 0);
         let tree = h
             .agents

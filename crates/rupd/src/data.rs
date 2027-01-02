@@ -60,6 +60,8 @@ pub struct LockHolder {
     pub pid: u32,
     pub started: u64,
     pub socket: PathBuf,
+    #[serde(default)]
+    pub former: Vec<PathBuf>,
 }
 
 impl LockHolder {
@@ -68,6 +70,7 @@ impl LockHolder {
             pid,
             started: started_at(pid)?,
             socket: socket.to_owned(),
+            former: Vec::new(),
         })
     }
 
@@ -116,12 +119,27 @@ pub fn lock_holder(data: &Path, project: &Path) -> Option<LockHolder> {
     serde_json::from_slice(&named).ok()
 }
 
-fn name_holder(lock: &fs::File, socket: &Path) -> io::Result<()> {
+fn name_holder(lock: &fs::File, socket: &Path, before: Option<LockHolder>) -> io::Result<()> {
     lock.set_len(0)?;
     match LockHolder::of(std::process::id(), socket) {
-        Some(holder) => Ok(serde_json::to_writer(lock, &holder)?),
+        Some(mut holder) => {
+            if let Some(before) = before {
+                holder.former = unheard(&rpc::spool::root()?, before, socket);
+            }
+            Ok(serde_json::to_writer(lock, &holder)?)
+        }
         None => Ok(()),
     }
+}
+
+fn unheard(root: &Path, before: LockHolder, socket: &Path) -> Vec<PathBuf> {
+    let waits = |former: &PathBuf| {
+        !rpc::spool::pending(&rpc::spool::queue(root, former)).is_ok_and(|items| items.is_empty())
+    };
+    let mut former: Vec<PathBuf> = before.former.into_iter().filter(waits).collect();
+    former.push(before.socket);
+    former.retain(|path| path != socket);
+    former
 }
 
 #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
@@ -148,7 +166,7 @@ pub fn lock_project(
     match answer.recv_timeout(wait) {
         Ok(locked) => {
             let lock = locked?;
-            name_holder(&lock, socket)?;
+            name_holder(&lock, socket, lock_holder(data, project))?;
             Ok(lock)
         }
         Err(_) => Err(io::Error::new(
@@ -448,6 +466,20 @@ pub(crate) fn write_mark(db: &rusqlite::Connection, agent: &str, seq: u64) -> ru
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sp8684m_a_path_is_named_until_its_queue_is_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let [first, heard, second, now] =
+            ["first.sock", "heard.sock", "second.sock", "now.sock"].map(PathBuf::from);
+        rpc::spool::append(&rpc::spool::queue(root.path(), &first), "a1:1", "{}").unwrap();
+        let before = LockHolder {
+            former: vec![first.clone(), heard],
+            ..LockHolder::of(std::process::id(), &second).unwrap()
+        };
+
+        assert_eq!(unheard(root.path(), before, &now), [first, second]);
+    }
 
     #[test]
     fn rl11661e_a_process_that_only_shares_the_holders_pid_is_never_killed() {

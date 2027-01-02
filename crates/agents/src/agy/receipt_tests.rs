@@ -87,6 +87,25 @@ async fn ay8_the_first_pre_invocation_submits_the_opening_prompt_without_a_write
     assert!(shared.rail().undelivered_prompts().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn a8473t_the_first_signal_of_a_launch_prompt_saves_the_status() {
+    let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
+    let (id, attempt, _) = start_agy_with_order(&shared, "build it");
+    let owners = shared.rail_view.data_dir.join("owners");
+    std::fs::create_dir_all(&owners).unwrap();
+    let record = owners.join(format!("{id}.json"));
+    let at_start = serde_json::json!({"attempt": attempt, "core_id": "t1", "cwd": "/",
+        "cols": 80, "rows": 24, "program": "agy"});
+    std::fs::write(&record, at_start.to_string()).unwrap();
+
+    let took = Observation::Signal(recorded("PreInvocation"));
+    let daemon = contracts::Actor::daemon();
+    shared.observe(daemon, &id, &attempt, took).unwrap();
+
+    let kept: Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+    assert_eq!(kept["status"]["kind"], "working");
+}
+
 #[tokio::test(start_paused = true)]
 async fn ay8_an_agy_child_that_never_starts_still_leaves_prepared_with_a_cause() {
     let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));

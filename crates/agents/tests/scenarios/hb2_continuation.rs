@@ -75,3 +75,29 @@ async fn ax11230b_the_todos_move_before_the_continuation_has_a_terminal() {
         .unwrap();
     assert_eq!(*seen.lock().unwrap(), [true]);
 }
+
+#[tokio::test]
+async fn pu17_a_pickup_that_cannot_clear_the_old_agent_has_started_the_new_one() {
+    let (f, a) = ended(&Arc::default()).await;
+    let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER full BEFORE DELETE ON nodes
+         BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END",
+    )
+    .unwrap();
+
+    let note = Some("Next step: x");
+    let b = f
+        .agents
+        .start_pickup(&f.ctx(), &a, "note-a", note, false, None, None)
+        .await
+        .unwrap();
+    let on_rail: Vec<_> = f
+        .agents
+        .tree()
+        .unwrap()
+        .into_iter()
+        .map(|n| n.id.clone())
+        .collect();
+    assert!(on_rail.contains(&a) && on_rail.contains(&b.id));
+}

@@ -220,6 +220,9 @@ async fn on_idle(
     if is_typed(inner, agent).await {
         return crate::note_inbox::deliver_typed(inner, agent, at, pick).await;
     }
+    crate::submitted::settle_answered(inner, Some((agent, at.0))).await?;
+    lock(&inner.store).forget_answered(agent, at.0)?;
+    crate::submitted::settle_written_down(inner, agent).await?;
     let state = match inner.inbox.get() {
         Some(inbox) => inbox.check(agent).await,
         None => contracts::agent::Inbox::Missing,
@@ -337,6 +340,7 @@ pub(super) async fn is_typed(inner: &Inner, agent: &str) -> bool {
 
 pub(super) fn takes_now(node: &RailNode, typed: bool) -> bool {
     !ended(node)
+        && !told_to_stop(node)
         && !node.asleep()
         && node.status_revision().is_some()
         && node.status().is_some_and(|status| {
@@ -371,11 +375,14 @@ pub fn ended(node: &RailNode) -> bool {
         || stopped(node)
 }
 
+fn told_to_stop(node: &RailNode) -> bool {
+    node.status().is_some_and(|s| {
+        matches!(s.kind, Kind::Idle | Kind::Done) && s.label == contracts::agent::STOPPED_LABEL
+    })
+}
+
 fn stopped(node: &RailNode) -> bool {
-    node.terminal_id().is_none()
-        && node.status().is_some_and(|s| {
-            matches!(s.kind, Kind::Idle | Kind::Done) && s.label == contracts::agent::STOPPED_LABEL
-        })
+    node.terminal_id().is_none() && told_to_stop(node)
 }
 
 pub(super) fn resumable(node: &RailNode) -> bool {
@@ -393,6 +400,7 @@ pub fn closes(node: &RailNode) -> bool {
 fn unready(node: &RailNode) -> Option<&'static str> {
     match (ended(node), finished(node)) {
         (true, true) => Some(failure::RECEIVER_STOPPED),
+        (false, true) if told_to_stop(node) => Some(failure::RECEIVER_STOPPED),
         (false, false) if !node.asleep() && node.status_revision().is_some() => {
             Some(failure::busy_reason(node.status()))
         }
@@ -632,7 +640,7 @@ pub(super) fn reconcile_into(
         let keep = store::Keep {
             rebind: (through.0 < at.0).then_some((at.0, 0)),
             notes: restart,
-            wakes: end != End::Gone,
+            owed: end != End::Gone,
         };
         let (dropped, notes) = store.atomically(|store| {
             let dropped =

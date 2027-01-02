@@ -60,7 +60,7 @@ roundup never passes `--session-id`, so the pretend one does not know it.
 | 31 | Then `SessionEnd` runs with `prompt_input_exit` | `spikes/hooks-permission/REPORT.md`; `scenarios/ended-run-signal.md` | matches |
 | 32 | The transcript is complete before `SessionEnd` runs | none | unknown |
 | 33 | A kill is SIGHUP to its process group; the exit carries `signal=1`. | `spikes/herdr-core-client/REPORT.md` Q7 | matches |
-| 34 | On that SIGHUP it dies at once: no `SessionEnd`, no last transcript lines | none | unknown |
+| 34 | On that SIGHUP it dies at once: no `SessionEnd`, no last transcript lines; with habits, 15 in 100 take 1 to 15 s first | none | unknown |
 | 35 | An agent's own work (sub-agents, tools) dies with it | A child that ignores SIGHUP outlives it (`docs/adr/0032-agents-ordering-and-limits.md`, "A kill waits…"); no story has one | matches otherwise |
 
 ## The terminal host

@@ -156,6 +156,8 @@ fn set_machine() {
     }
 }
 
+const INHERITED: [libc::c_int; 4] = [libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM];
+
 fn outside(mut command: Command) -> i32 {
     set_machine();
     let (cpu, _lock) = take_cpu();
@@ -164,6 +166,9 @@ fn outside(mut command: Command) -> i32 {
     command.env(RUNNER, runner.to_string());
     unsafe {
         command.pre_exec(|| {
+            for signal in INHERITED {
+                libc::signal(signal, libc::SIG_DFL);
+            }
             check(libc::unshare(
                 libc::CLONE_NEWNS | libc::CLONE_NEWNET | libc::CLONE_NEWIPC,
             ))
@@ -259,7 +264,12 @@ fn between(mut command: Command) -> i32 {
     loop {
         unsafe { libc::poll(ends.as_mut_ptr(), 2, 1000) };
         match child.try_wait() {
-            Ok(Some(status)) => return status.code().unwrap_or(99),
+            Ok(Some(status)) => {
+                return status.code().unwrap_or_else(|| {
+                    eprintln!("sim: the world ended by itself: {status}");
+                    99
+                });
+            }
             Ok(None) => {}
             Err(error) => fail("cannot wait for the world", &error),
         }

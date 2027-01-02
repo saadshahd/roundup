@@ -78,9 +78,16 @@ async fn end_wait(user: &User, name: &str) {
         return;
     };
     town.tell(Note::new(YOU, "stop the wait").to(name));
+    let text = format!(
+        "You stopped the wait on {}. Go on without it.",
+        wait["name"].as_str().unwrap_or_default()
+    );
+    let note = town.give(YOU, name, Kind::Note, &text, vec![work(1, 5)]);
     let call = json!({"id": id, "wait": wait["id"]});
     let answer = match town.app.call("agent.wait_end", call).await {
-        Ok(reply) if reply["already_ended"] == true => return,
+        Ok(reply) if reply["already_ended"] == true => {
+            Answer::Refused("the wait had already ended".to_owned())
+        }
         Ok(reply) => {
             town.take_back_wakes(name, true);
             Answer::Accepted(reply)
@@ -91,10 +98,5 @@ async fn end_wait(user: &User, name: &str) {
             Answer::Unknown(format!("{why:?}"))
         }
     };
-    let text = format!(
-        "You stopped the wait on {}. Go on without it.",
-        wait["name"].as_str().unwrap_or_default()
-    );
-    let note = town.give(YOU, name, Kind::Note, &text, vec![work(1, 5)]);
     town.answer(note, answer);
 }

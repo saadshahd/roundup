@@ -500,6 +500,12 @@ impl Shared {
                 failed.get_or_insert(err);
             }
         }
+        if facts.prompt
+            && let Some(status) = &run.view().status
+            && let Err(err) = self.save_status(id, run.attempt(), status)
+        {
+            log::warn!("agents: could not keep {id}'s Status: {err}");
+        }
         if run.view().compactions != before_compactions {
             self.rail_view
                 .compactions_rev
