@@ -14,8 +14,12 @@ async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut callers = vec![];
+    let mut enters = vec![];
     for dir in ["agents/src", "rupd/src"] {
-        collect(&root.join(dir), &mut callers);
+        collect(&root.join(dir), &WRITES, &mut callers);
+    }
+    for dir in ["agents/src", "messages/src", "rupd/src"] {
+        collect(&root.join(dir), &ENTERS, &mut enters);
     }
     assert_eq!(
         callers,
@@ -23,20 +27,37 @@ async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to
             "agents/src/ending.rs: 1",
             "agents/src/printed_run.rs: 1",
             "agents/src/reach.rs: 2",
-            "agents/src/steer.rs: 4",
+            "agents/src/steer.rs: 5",
             "src/phone/wire.rs: 1"
         ]
     );
+    assert_eq!(
+        enters,
+        [
+            "messages/src/note_inbox.rs: 1",
+            "messages/src/submitted.rs: 1"
+        ],
+        "another caller of the lone Enter"
+    );
 }
 
-fn collect(dir: &Path, found: &mut Vec<String>) {
+const WRITES: [&str; 4] = [
+    "terminals.write(",
+    ".write_with(",
+    ".write_user(",
+    ".write_when_clear(",
+];
+
+const ENTERS: [&str; 3] = ["inbox.enter(", "agents.enter(", "Agents::enter("];
+
+fn collect(dir: &Path, calls: &[&str], found: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
     entries.sort_by_key(std::fs::DirEntry::path);
     for entry in entries {
         let path = entry.path();
         if path.is_dir() {
             if path.file_name().is_some_and(|name| name != "tests") {
-                collect(&path, found);
+                collect(&path, calls, found);
             }
             continue;
         }
@@ -48,15 +69,10 @@ fn collect(dir: &Path, found: &mut Vec<String>) {
         };
         let code = text.split("#[cfg(test)]").next().unwrap_or_default();
         let squeezed: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let count = [
-            "terminals.write(",
-            ".write_with(",
-            ".write_user(",
-            ".write_when_clear(",
-        ]
-        .iter()
-        .map(|call| squeezed.matches(call).count())
-        .sum::<usize>();
+        let count = calls
+            .iter()
+            .map(|call| squeezed.matches(call).count())
+            .sum::<usize>();
         if count > 0 {
             let name = path.strip_prefix(dir.parent().unwrap().parent().unwrap());
             found.push(format!("{}: {count}", name.unwrap().display()));

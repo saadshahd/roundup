@@ -14,6 +14,7 @@ async fn unconfirmed() -> (Messages, Arc<super::ay19_tests::Typist>, Ctx, u32) {
     }
     lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
     crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    super::tg10_tests::no_word_comes(&messages, &typist).await;
     (messages, typist, ctx, sent.id)
 }
 

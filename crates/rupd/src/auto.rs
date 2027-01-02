@@ -143,9 +143,7 @@ pub(super) async fn tell(
             node.kind() == NodeKind::Workstream
                 && node.auto()
                 && node.terminal_id().is_some()
-                && node
-                    .status()
-                    .is_some_and(|s| s.kind != contracts::Kind::Done)
+                && node.status().is_some()
         })
         .collect();
     if doors.is_empty() {

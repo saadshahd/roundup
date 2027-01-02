@@ -76,14 +76,14 @@ impl Reader {
         &self,
         door: &str,
         at: i64,
-        orders: &[String],
+        needed: &[String],
     ) -> Option<pads::Settled> {
         let ctx = Ctx {
             actor: Actor::user(),
             bus: self.bus.clone(),
             touches: Arc::clone(&self.touches),
         };
-        let settled = self.pads.as_ref()?.settle(&ctx, door, at, orders);
+        let settled = self.pads.as_ref()?.settle(&ctx, door, at, needed);
         settled
             .inspect_err(|err| log::warn!("Pads of {door} not cleared: {err}"))
             .ok()

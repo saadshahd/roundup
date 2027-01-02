@@ -32,6 +32,15 @@ pub fn stop_fields(payload: &Value) -> Value {
     Value::Object(kept)
 }
 
+pub fn stop_turn(payload: &Value) -> Option<StopTurn> {
+    [models::Adapter::Codex, models::Adapter::Agy]
+        .into_iter()
+        .find_map(|adapter| match adapter.read_stop(payload) {
+            StopRead::Turn(stop) => Some(stop),
+            _ => None,
+        })
+}
+
 impl Agents {
     pub fn read_stop(&self, id: &str, attempt: &str, payload: &Value) -> StopRead {
         let Ok(agent) = crate::rail::agent_id(id) else {
