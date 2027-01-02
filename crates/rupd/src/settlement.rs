@@ -152,9 +152,10 @@ pub(crate) async fn settle_all(
     settle_doors(reader, messages, store, state, &doors).await
 }
 
-fn stopped_by_door(agents: &agents::Agents, id: &str) -> Result<bool, rpc::RpcError> {
+async fn stopped_by_door(agents: &agents::Agents, id: &str) -> Result<bool, rpc::RpcError> {
     Ok(agents
-        .run_end(id)?
+        .run_end(id)
+        .await?
         .is_some_and(|end| end.ended_by == EndedBy::UserStop))
 }
 
@@ -260,7 +261,7 @@ pub(crate) async fn settle_doors(
             match open {
                 Ok(true) => {
                     needed.extend(agents.order_text(&child.id).await);
-                    match stopped_by_door(agents, &child.id) {
+                    match stopped_by_door(agents, &child.id).await {
                         Ok(false) => jobs.push(child.name.clone()),
                         Ok(true) => {}
                         Err(err) => {

@@ -497,11 +497,13 @@ impl Daemon {
         let NodeId { id } = id;
         let (context, nodes) = self.awareness(conn, NodeId { id: id.clone() }).await?;
         let settings = data::read_naming(&self.naming.lock()).map_err(RpcError::internal)?;
+        let settled = self.agents.naming_settled(&id).await;
+        let user_named = self.agents.user_named(&id).await;
         let text = context::naming(
             context::text(&nodes, &context),
             &settings,
-            self.agents.naming_settled(&id),
-            self.agents.user_named(&id),
+            settled,
+            user_named,
             nodes
                 .iter()
                 .any(|node| node.id == id && node.kind() == contracts::agent::NodeKind::Workstream),

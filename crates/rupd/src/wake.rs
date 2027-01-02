@@ -148,7 +148,7 @@ impl Waker {
         if ids.iter().any(|id| kind_of(&nodes, id).is_none()) {
             return Err(RpcError::not_found("an Agent that is gone"));
         }
-        let owing = self.agents.owing_first_turn()?;
+        let owing = self.agents.owing_first_turn().await?;
         let pending_to = self.messages.receivers_holding(&caller.id)?;
         let unwritten = self.messages.receivers_unwritten(&caller.id)?;
         let present: Vec<String> = ids
@@ -206,7 +206,7 @@ impl Waker {
         live: bool,
     ) -> Option<Fired> {
         let before = (wake.finished.clone(), wake.seen);
-        let owing = self.agents.owing_first_turn().unwrap_or_default();
+        let owing = self.agents.owing_first_turn().await.unwrap_or_default();
         let pending_to = self
             .messages
             .receivers_holding(&wake.waiter)

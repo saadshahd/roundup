@@ -157,6 +157,7 @@ impl Daemon {
         if self
             .agents
             .run_end(&p.id)
+            .await
             .ok()
             .flatten()
             .is_some_and(|end| end.ended_by == contracts::agent::EndedBy::UserStop)
