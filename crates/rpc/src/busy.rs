@@ -536,8 +536,8 @@ mod tests {
 
     #[test]
     fn fc8936a_the_snapshot_carries_a_row_per_thread_kind_covering_the_process() {
-        let spin = Instant::now();
-        while spin.elapsed().as_millis() < 100 {}
+        let spun = thread_cpu_nanos();
+        while thread_cpu_nanos() - spun < 100_000_000 {}
         let rows = snapshot();
         for kind in [
             BusyKind::Runtime,
@@ -557,7 +557,15 @@ mod tests {
             })
             .map(|row| row.cpu_ms)
             .sum();
-        assert!(covers_ninety_percent(&rows_of_kinds(&rows), self_cpu_ms()) && kinds >= 90.0);
+        let process = self_cpu_ms();
+        assert!(
+            kinds >= 90.0,
+            "the rows hold {kinds:.1} ms of the 100 ms spun"
+        );
+        assert!(
+            covers_ninety_percent(&rows_of_kinds(&rows), process),
+            "the rows hold {kinds:.1} ms of {process:.1} ms of process CPU"
+        );
     }
 
     fn rows_of_kinds(rows: &[BusyRow]) -> Vec<BusyRow> {
