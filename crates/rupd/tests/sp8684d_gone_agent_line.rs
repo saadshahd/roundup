@@ -32,7 +32,7 @@ async fn sp8684d_a_line_the_real_daemon_refuses_for_a_gone_agent_leaves_the_spoo
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     serve(dir.path(), &socket).await;
     let queue = rpc::spool::queue(&root, &socket);
-    for (agent, seq) in [("356", 1), ("gone", 1)] {
+    for (agent, seq) in [("356", 1), ("999", 1)] {
         let item = format!("{agent}:{seq}");
         rpc::spool::append(&queue, &item, &line(agent, seq)).unwrap();
     }
