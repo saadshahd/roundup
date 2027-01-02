@@ -119,3 +119,87 @@ fn rd13383d_a_daemon_ended_for_silence_is_started_again_every_60_seconds() {
         .count();
     assert!(given_up <= 1, "a try added a line: {lines:?}");
 }
+
+#[test]
+fn de13602a_ending_a_silent_daemon_logs_reason_step_and_new_pid() {
+    let mut fx = Fixture::new("echo $$ >> '{dir}/pids'\n{link}\nexec cat");
+    fx.config.ping_bound = Duration::from_millis(100);
+    fx.config.reopen_waits = [Duration::from_millis(50); 3];
+    serve_first_silent(fx.real_daemon_socket());
+    let mut context = mock_context(noop_assets());
+    context.config_mut().app.app_directories_override =
+        Some(AppDirectoriesOverride::Root(fx.dir.path().join("logs")));
+    let app = mock_builder()
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("shell".into()),
+                    },
+                )])
+                .build(),
+        )
+        .build(context)
+        .unwrap();
+    let state = Arc::new(AppState::new(fx.config.clone()));
+
+    open_bare(&app, &state, &fx.project).unwrap();
+
+    eventually("the Project reopens", || pids(&fx).len() == 2);
+    let replacement = pids(&fx)[1];
+    eventually("shell.log names the end", || {
+        log::logger().flush();
+        shell_log(&app).contains("ended a Daemon")
+    });
+    let lines: Vec<String> = shell_log(&app)
+        .lines()
+        .filter(|line| line.contains("ended a Daemon"))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("did not answer daemon.ping"), "{lines:?}");
+    assert!(lines[0].contains("last step daemon.ping"), "{lines:?}");
+    assert!(
+        lines[0].contains(&format!("replacement pid {replacement}")),
+        "{lines:?}"
+    );
+    assert!(
+        !lines[0].contains(fx.project.to_str().unwrap()),
+        "{lines:?}"
+    );
+}
+
+fn shell_log(app: &App<MockRuntime>) -> String {
+    let dir = app.path().app_log_dir().unwrap();
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .collect()
+}
+
+fn serve_first_silent(socket: PathBuf) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        for (run, stream) in listener.incoming().enumerate() {
+            let stream = stream.unwrap();
+            std::thread::spawn(move || {
+                let mut writer = stream.try_clone().unwrap();
+                let mut pings = 0;
+                for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                    if line.contains("daemon.ping") {
+                        pings += 1;
+                        if run == 0 && pings > 1 {
+                            continue;
+                        }
+                    }
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let _ = writeln!(writer, "{}", json!({"id": request["id"], "result": null}));
+                }
+            });
+        }
+    });
+}
