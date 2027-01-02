@@ -63,6 +63,8 @@ pub use agy::{
     quota_exhausted as agy_quota_exhausted,
 };
 pub use hooks::cut_payload;
+#[cfg(feature = "test-support")]
+pub mod engine_launch;
 mod id;
 mod launch_files;
 #[cfg(feature = "test-support")]

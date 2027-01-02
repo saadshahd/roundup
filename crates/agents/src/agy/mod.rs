@@ -2,7 +2,7 @@ mod approval;
 pub(crate) mod choose;
 pub mod history;
 pub(crate) mod hook;
-mod launch;
+pub(crate) mod launch;
 pub(crate) mod limit;
 pub(crate) mod models;
 mod sign_in;
