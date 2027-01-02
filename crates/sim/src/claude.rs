@@ -254,7 +254,7 @@ impl Claude {
         loop {
             match composer.key().await {
                 Key::Escape => drop(self.interrupt()),
-                Key::CtrlC => {
+                Key::CtrlC { .. } => {
                     if !self.interrupt() && std::mem::replace(&mut leaving, true) {
                         return;
                     }

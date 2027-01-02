@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::engine::{Engine, Team};
 use crate::fate::{self, Fault, Harm};
 use crate::faults::NEEDS_SPACE;
 use crate::flow::Scenario;
@@ -28,9 +29,24 @@ pub struct Request {
     pub faults: Vec<Fault>,
     pub bin: Option<PathBuf>,
     pub habits: bool,
+    pub team: Vec<Engine>,
 }
 
 impl Request {
+    pub fn team(&self) -> Vec<Engine> {
+        let of = |number: u64| Engine::ALL[(number % 4) as usize];
+        match (&self.team[..], self.habits) {
+            ([], false) => vec![Engine::Claude],
+            ([], true) => vec![of(self.seed), of(self.seed / 4)],
+            (asked, _) => asked.to_vec(),
+        }
+    }
+
+    pub fn team_name(&self) -> String {
+        let programs: Vec<_> = self.team().into_iter().map(Engine::program).collect();
+        programs.join(",")
+    }
+
     pub fn replay(&self) -> String {
         let mut line = format!(
             "sim run --scenario {} --seed {}",
@@ -39,6 +55,9 @@ impl Request {
         );
         for fault in &self.faults {
             line += &format!(" --at {} --fault {}", fault.at, fault.harm.name());
+        }
+        if self.habits || self.team() != [Engine::Claude] {
+            line += &format!(" --team {}", self.team_name());
         }
         if self.habits {
             line += " --habits";
@@ -69,7 +88,8 @@ fn furnish(world: &World, bin: &Path) {
         assert!(target.exists(), "{} is not built", target.display());
         symlink(target, root.join("bin").join(name)).expect("a program of the world");
     }
-    for name in ["herdr-core", "claude"] {
+    let programs = Engine::ALL.map(Engine::program);
+    for name in std::iter::once("herdr-core").chain(programs) {
         std::fs::copy(&stand_in, root.join("bin").join(name)).expect("sim-stand-in is built");
     }
     let sidecar = root.join("sidecar");
@@ -163,10 +183,11 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
     } else {
         Habits::default()
     };
+    let team = Rc::new(Team::new(&request.team()));
     let mut projects = projects.into_iter();
     let app = |project| App::new(&stage, &trace, project);
     let first = app(projects.next().expect("a Project"));
-    let first = Town::new(&stage, Rc::clone(&trace), first, habits);
+    let first = Town::new(&stage, Rc::clone(&trace), first, habits, team);
     let others = projects.zip(1..).map(|(folder, project)| Town {
         app: app(folder),
         project,
@@ -248,7 +269,13 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
     if let Some(folder) = logs {
         let place = stage.world.borrow().logs();
         copy(&place, folder);
-        for (own, name) in [(".roundup", "data"), (".claude", "claude")] {
+        for (own, name) in [
+            (".roundup", "data"),
+            (".claude", "claude"),
+            (".codex", "codex"),
+            (".local/share/opencode", "opencode"),
+            (".gemini", "agy"),
+        ] {
             copy(
                 &place.with_file_name("root/home").join(own),
                 &folder.join(name),
@@ -384,7 +411,7 @@ fn trace_of(
         _ => struck.join("; then "),
     };
     json!({
-        "headline": headline, "seed": request.seed, "scenario": request.scenario.name(), "fault": fault, "effects": effects,
+        "headline": headline, "seed": request.seed, "team": request.team_name(), "scenario": request.scenario.name(), "fault": fault, "effects": effects,
         "events": town.trace.borrow().events, "orders": orders.collect::<Vec<_>>(),
     })
 }
