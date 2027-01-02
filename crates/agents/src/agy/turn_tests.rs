@@ -73,12 +73,12 @@ fn stopped_with(last: Value) -> Option<Shown> {
 }
 
 #[test]
-fn ay36_an_escape_typed_in_the_terminal_ends_the_turn() {
+fn ay39_an_escape_typed_in_the_terminal_ends_the_turn() {
     assert_eq!(replayed("esc_typed"), [working(), idle()]);
 }
 
 #[test]
-fn ay36_agys_own_working_report_starts_the_turn_and_its_first_idle_does_not_end_one() {
+fn ay39_agys_own_working_report_starts_the_turn_and_its_first_idle_does_not_end_one() {
     let mut adapter = fold();
     assert!(adapter.observe(osc("idle")).changed.is_none());
     assert_eq!(kind(&adapter.observe(osc("working"))), Some(Kind::Working));
@@ -94,7 +94,7 @@ fn ay36_agys_own_working_report_starts_the_turn_and_its_first_idle_does_not_end_
 }
 
 #[test]
-fn ay36_a_done_report_with_no_stop_ends_the_turn_and_a_late_stop_still_asks() {
+fn ay39_a_done_report_with_no_stop_ends_the_turn_and_a_late_stop_still_asks() {
     let done_while_working = || {
         let clock = Arc::new(AtomicI64::new(1));
         let now = clock.clone();
@@ -120,7 +120,7 @@ fn ay36_a_done_report_with_no_stop_ends_the_turn_and_a_late_stop_still_asks() {
 }
 
 #[test]
-fn ay37_a_closing_question_is_needs_you_until_the_next_turn_and_is_not_read_twice() {
+fn ay40_a_closing_question_is_needs_you_until_the_next_turn_and_is_not_read_twice() {
     let question = (
         Kind::NeedsYou,
         "asks: Tell me which of the two you want, timer or clock, and I will rename the module."
@@ -133,7 +133,7 @@ fn ay37_a_closing_question_is_needs_you_until_the_next_turn_and_is_not_read_twic
 }
 
 #[test]
-fn ay37_a_closing_question_marks_its_record_as_a_stop() {
+fn ay40_a_closing_question_marks_its_record_as_a_stop() {
     let dir = tempfile::tempdir().unwrap();
     let mut adapter = fold();
     signal(&mut adapter, recorded("PreInvocation"));
@@ -148,7 +148,7 @@ fn ay37_a_closing_question_marks_its_record_as_a_stop() {
 }
 
 #[test]
-fn ay37_only_the_final_message_of_the_turn_is_read() {
+fn ay40_only_the_final_message_of_the_turn_is_read() {
     let ask = "Should I push the branch?";
     let line = |more: Value| {
         let mut line = json!({"source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "content": ask});
@@ -172,7 +172,7 @@ fn ay37_only_the_final_message_of_the_turn_is_read() {
 }
 
 #[test]
-fn ay39_a_question_asked_while_work_still_runs_waits_for_the_answer() {
+fn ay42_a_question_asked_while_work_still_runs_waits_for_the_answer() {
     let question = |text: &str| (Kind::NeedsYou, format!("asks: {text}"));
     let dialog = (Kind::NeedsYou, "Approve subagent action".into());
     let deploy = question("Should I deploy it to staging when it passes?");
@@ -188,7 +188,7 @@ fn ay39_a_question_asked_while_work_still_runs_waits_for_the_answer() {
 }
 
 #[test]
-fn ay39_only_the_next_turn_takes_down_a_question_over_running_work() {
+fn ay42_only_the_next_turn_takes_down_a_question_over_running_work() {
     let dir = tempfile::tempdir().unwrap();
     let run = events("question_over_background");
     let hook = |name: &str, over: bool| {
@@ -214,7 +214,7 @@ fn ay39_only_the_next_turn_takes_down_a_question_over_running_work() {
 }
 
 #[test]
-fn ay38_a_subagent_neither_ends_the_turn_nor_hides_the_open_dialog() {
+fn ay41_a_subagent_neither_ends_the_turn_nor_hides_the_open_dialog() {
     let dialog = (Kind::NeedsYou, "Approve subagent action".into());
     assert_eq!(
         replayed("subagents_ask"),
@@ -223,7 +223,7 @@ fn ay38_a_subagent_neither_ends_the_turn_nor_hides_the_open_dialog() {
 }
 
 #[test]
-fn ay38_a_subagents_hooks_name_no_conversation_prompt_or_hand_over() {
+fn ay41_a_subagents_hooks_name_no_conversation_prompt_or_hand_over() {
     let hooks: Vec<Value> = events("subagents_ask")
         .iter()
         .filter_map(|event| event.get("hook"))

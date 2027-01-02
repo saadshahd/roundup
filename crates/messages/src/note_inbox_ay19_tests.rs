@@ -4,6 +4,7 @@ use contracts::agent::Channel;
 use contracts::message::SendParams;
 
 pub(super) struct Typist {
+    reads: std::sync::atomic::AtomicBool,
     pub(super) typed: Mutex<Vec<String>>,
     pub(super) fail: std::sync::atomic::AtomicBool,
     pub(super) late: std::sync::atomic::AtomicBool,
@@ -27,6 +28,9 @@ impl NoteInbox for Typist {
     }
     async fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
         Err(Inbox::Missing)
+    }
+    async fn reads_input(&self, _: &str) -> bool {
+        self.reads.load(std::sync::atomic::Ordering::SeqCst)
     }
     fn clear_draft(&self, _: &str) {
         self.clears
@@ -117,6 +121,7 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         now: 100_000.into(),
         plugin: Mutex::default(),
         handed: Mutex::default(),
+        reads: false.into(),
         wait: Mutex::default(),
         clears: 0.into(),
         idle: Mutex::new(Some(i64::MAX)),
@@ -153,6 +158,14 @@ pub(super) fn note(body: &str) -> SendParams {
 #[tokio::test(start_paused = true)]
 async fn ay19_a_message_to_an_agy_agent_with_a_missing_channel_stays_pending() {
     let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+    let ctx = Ctx {
+        actor: Actor {
+            kind: contracts::ActorKind::Agent,
+            id: "door".into(),
+            ..ctx.actor.clone()
+        },
+        ..ctx
+    };
     let sent = messages.send(&ctx, note("hello")).await.unwrap();
     assert_eq!(sent.status, MessageStatus::Pending);
     assert_eq!(sent.waiting.as_deref(), Some(failure::NO_CHANNEL));
@@ -189,4 +202,34 @@ async fn ay19_a_failed_terminal_write_leaves_the_message_pending() {
     assert_eq!(lock(&typist.typed).len(), 1);
     let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
     assert_eq!(got.status, MessageStatus::Delivered);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ay37_the_users_text_to_a_missing_channel_is_typed() {
+    let (messages, _rail, typist, ctx) = idle_agy(Channel::Missing).await;
+    typist
+        .reads
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let sent = messages.send(&ctx, note("hello")).await.unwrap();
+    assert_eq!(sent.status, MessageStatus::Delivered, "{:?}", sent.waiting);
+    assert_eq!(lock(&typist.typed).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ay38_a_retry_that_writes_nothing_says_why() {
+    let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+    typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+    messages.send(&ctx, note("hello")).await.unwrap();
+
+    let why = messages.retry_delivery("agy-1").await;
+    assert!(
+        why.as_deref()
+            .is_some_and(|why| why.contains("the Terminal refused the write")),
+        "{why:?}"
+    );
+
+    typist
+        .fail
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(messages.retry_delivery("agy-1").await, None);
 }
