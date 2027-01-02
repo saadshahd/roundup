@@ -124,15 +124,15 @@ impl<S: Send + 'static> Core<S> {
         work: impl FnOnce(&mut S) -> T + Send + 'static,
     ) -> T {
         #[cfg(test)]
-        let held = clock::frozen();
+        let frozen = clock::frozen();
         #[cfg(not(test))]
-        let held = false;
+        let frozen = false;
         #[cfg(any(test, feature = "test-support"))]
         #[expect(
             clippy::disallowed_methods,
             reason = "tokio holds a paused clock still only while a blocking task runs"
         )]
-        let _clock_waits = (!held).then(|| {
+        let _clock_waits = (!frozen).then(|| {
             let (keep_open, released) = std::sync::mpsc::channel::<()>();
             tokio::task::spawn_blocking(move || released.recv());
             keep_open
