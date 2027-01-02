@@ -152,7 +152,7 @@ impl Daemon {
             && let Some(id) = params.field("id").as_str()
         {
             let nodes = self.rail().await?;
-            let last_id = self.agents.rail_last_id()?;
+            let last_id = self.agents.rail_last_id().await?;
             let selected = select(&nodes, actor, last_id, id, NodeKind::Workstream)?;
             if let Some(object) = params.as_object_mut() {
                 object.insert("id".to_owned(), selected.into());
@@ -208,7 +208,7 @@ impl Daemon {
         {
             return Ok(params);
         }
-        let last_id = self.agents.rail_last_id()?;
+        let last_id = self.agents.rail_last_id().await?;
         let by_id = !has_owner
             && !has_list
             && inputs != Inputs::Remove
@@ -259,7 +259,7 @@ impl Daemon {
                                 && field == "to"
                                 && error.code == code::NOT_FOUND =>
                         {
-                            match self.agents.former_holder(&text) {
+                            match self.agents.former_holder(&text).await {
                                 Some(node) => RpcError::not_found(format!(
                                     "{}; the Agent formerly named {text} is now {} ({})",
                                     error.message.trim_start_matches("not found: "),

@@ -469,15 +469,15 @@ impl Daemon {
             return Err(RpcError::forbidden(format!(
                 "{} may not read the Context of {}",
                 if conn.actor.kind == ActorKind::Agent {
-                    self.agents.rail_name(&conn.actor.id)?
+                    self.agents.rail_name(&conn.actor.id).await?
                 } else {
                     conn.actor.id.clone()
                 },
-                self.agents.rail_name(&id)?
+                self.agents.rail_name(&id).await?
             )));
         }
         // A8645g: the pin is on the row alone, which no Terminal event writes.
-        context.this.pin = self.agents.pin(&id)?;
+        context.this.pin = self.agents.pin(&id).await?;
         Ok((context, nodes))
     }
 
