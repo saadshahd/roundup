@@ -119,7 +119,7 @@ export const copy = {
   unsentGoToText: "Go to the text",
   unsentOpenTerminal: "Open Terminal",
   unsentSendNow: "Send now",
-  unsentNotSent: (why: string) => `Nothing was sent: ${why}`,
+  unsentNotSent: sharedCopy.notSent,
   unsentSending: sharedCopy.sending,
   unsentTryNow: "Try now",
   unsentArrived: (count: number) => count === 1 ? "It arrived" : "They arrived",

@@ -161,11 +161,11 @@ it("dcl1d_roundup_updates_are_only_counted", async () => {
 });
 
 it("ay38_send_now_that_writes_nothing_says_why", async () => {
-  const held = message(1, { waiting: ON_YOUR_DRAFT });
+  const unsent = message(1, { waiting: ON_YOUR_DRAFT });
 
   await mountWaiting(
-    () => [held],
-    () => held,
+    () => [unsent],
+    () => unsent,
   );
 
   const dialog = await openPopover();
