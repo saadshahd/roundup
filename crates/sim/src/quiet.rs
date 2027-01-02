@@ -1,9 +1,6 @@
 use crate::{isolate, proc};
-use nix::pty::{OpenptyResult, openpty};
-use nix::sys::termios::{FlushArg, tcflush};
 use sim_page::{Clock, Page, WAKE, Wait, slot};
 use std::collections::{BTreeMap, HashMap};
-use std::os::fd::AsRawFd;
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::{Duration, Instant};
 
@@ -18,7 +15,6 @@ pub(crate) struct Quiet {
     fired: Option<Fired>,
     names: HashMap<(u32, u32), String>,
     pub wakes: BTreeMap<Waker, u64>,
-    line: Option<OpenptyResult>,
 }
 
 struct Fired {
@@ -56,36 +52,12 @@ impl Quiet {
             let slot = &page.slots[fired.index];
             let again =
                 slot.state.load(SeqCst) == slot::WAITING && slot.tid.load(SeqCst) == fired.tid;
-            if again && page.armed().count() == fired.armed && page.typed.load(SeqCst) == 0 {
+            if again && page.armed().count() == fired.armed {
                 return;
             }
         }
-        loop {
-            if proc::any_busy() {
-                isolate::behind_all(wait_for_kernel).expect("the priority of the world");
-            }
-            if page.typed.swap(0, SeqCst) == 0 {
-                return;
-            }
-            self.wait_for_terminals();
-        }
-    }
-
-    fn wait_for_terminals(&mut self) {
-        let line = self
-            .line
-            .get_or_insert_with(|| openpty(None, None).expect("a Terminal for the world"));
-        for _ in 0..2 {
-            nix::unistd::write(&line.master, b"\n").expect("the world's Terminal");
-            let mut came = libc::pollfd {
-                fd: line.slave.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let patience = KERNEL_PATIENCE.as_millis() as i32;
-            let count = unsafe { libc::poll(&raw mut came, 1, patience) };
-            assert_eq!(count, 1, "what is typed in a Terminal never arrives");
-            tcflush(&line.slave, FlushArg::TCIOFLUSH).expect("the world's Terminal");
+        if proc::any_busy() {
+            isolate::behind_all(wait_for_kernel).expect("the priority of the world");
         }
     }
 

@@ -4,7 +4,6 @@ use crate::wait::timespec;
 use crate::{finish, journal, machine, page, sockets, unmodelled};
 use libc::{AT_FDCWD, c_char};
 use sim_page::{Class, Clock, journal as record, sys};
-use std::sync::atomic::Ordering::SeqCst;
 
 fn stamp(fd: i32) {
     let times = [timespec(page().now(Clock::Wall)); 2];
@@ -98,6 +97,24 @@ fn kind(fd: i32) -> Kind {
     }
 }
 
+fn hand_over(master: i32) {
+    let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
+    let peer = unsafe { sys!(SYS_ioctl, master, libc::TIOCGPTPEER, flags) } as i32;
+    if peer < 0 {
+        return;
+    }
+    let mut asked = libc::pollfd {
+        fd: peer,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let now = timespec(0);
+    unsafe {
+        sys!(SYS_ppoll, &raw mut asked, 1, &raw const now, 0, 0);
+        sys!(SYS_close, peer);
+    }
+}
+
 unsafe fn write_to(
     fd: i32,
     offset: Option<u64>,
@@ -107,8 +124,9 @@ unsafe fn write_to(
     match kind(fd) {
         Kind::Other => call(size),
         Kind::Terminal => {
-            page().typed.store(1, SeqCst);
-            call(size)
+            let wrote = call(size);
+            hand_over(fd);
+            wrote
         }
         Kind::Channel => unsafe { sockets::send_to(fd, size, call) },
         Kind::File => effect(Class::Write, &of_fd(fd), size, |part| {
