@@ -241,3 +241,38 @@ async fn dtc6_wake_ended_stalled_and_notes_still_start_a_turn_at_once() {
     wait(|| written(&run.dir.path().join("config"), "ping")).await;
     assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
 }
+
+#[tokio::test]
+async fn ax13312c_idle_to_done_writes_no_note() {
+    let run = Run::start_live().await;
+    run.let_settled_pass().await;
+    let door = run.as_door().await;
+    let job = run.spawn_job(&door, "job0").await;
+    run.compared().await;
+    run.signal(&job.id, json!({"hook_event_name":"UserPromptSubmit"}))
+        .await;
+    run.signal(&job.id, json!({"hook_event_name":"Stop"})).await;
+    run.compared().await;
+    run.user
+        .request("agent.stop", json!({"id":job.id}))
+        .await
+        .unwrap();
+    wait(|| {
+        latest_snapshot(run.dir.path()).is_some_and(|v| {
+            v["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["id"] == job.id && n["status"]["kind"] == "done")
+        })
+    })
+    .await;
+    run.compared().await;
+    let stored = run.digests().await;
+    assert!(
+        !stored
+            .iter()
+            .any(|m| m["body"].as_str().unwrap().contains("job0 is done")),
+        "{stored:#?}"
+    );
+}
