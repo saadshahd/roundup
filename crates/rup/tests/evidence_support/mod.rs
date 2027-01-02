@@ -108,6 +108,15 @@ impl Evidence {
 }
 
 impl Evidence {
+    pub fn instruction(&self, progress: &Value) -> Value {
+        progress["instructions"]["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["revision"] == self.report["instruction_revision"])
+            .unwrap()
+            .clone()
+    }
     pub async fn reconcile(&self) -> Value {
         self.client
             .request("message.reconcileWork", self.query())

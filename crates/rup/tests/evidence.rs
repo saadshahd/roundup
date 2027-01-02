@@ -8,8 +8,9 @@ async fn u3078b_delivery_report_and_verification_are_distinct() {
     let reported = e.progress().await;
     let r = &reported["results"][0];
     assert_eq!(r["report"], e.report);
-    assert_eq!(r["report"]["instruction"]["order"]["done"], "Login passes");
-    assert_eq!(r["report"]["instruction"]["workstream"], e.home);
+    let instruction = e.instruction(&reported);
+    assert_eq!(instruction["order"]["done"], "Login passes");
+    assert_eq!(instruction["workstream"], e.home);
     assert_eq!(
         r["observations"],
         json!([{
@@ -86,10 +87,7 @@ async fn u3078a_reopen_retains_exact_progress_without_starting() {
         .unwrap();
     let before = e.progress().await;
     assert_eq!(before["instructions"]["home"], moved);
-    assert_eq!(
-        before["results"][0]["report"]["instruction"]["workstream"],
-        e.home
-    );
+    assert_eq!(e.instruction(&before)["workstream"], e.home);
     let launches = std::fs::read(e.logs.path().join("launches")).unwrap();
     let prompts = std::fs::read(e.logs.path().join("prompts")).unwrap();
     let messages = e.client.request("message.list", json!({})).await.unwrap();
@@ -130,7 +128,7 @@ async fn u3078a_reopen_retains_exact_progress_without_starting() {
 async fn u3078c_changed_revisions_and_unavailable_evidence_do_not_inherit_completion() {
     let e = Evidence::start().await;
     assert_eq!(e.progress().await["results"][0]["current"], true);
-    let original = e.report["instruction"]["order"].clone();
+    let original = e.instruction(&e.progress().await)["order"].clone();
     for (field, value) in [
         ("ask", json!("Fix another path")),
         ("done", json!("New checks pass")),
@@ -182,13 +180,14 @@ async fn u3078c_message_replacements_make_a_result_historical() {
     assert_eq!(before["results"][0]["current"], true);
     let observed = before["results"][0]["observations"].clone();
 
+    let order = e.instruction(&before)["order"].clone();
     let other = e
         .client
         .request(
             "agent.spawn",
             json!({
                 "cwd": e.project.dir.path(), "parent": e.home, "name": "Unrelated",
-                "order": e.report["instruction"]["order"]
+                "order": order
             }),
         )
         .await
@@ -458,13 +457,10 @@ async fn u3078c_a_late_report_cannot_borrow_the_current_instruction_revision() {
     let progress = e.progress().await;
     assert_ne!(
         progress["instructions"]["current"],
-        e.report["instruction"]["revision"]
+        e.report["instruction_revision"]
     );
     assert_eq!(progress["results"][0]["current"], false);
-    assert_eq!(
-        e.report["order_revision"],
-        e.report["instruction"]["revision"]
-    );
+    assert_eq!(e.report["order_revision"], e.report["instruction_revision"]);
 }
 
 #[tokio::test]
