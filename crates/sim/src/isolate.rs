@@ -108,7 +108,13 @@ fn pin(cpu: usize) -> io::Result<()> {
     check(unsafe { libc::sched_setaffinity(0, size_of_val(&set), &raw const set) })
 }
 
+fn unpin(thread: libc::pid_t, allowed: &libc::cpu_set_t) {
+    unsafe { libc::sched_setaffinity(thread, size_of_val(allowed), allowed) };
+}
+
 fn serves(cpu: usize) -> bool {
+    let mut allowed = unsafe { std::mem::zeroed::<libc::cpu_set_t>() };
+    unsafe { libc::sched_getaffinity(0, size_of_val(&allowed), &raw mut allowed) };
     let (tell, told) = mpsc::channel();
     std::thread::scope(|scope| {
         scope.spawn(|| {
@@ -121,6 +127,7 @@ fn serves(cpu: usize) -> bool {
         let served = told.recv_timeout(Duration::from_secs(1)).is_ok();
         if !served {
             let _ = schedule(thread, libc::SCHED_OTHER, 0);
+            unpin(thread, &allowed);
         }
         served
     })
@@ -351,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn sim29_a_cpu_that_keeps_a_real_time_thread_waiting_is_found() {
+    fn sim30_a_held_cpu_fails_the_probe_and_returns() {
         let (cpu, _lock) = take_cpu();
         let over = AtomicBool::new(false);
         let (tell, told) = mpsc::channel();
