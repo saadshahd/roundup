@@ -39,6 +39,24 @@ pub struct ChangedFile {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[specta(optional, type = bool)]
     pub landed: bool,
+    #[schemars(
+        description = "WHC3a: on a Workstream's list, one part per checkout the file was changed in; empty elsewhere."
+    )]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional, type = Vec<ChangePart>)]
+    pub parts: Vec<ChangePart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "WHC3a: what the Agents of a Workstream changed in one file in one checkout. `before` and `after`\nare git blob ids (`null` for a side where the file did not exist) that `agent.compareFile`'s `record`\nnames; `counts` is `null` when more than one hand changed the part."
+)]
+pub struct ChangePart {
+    pub checkout: String,
+    pub agents: Vec<String>,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub counts: Option<LineCounts>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
