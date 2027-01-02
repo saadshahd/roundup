@@ -1,5 +1,5 @@
 use contracts::Actor;
-use contracts::message::{MessageKind, MessageStatus};
+use contracts::message::{MessageKind, MessageStatus, TranscriptEnd};
 use rusqlite::params;
 use storage::Json;
 
@@ -16,13 +16,24 @@ impl Store {
         body: &str,
         at: i64,
         binding: Binding,
+        end: Option<&TranscriptEnd>,
     ) -> Result<(), Error> {
         self.db
             .execute(
                 "INSERT OR REPLACE INTO message_typed_prompt(
-                     from_actor, to_id, body, at, receiver_attempt, receiver_revision)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![actor_json(from)?, to, body, at, binding.0, binding.1],
+                     from_actor, to_id, body, at, receiver_attempt, receiver_revision,
+                     transcript, transcript_bytes)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    actor_json(from)?,
+                    to,
+                    body,
+                    at,
+                    binding.0,
+                    binding.1,
+                    end.map(|end| &end.path),
+                    end.map(|end| end.bytes)
+                ],
             )
             .map(drop)
             .map_err(Error::internal)
@@ -108,6 +119,17 @@ impl Store {
         self.atomically(|store| {
             let id = store.insert_note(from, to, body, MessageStatus::Pending, at, binding)?;
             store.record_flight(id, TYPED_BY_HAND)?;
+            store
+                .db
+                .execute(
+                    "INSERT INTO message_typed_after(
+                         message_id, transcript, transcript_bytes, by_hand)
+                     SELECT ?1, transcript, transcript_bytes, 1 FROM message_typed_prompt
+                     WHERE from_actor = ?2 AND to_id = ?3 AND body = ?4
+                       AND transcript IS NOT NULL",
+                    params![id, actor_json(from)?, to, body],
+                )
+                .map_err(Error::internal)?;
             store.forget_typed_prompt(from, to, body)?;
             Ok(id)
         })

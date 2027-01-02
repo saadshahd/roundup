@@ -58,7 +58,7 @@ async fn written_down(
     handed: &store::Handed,
 ) -> Result<bool, Error> {
     match &handed.transcript {
-        Some(end) => submitted::wrote_down(inner, notes, handed.id, end.clone()).await,
+        Some(end) => submitted::wrote_down(inner, notes, handed.id, end.clone(), false).await,
         None => Ok(false),
     }
 }
@@ -166,6 +166,7 @@ impl Messages {
             return Ok(StopHandover::default());
         };
         settle_unanswered(inner, &p.id, attempt).await?;
+        submitted::settle_written_down(inner, &p.id).await?;
         let reason = hand(inner, &p.id, at, &stop).await?;
         Ok(StopHandover {
             answer: reason.map_or_else(

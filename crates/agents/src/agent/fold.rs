@@ -82,6 +82,9 @@ pub(crate) fn decide(
     first_prompt: Option<Option<String>>,
 ) -> Vec<Effect> {
     let mut effects = Vec::new();
+    if matches!(&observation, Observation::Program { status, .. } if status.kind == Kind::Done) {
+        run.note_prompted();
+    }
     if facts.user_submit {
         effects.push(Effect::UserSubmitted);
     }

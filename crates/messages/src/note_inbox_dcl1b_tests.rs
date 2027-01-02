@@ -91,6 +91,36 @@ async fn dcl1g_discard_keeps_a_message_already_on_its_way() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn rd11831e_a_withdrawn_order_is_not_given_again() {
+    for link in ["message", "stored"] {
+        let (messages, typist, ctx, typed, waiting) = typed_and_waiting().await;
+
+        lock(&messages.inner.store)
+            .db
+            .execute_batch(&format!(
+            "INSERT INTO instruction_revisions(revision, agent, work) VALUES (70, 'agy-1', '{{}}');
+             INSERT INTO instruction_deliveries(revision, attempt, text, state, first, {link})
+             VALUES (70, '1', 'first', 'prepared', 1, {typed});"
+        ))
+            .unwrap();
+        messages.withdraw_first_order(&ctx, "agy-1").await.unwrap();
+
+        crate::delivery::on_status(&messages.inner, "agy-1", "1", "2", Kind::Idle).await;
+        let got = |id| lock(&messages.inner.store).get(id).unwrap().unwrap();
+        assert_eq!(got(typed).status, MessageStatus::Dropped);
+        assert_eq!(got(typed).reason, Some(Reason::Replaced));
+        assert_ne!(got(waiting).status, MessageStatus::Dropped);
+        assert_eq!(
+            lock(&typist.typed)
+                .iter()
+                .filter(|text| text.contains("first"))
+                .count(),
+            1
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn ax11208f_a_hook_leaves_an_urgent_message_already_on_its_way() {
     let (messages, _typist, ctx, typed, waiting) = typed_and_waiting().await;
     lock(&messages.inner.urgent).extend([typed, waiting]);

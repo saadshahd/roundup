@@ -52,7 +52,8 @@ impl Module for Agents {
             contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
         self.shared.settle();
         if self.shared.rail_view.durable.recorded() != recorded {
-            self.shared.keep_record().await;
+            let kept = self.shared.keep_record().await;
+            return reply.and_then(|reply| kept.map(|()| reply));
         }
         reply
     }

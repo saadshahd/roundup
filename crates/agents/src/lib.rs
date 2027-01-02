@@ -341,6 +341,12 @@ pub enum Handover {
     Unacked(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stored {
+    Waiting,
+    Read,
+}
+
 pub const TYPED_NOTE: &str = "the text was typed";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

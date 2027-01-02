@@ -68,6 +68,38 @@ async fn u8825b_a_resume_with_no_saved_conversation_starts_fresh_with_the_order(
 }
 
 #[tokio::test]
+async fn rd11831e_a_fresh_start_takes_back_the_first_order_still_on_its_way() {
+    let f = Fixture::running("sleep 30");
+    let order = json!({"kind": "work", "ask": "fix the build", "limits": []});
+    let spawned = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": f.dir.path(), "parent": null, "order": order, "name": "builder"}),
+        )
+        .await
+        .unwrap();
+    let node: RailNode = serde_json::from_value(spawned).unwrap();
+    f.unprompted_session_start(&node.id, CONVERSATION, "startup")
+        .await
+        .unwrap();
+    f.until_inbox(1).await;
+    f.call("agent.stop", json!({"id": node.id})).await.unwrap();
+
+    let signalled = async {
+        f.until_attempt_after(&node).await;
+        let withdrawn = std::fs::read_to_string(f.dir.path().join(crate::common::WITHDRAWN));
+        assert_eq!(withdrawn.unwrap(), node.id);
+        f.unprompted_session_start(&node.id, OTHER_CONVERSATION, "startup")
+            .await
+            .unwrap();
+        f.until_inbox(2).await;
+        crate::steer::signal(&f, &node.id, "UserPromptSubmit").await;
+    };
+    let (resumed, ()) = tokio::join!(f.resume(&node.id), signalled);
+    resumed.unwrap();
+}
+
+#[tokio::test]
 async fn u8825b_a_workstream_with_no_saved_conversation_starts_fresh() {
     for (method, params) in [("agent.resume", json!({})), ("rail.startDoor", json!({}))] {
         let f = Fixture::running("echo \"$@\" >> \"$(dirname \"$0\")/argv.txt\"; sleep 30");
