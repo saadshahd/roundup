@@ -1,5 +1,5 @@
 -- HM1: a retry of a waiting Message reuses its uncertain delivery row, and the index keeps the
--- lookups by Message off a scan of the rows already written.
+-- lookups by Message from scanning the rows already written.
 CREATE INDEX IF NOT EXISTS instruction_deliveries_message ON instruction_deliveries(message,attempt,state);
 DROP TRIGGER instruction_message;
 CREATE TRIGGER instruction_message AFTER INSERT ON message_flight BEGIN
