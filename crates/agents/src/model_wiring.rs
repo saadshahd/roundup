@@ -323,7 +323,8 @@ impl Agents {
     }
 
     pub async fn note_spent(&self, id: &str, payload: &serde_json::Value) -> Option<i64> {
-        let (id, payload, now) = (id.to_owned(), payload.clone(), self.now());
+        let spent = opencode::spent(payload, self.now())?;
+        let id = id.to_owned();
         self.shared
             .on_state(here!(), move |state| {
                 let node = state.shared().node(&id).ok()?;
@@ -331,7 +332,6 @@ impl Agents {
                 if engine != opencode::engine().0 {
                     return None;
                 }
-                let spent = opencode::spent(&payload, now)?;
                 let listed: Vec<String> =
                     opencode::models().into_iter().map(|(id, _)| id).collect();
                 let (until, models) = opencode::marked(&spent, &model, &listed);
