@@ -132,70 +132,10 @@ fn elicitation_label(payload: &Value) -> String {
         .to_owned()
 }
 
-fn unanswered_repl_question(payload: &Value) -> bool {
-    payload["tool_name"] == "AskUserQuestion"
-        && payload["tool_use_id"]
-            .as_str()
-            .is_some_and(|id| id.starts_with("repl_"))
-        && !answered(payload)
-}
-
 pub(super) fn answered(payload: &Value) -> bool {
     payload[super::cut::ANSWERED] == true
         || payload
             .pointer("/tool_response/answers")
             .and_then(Value::as_object)
             .is_some_and(|answers| !answers.is_empty())
-}
-
-pub(super) struct Wait {
-    tool: Option<String>,
-    agent_id: Option<String>,
-    starred: bool,
-}
-
-impl Wait {
-    pub(super) fn opened_by(payload: &Value) -> Option<Self> {
-        match payload["hook_event_name"].as_str()? {
-            "PermissionRequest" => Some(Self {
-                tool: payload["tool_name"].as_str().map(str::to_owned),
-                agent_id: payload["agent_id"].as_str().map(str::to_owned),
-                starred: false,
-            }),
-            "Elicitation" => Some(Self {
-                tool: None,
-                agent_id: None,
-                starred: false,
-            }),
-            _ => None,
-        }
-    }
-
-    pub(super) fn star(&mut self) {
-        self.starred = true;
-    }
-
-    pub(super) fn answered_by_spinner(&self) -> bool {
-        self.starred && self.agent_id.is_none()
-    }
-
-    pub(super) fn ends_with(&self, payload: &Value) -> bool {
-        let tool = payload["tool_name"].as_str();
-        match payload["hook_event_name"].as_str() {
-            Some(
-                "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"
-                | "PermissionRequest" | "Elicitation" | "ElicitationResult",
-            ) => true,
-            Some("Interrupt") => self.agent_id.as_deref() == payload["agent_id"].as_str(),
-            Some("PostToolUse") if unanswered_repl_question(payload) => false,
-            Some("PostToolUse" | "PostToolUseFailure") => match (&self.tool, tool) {
-                (Some(waiting), Some(done)) => {
-                    waiting == done && self.agent_id.as_deref() == payload["agent_id"].as_str()
-                }
-                (None, Some(done)) => done.starts_with("mcp__"),
-                (_, None) => true,
-            },
-            _ => false,
-        }
-    }
 }

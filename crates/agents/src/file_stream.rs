@@ -490,7 +490,9 @@ impl Backend for Notify {
         });
         match watcher {
             Ok(watcher) => *self.watcher.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher),
-            Err(err) => log::warn!("file stream: no watcher: {err}"),
+            Err(err) => log::error!(
+                "file stream: the OS refused a file watcher ({err}); every folder is now read on a timer, so changes show late"
+            ),
         }
         false
     }

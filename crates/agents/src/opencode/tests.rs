@@ -949,6 +949,9 @@ fn oa2_the_model_is_pinned_at_each_prompt_admission() {
 #[path = "inbox_tests.rs"]
 mod inbox_tests;
 
+#[path = "turn_tests.rs"]
+mod turn_tests;
+
 #[test]
 fn qc1_opencode_marks_a_stop_apart_from_a_permission() {
     let (mut adapter, _) = fold();
@@ -972,7 +975,7 @@ fn qc1_opencode_marks_a_stop_apart_from_a_permission() {
 #[test]
 fn whc1c_the_opencode_plugin_sends_the_before_event_for_its_file_tools() {
     let id = crate::AgentId::parse("7").unwrap();
-    let script = super::launch::plugin_script("rup", id, "1", None, None).unwrap();
+    let script = super::launch::plugin_script("rup", id, "1", None, None, false).unwrap();
     assert!(script.contains("const WRITERS = [\"write\", \"edit\", \"patch\"];"));
     assert!(script.contains("!WRITERS.includes(event?.tool)"));
     assert!(script.contains("ctx.tool?.hook(\"execute.before\""));

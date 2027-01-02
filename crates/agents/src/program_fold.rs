@@ -3,7 +3,8 @@ use contracts::{Kind, Status, WaitingRecord, Weight};
 use serde_json::Value;
 use std::sync::Arc;
 
-use crate::{AgentAdapter, Folded, Observation, View};
+use crate::program_turn::{Shown, Turn, TurnReader};
+use crate::{AgentAdapter, Folded, Observation, Retained, View};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Ending {
@@ -12,24 +13,22 @@ enum Ending {
     Stopped,
 }
 
-pub(crate) type Reader = fn(Option<Kind>, &Value) -> Option<(Kind, String)>;
-
-pub(crate) type ScreenReader = fn(&[String]) -> Option<(Kind, String)>;
+pub(crate) struct Before {
+    pub(crate) shown: Option<Kind>,
+    pub(crate) reported: Option<Kind>,
+    pub(crate) worked: bool,
+    pub(crate) interrupted: bool,
+}
 
 pub(crate) type WordsReader = fn(&Value) -> Option<&str>;
 
 pub(crate) enum ProgramAction {
     Ignore,
-    Move(Kind, String),
-    Defer {
-        kind: Kind,
-        label: String,
-        defer_ms: i64,
-    },
+    Follow(Shown),
+    Defer(Shown, i64),
 }
 
-pub(crate) type ProgramReader =
-    fn(Option<Kind>, bool, Status, Option<terminal::BlockedKind>) -> ProgramAction;
+pub(crate) type ProgramReader = fn(&Before, Shown, Option<terminal::BlockedKind>) -> ProgramAction;
 
 pub(crate) fn blocked_label(label: String, blocked: Option<terminal::BlockedKind>) -> String {
     if !label.trim().is_empty() {
@@ -44,17 +43,17 @@ pub(crate) fn blocked_label(label: String, blocked: Option<terminal::BlockedKind
     .to_owned()
 }
 
-fn stop_record(label: &str) -> WaitingRecord {
+pub(crate) fn stop_record(label: &str) -> WaitingRecord {
     WaitingRecord {
         weight: Weight::Deep,
         stop: true,
-        ask: crate::stop_judge::readable(crate::stop_judge::question(label)),
+        ask: crate::closing::readable(crate::stop_judge::question(label)),
         keys: None,
         was_doing: None,
     }
 }
 
-fn program_record(
+pub(crate) fn program_record(
     status: &Status,
     blocked: Option<terminal::BlockedKind>,
 ) -> Option<WaitingRecord> {
@@ -75,7 +74,7 @@ fn program_record(
     Some(WaitingRecord {
         weight: Weight::Quick,
         stop: false,
-        ask: line.and_then(crate::stop_judge::readable),
+        ask: line.and_then(crate::closing::readable),
         keys: Some(vec!["y".to_owned(), "n".to_owned()]),
         was_doing: None,
     })
@@ -83,11 +82,10 @@ fn program_record(
 
 struct Deferred {
     at: i64,
-    kind: Kind,
-    label: String,
+    shown: Shown,
 }
 
-struct Turn {
+struct Answer {
     started: i64,
     said: Option<String>,
     over: bool,
@@ -95,7 +93,7 @@ struct Turn {
     completed: Option<Arc<(String, i64, i64, String)>>,
 }
 
-impl Turn {
+impl Answer {
     fn starts(&mut self, now: i64) {
         self.started = now;
         self.said = None;
@@ -116,14 +114,14 @@ impl Turn {
 
 pub(crate) struct ProgramFold {
     words: Option<WordsReader>,
-    turn: Turn,
-    reader: Option<Reader>,
+    answer: Answer,
     program_reader: Option<ProgramReader>,
-    screen_reader: Option<ScreenReader>,
+    turn: Option<Turn>,
     status: Option<Status>,
     record: Option<WaitingRecord>,
     worked: bool,
     interrupted: bool,
+    reported: Option<Kind>,
     deferred: Option<Deferred>,
     model_needs: Option<Status>,
     ending: Ending,
@@ -139,20 +137,20 @@ impl ProgramFold {
         let active_at = clock();
         Self {
             words: None,
-            turn: Turn {
-                started: clock(),
+            answer: Answer {
+                started: active_at,
                 said: None,
                 over: false,
                 kind: FinalTextKind::Unknown,
                 completed: None,
             },
-            reader: None,
             program_reader: None,
-            screen_reader: None,
+            turn: None,
             status: None,
             record: None,
             worked: false,
             interrupted: false,
+            reported: None,
             deferred: None,
             model_needs: None,
             ending: Ending::Running,
@@ -208,20 +206,51 @@ impl ProgramFold {
             return None;
         }
         let was = self.status.as_ref().map(|status| status.kind);
-        if kind == Kind::Working && matches!(was, Some(Kind::Idle | Kind::Done | Kind::Error)) {
-            self.turn.starts(since);
+        let rested = match was {
+            Some(Kind::Idle | Kind::Done | Kind::Error) => true,
+            Some(Kind::NeedsYou) => self.answer.kind == FinalTextKind::Present,
+            _ => false,
+        };
+        if kind == Kind::Working && rested {
+            self.answer.starts(since);
         }
         self.finished = finished;
         self.status = Some(next.clone());
         Some(next)
     }
 
+    fn settle_turn(&mut self, change: impl FnOnce(&mut Turn, i64)) -> Option<Status> {
+        let now = (self.clock)();
+        let turn = self.turn.as_mut()?;
+        let before = turn.shown();
+        change(turn, now);
+        let shown = turn.shown();
+        if shown == before && (self.model_needs.is_some() || self.deferred.is_some()) {
+            return None;
+        }
+        self.settle_shown(shown, true)
+    }
+
+    fn settle_shown(&mut self, shown: Shown, finishing: bool) -> Option<Status> {
+        self.record = shown.record;
+        let next = self.settle(shown.kind, shown.label, finishing);
+        self.record = None;
+        next
+    }
+
+    fn end(&mut self, ending: Ending) {
+        self.deferred = None;
+        self.ending = ending;
+        if let Some(turn) = &mut self.turn {
+            turn.close();
+        }
+    }
+
     fn exit(&mut self, code: Option<i32>) -> Option<Status> {
         if self.ending == Ending::Stopped {
             return None;
         }
-        self.deferred = None;
-        self.ending = Ending::Exited;
+        self.end(Ending::Exited);
         match code {
             Some(0) if self.stop_is_idle => self.settle_stop(),
             Some(0) if self.status.as_ref().is_some_and(|s| s.kind == Kind::Done) => None,
@@ -243,6 +272,9 @@ impl ProgramFold {
         if self.ending != Ending::Running || !idle {
             return None;
         }
+        if let Some(turn) = &mut self.turn {
+            turn.report(Shown::plain(Kind::Working, "working"), (self.clock)());
+        }
         self.settle(Kind::Working, "working".into(), false)
     }
 
@@ -251,8 +283,7 @@ impl ProgramFold {
             Observation::Exit { code } => self.exit(code),
             Observation::Stopped if self.ending != Ending::Running => None,
             Observation::Stopped => {
-                self.deferred = None;
-                self.ending = Ending::Stopped;
+                self.end(Ending::Stopped);
                 if self.stop_is_idle {
                     self.settle_stop()
                 } else {
@@ -266,27 +297,23 @@ impl ProgramFold {
             }
             Observation::Program { .. } => None,
             Observation::Tick if self.ending == Ending::Running => {
-                let due = self
-                    .deferred
-                    .as_ref()
-                    .is_some_and(|entry| (self.clock)() >= entry.at);
-                if !due {
-                    return self.stall();
+                let now = (self.clock)();
+                let stall = self.stall_at().filter(|_| self.deferred.is_none());
+                match self.deferred.take_if(|entry| now >= entry.at) {
+                    Some(due) => self.follow(due.shown, true),
+                    None if stall.is_some_and(|at| now >= at) => {
+                        self.settle(Kind::Working, crate::STALLED.into(), false)
+                    }
+                    None if self.stalled() => None,
+                    None => self.settle_turn(Turn::tick),
                 }
-                let entry = self.deferred.take()?;
-                self.settle(entry.kind, entry.label, true)
             }
             Observation::Signal(payload) if self.ending == Ending::Running => {
                 self.active_at = (self.clock)();
-                let cleared = self.clear_stall();
                 self.count_tools(&payload);
-                self.deferred.take_if(|entry| entry.kind == Kind::Idle);
-                let current = self.status.as_ref().map(|s| s.kind);
-                let Some((kind, label)) = self.reader.and_then(|read| read(current, &payload))
-                else {
-                    return cleared;
-                };
-                self.settle(kind, label, true)
+                self.deferred
+                    .take_if(|entry| entry.shown.kind == Kind::Idle);
+                self.settle_turn(|turn, now| turn.hook(&payload, now))
             }
             Observation::ScreenAsked { from, label }
                 if self.ending == Ending::Running
@@ -301,14 +328,8 @@ impl ProgramFold {
                 }
                 next
             }
-            Observation::Screen(lines) if self.ending == Ending::Running => {
-                let (kind, label) = self.screen_reader.and_then(|read| read(&lines))?;
-                if kind == Kind::NeedsYou {
-                    self.record = Some(stop_record(&label));
-                }
-                let next = self.settle(kind, label, false);
-                self.record = None;
-                next
+            Observation::Screen(lines) if self.ending == Ending::Running && self.turn.is_some() => {
+                self.settle_turn(|turn, now| turn.screen(&lines, now))
             }
             Observation::Output if self.ending == Ending::Running => {
                 let prior = self.model_needs.take()?;
@@ -327,10 +348,23 @@ impl ProgramFold {
                 }
                 None
             }
+            Observation::Title(title) if self.ending == Ending::Running => {
+                self.settle_turn(|turn, now| turn.title(title, now))
+            }
+            Observation::Resumed(Retained::Turn(work)) => {
+                if let Some(turn) = &mut self.turn {
+                    turn.resume(work);
+                }
+                None
+            }
             Observation::Restored(status) => {
                 self.worked = true;
+                self.reported = Some(status.kind);
+                if let Some(turn) = &mut self.turn {
+                    turn.restore(&status);
+                }
                 self.interrupted = status.kind == Kind::Working;
-                self.turn.started = status.since;
+                self.answer.started = status.since;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status
@@ -356,28 +390,19 @@ impl ProgramFold {
             .is_some_and(|s| s.kind == Kind::Working && s.label == crate::STALLED)
     }
 
-    fn stall(&mut self) -> Option<Status> {
-        let quiet = self.quiet_since()?;
-        (!self.stalled() && (self.clock)() - quiet >= crate::STALL_MS)
-            .then(|| self.settle(Kind::Working, crate::STALLED.into(), false))
-            .flatten()
-    }
-
-    fn clear_stall(&mut self) -> Option<Status> {
-        self.stalled()
-            .then(|| self.settle(Kind::Working, "working".into(), false))
-            .flatten()
+    fn stall_at(&self) -> Option<i64> {
+        self.quiet_since()
+            .filter(|_| !self.stalled())
+            .map(|at| at + crate::STALL_MS)
     }
 
     fn quiet_since(&self) -> Option<i64> {
-        (self.reader.is_some()
-            && self.ending == Ending::Running
-            && self.open_tools == 0
-            && self
-                .status
-                .as_ref()
-                .is_some_and(|status| status.kind == Kind::Working))
-        .then_some(self.active_at)
+        let working = self
+            .status
+            .as_ref()
+            .filter(|status| status.kind == Kind::Working)?;
+        (self.program_reader.is_some() && self.ending == Ending::Running && self.open_tools == 0)
+            .then_some(self.active_at.max(working.since))
     }
 
     fn fold_program(
@@ -385,55 +410,70 @@ impl ProgramFold {
         status: Status,
         blocked: Option<terminal::BlockedKind>,
     ) -> Option<Status> {
-        self.record = program_record(&status, blocked);
-        let working = self
-            .status
-            .as_ref()
-            .is_some_and(|s| s.kind == Kind::Working);
-        if self.interrupted && self.reader.is_some() && working && status.kind == Kind::Idle {
-            return self.settle(Kind::Idle, "idle".into(), false);
-        }
+        let report = Shown::reported(status, blocked);
         if let Some(read) = self.program_reader {
-            let current = self.status.as_ref().map(|s| s.kind);
-            match read(current, self.worked, status, blocked) {
-                ProgramAction::Ignore => {
-                    self.deferred = None;
-                    None
-                }
-                ProgramAction::Move(kind, label) => self.settle(kind, label, false),
-                ProgramAction::Defer {
-                    kind,
-                    label,
-                    defer_ms,
-                } => {
-                    if kind == Kind::NeedsYou && !crate::stop_judge::readable_label(&label) {
-                        self.deferred = None;
-                        return None;
-                    }
-                    let now = (self.clock)();
-                    let at = self
-                        .deferred
-                        .as_ref()
-                        .filter(|entry| entry.kind == kind)
-                        .map_or(now + defer_ms, |entry| entry.at);
-                    if now >= at {
-                        self.settle(kind, label, false)
-                    } else {
-                        self.deferred = Some(Deferred { at, kind, label });
-                        None
-                    }
-                }
-            }
-        } else if self.reader.is_none() {
-            let label = if status.kind == Kind::NeedsYou {
-                blocked_label(status.label, blocked)
-            } else {
-                status.label
-            };
-            self.settle(status.kind, label, true)
-        } else {
-            None
+            return self.fold_beside_hooks(read, report, blocked);
         }
+        let Some(turn) = &mut self.turn else {
+            return self.settle_shown(report, true);
+        };
+        turn.report(report, (self.clock)());
+        let shown = turn.shown();
+        self.settle_shown(shown, true)
+    }
+
+    fn fold_beside_hooks(
+        &mut self,
+        read: ProgramReader,
+        report: Shown,
+        blocked: Option<terminal::BlockedKind>,
+    ) -> Option<Status> {
+        let kind = report.kind;
+        if kind == Kind::NeedsYou && !crate::stop_judge::readable_label(&report.label) {
+            self.deferred = None;
+            return None;
+        }
+        let closes = self.turn.as_ref().is_some_and(Turn::closes);
+        let before = Before {
+            shown: self.status.as_ref().map(|status| status.kind),
+            reported: self.reported.filter(|_| !closes),
+            worked: self.worked,
+            interrupted: self.interrupted,
+        };
+        match read(&before, report, blocked) {
+            ProgramAction::Ignore => {
+                self.deferred = None;
+                self.reported = Some(kind);
+                None
+            }
+            ProgramAction::Follow(shown) => self.follow(shown, false),
+            ProgramAction::Defer(shown, defer_ms) => {
+                let now = (self.clock)();
+                let at = self
+                    .deferred
+                    .as_ref()
+                    .map_or(now + defer_ms, |entry| entry.at);
+                if now >= at {
+                    return self.follow(shown, true);
+                }
+                self.deferred = Some(Deferred { at, shown });
+                None
+            }
+        }
+    }
+
+    fn follow(&mut self, shown: Shown, finishing: bool) -> Option<Status> {
+        let now = (self.clock)();
+        let before = self.reported.replace(shown.kind);
+        let still_busy = matches!(before, Some(Kind::Working | Kind::NeedsYou));
+        let turn = self.turn.as_mut()?;
+        if still_busy && turn.asks_over_work() {
+            turn.work_reported(shown, now);
+        } else {
+            turn.follow(shown, now);
+        }
+        let shown = turn.shown();
+        self.settle_shown(shown, finishing)
     }
 
     fn hear(&mut self, observation: &Observation) -> bool {
@@ -442,23 +482,19 @@ impl ProgramFold {
         }
         match observation {
             Observation::Signal(payload) => {
-                let Some(read) = self.words else {
-                    self.turn.over |= self
-                        .reader
-                        .and_then(|read| read(None, payload))
-                        .is_some_and(|(kind, _)| kind == Kind::Idle);
-                    return false;
-                };
-                let earlier = self.turn.completes((self.clock)());
-                self.turn.said = read(payload).map(str::to_owned);
+                let earlier = self.words.is_some() && self.answer.completes((self.clock)());
+                self.answer.over |= self.turn.as_ref().is_some_and(|turn| turn.rests(payload));
+                if let Some(read) = self.words {
+                    self.answer.said = read(payload).map(str::to_owned);
+                }
                 earlier
             }
             Observation::Program { status, .. } if self.words.is_some() => {
-                self.turn.over |= matches!(status.kind, Kind::Idle | Kind::Done);
+                self.answer.over |= matches!(status.kind, Kind::Idle | Kind::Done);
                 false
             }
             Observation::Program { status, .. } if status.kind == Kind::Done => {
-                self.turn.said = Some(status.label.clone()).filter(|text| !text.is_empty());
+                self.answer.said = Some(status.label.clone()).filter(|text| !text.is_empty());
                 false
             }
             _ => false,
@@ -466,48 +502,53 @@ impl ProgramFold {
     }
 
     fn conclude(&mut self) -> bool {
-        self.turn.over && self.turn.completes((self.clock)())
+        self.answer.over && self.answer.completes((self.clock)())
     }
 
     fn view(&self) -> View {
         View {
             status: self.status.clone(),
             finished: self.finished,
-            final_text: self.turn.kind,
+            final_text: self.answer.kind,
             turn: None,
             completed_turn: self
-                .turn
+                .answer
                 .completed
                 .as_deref()
                 .map(|(turn, ..)| turn.as_str().into()),
-            completed: self.turn.completed.clone(),
+            completed: self.answer.completed.clone(),
             compactions: 0,
-            retained: None,
+            retained: self.turn.as_ref().and_then(Turn::work).map(Retained::Turn),
             ended: self.ending != Ending::Running,
-            status_source: match (self.reader.is_some(), self.program_reader.is_some()) {
-                (true, true) => crate::StatusSource::HooksAndProgram,
-                (true, false) => crate::StatusSource::Hooks,
-                (false, _) => crate::StatusSource::Program,
+            status_source: if self.program_reader.is_some() {
+                crate::StatusSource::HooksAndProgram
+            } else {
+                crate::StatusSource::Program
             },
             next_due: self
-                .deferred
+                .turn
                 .as_ref()
-                .map(|entry| entry.at)
-                .into_iter()
-                .chain(
-                    self.quiet_since()
-                        .filter(|_| !self.stalled())
-                        .map(|at| at + crate::STALL_MS),
-                )
-                .min(),
+                .and_then(Turn::look_until)
+                .or(self.deferred.as_ref().map(|entry| entry.at))
+                .or(self.stall_at()),
             needs_snapshot: false,
             quiet_since: self.quiet_since(),
-            last_signal: self.reader.is_some().then_some(self.active_at),
+            last_signal: self.program_reader.is_some().then_some(self.active_at),
             unclear: None,
             commands: Arc::default(),
             commands_asked: true,
-            reads_screen: self.screen_reader.is_some(),
-            waits: Vec::new(),
+            reads_screen: self.turn.as_ref().is_some_and(Turn::reads_screen),
+            waits: self.turn.as_ref().map(Turn::waits).unwrap_or_default(),
+            open_agents: self
+                .turn
+                .as_ref()
+                .map(Turn::open_agents)
+                .unwrap_or_default(),
+            open_commands: self
+                .turn
+                .as_ref()
+                .map(Turn::open_commands)
+                .unwrap_or_default(),
         }
     }
 }
@@ -525,29 +566,17 @@ impl AgentAdapter for ProgramFold {
     }
 }
 
-pub(crate) fn hooked(
+pub(crate) fn starting_beside_hooks(
     clock: impl Fn() -> i64 + Send + 'static,
-    read: Reader,
+    reader: TurnReader,
     program: ProgramReader,
+    shown: Shown,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
     let mut adapter = ProgramFold::new(clock);
-    adapter.reader = Some(read);
-    adapter.program_reader = Some(program);
-    adapter.settle(Kind::Idle, "idle".into(), false);
-    let view = adapter.view();
-    (Box::new(adapter), view)
-}
-
-pub(crate) fn hooked_working(
-    clock: impl Fn() -> i64 + Send + 'static,
-    read: Reader,
-    program: ProgramReader,
-) -> (Box<dyn AgentAdapter + Send>, View) {
-    let mut adapter = ProgramFold::new(clock);
-    adapter.reader = Some(read);
-    adapter.program_reader = Some(program);
-    adapter.settle(Kind::Working, "working".into(), false);
+    adapter.settle(shown.kind, shown.label.clone(), false);
     adapter.worked = false;
+    adapter.program_reader = Some(program);
+    adapter.turn = Some(Turn::new(reader, shown));
     let view = adapter.view();
     (Box::new(adapter), view)
 }
@@ -561,24 +590,14 @@ pub(crate) fn starting(
     (Box::new(adapter), view)
 }
 
-pub(crate) fn starting_reading_screen(
+pub(crate) fn starting_reading_turns(
     clock: impl Fn() -> i64 + Send + 'static,
-    read: ScreenReader,
+    reader: TurnReader,
     words: WordsReader,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
     let mut adapter = ProgramFold::starting(clock);
-    adapter.screen_reader = Some(read);
-    adapter.words = Some(words);
-    let view = adapter.view();
-    (Box::new(adapter), view)
-}
-
-pub(crate) fn starting_stop_idle(
-    clock: impl Fn() -> i64 + Send + 'static,
-    words: WordsReader,
-) -> (Box<dyn AgentAdapter + Send>, View) {
-    let mut adapter = ProgramFold::starting(clock);
-    adapter.stop_is_idle = true;
+    adapter.stop_is_idle = reader.stop_is_idle;
+    adapter.turn = Some(Turn::new(reader, Shown::plain(Kind::Working, "starting")));
     adapter.words = Some(words);
     let view = adapter.view();
     (Box::new(adapter), view)

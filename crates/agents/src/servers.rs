@@ -45,7 +45,7 @@ fn save(dir: &Path, id: &str, saved: &Saved) {
     let (Some(file), Ok(value)) = (file(dir, id), serde_json::to_value(saved)) else {
         return;
     };
-    let _ = crate::launch_files::replace_file(&file, &value);
+    let _ = crate::launch_files::replace_cache(&file, &value);
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

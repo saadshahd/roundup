@@ -12,3 +12,7 @@ Payloads recorded from real `codex` (codex-cli 0.174.0) interactive TUI hook run
   whose Stop hook blocked the first Stop with `Run the shell command sleep 25…`; the user typed
   a draft, pressed Esc during the continued turn (no Stop fired, the draft stayed), then Enter.
   Only local paths and UUIDs are replaced.
+- `turns.json`: recorded 2026-12-26 on Linux from interactive `codex` 0.179.0 PTY runs under the
+  Status bench (`bench/status`, a pretend model) with a hook on every event: a subagent's start, tool
+  call and stop, a question call and its accepted answer, and the Stop of a proposed plan. Local paths
+  and UUIDs are replaced and the model's name is left out.

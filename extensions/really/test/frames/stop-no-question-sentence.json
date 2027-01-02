@@ -1,7 +1,7 @@
 {
   "id": "d1",
   "point": "stopJudge",
-  "state": "{\"hookEvent\":\"Stop\",\"tool\":null,\"backgroundWork\":false,\"closing\":\"Here is what you asked for.\"}",
+  "state": "{\"hookEvent\":\"Stop\",\"tool\":null,\"backgroundWork\":false,\"closing\":\"Ready when you are.\"}",
   "questions": [
     {
       "kind": "yesNo",

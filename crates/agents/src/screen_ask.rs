@@ -9,7 +9,6 @@ use crate::core::here;
 use crate::{Observation, Shared, Slot, StatusSource};
 
 pub(crate) const QUIET: Duration = Duration::from_millis(2000);
-const SETTLE: Duration = Duration::from_millis(300);
 const POLL: Duration = Duration::from_millis(500);
 const BOUND: Duration = Duration::from_secs(20);
 const LINES: usize = 20;
@@ -59,7 +58,7 @@ fn label_of(lines: &[String]) -> Option<String> {
             question = Some(line);
         }
     }
-    crate::stop_judge::readable(question.or(last)?)
+    crate::closing::readable(question.or(last)?)
 }
 
 impl Shared {
@@ -116,32 +115,14 @@ impl Shared {
         }
     }
 
-    pub(crate) fn ask_agy_stop(&self, id: &str, attempt: &str) {
-        let Some(shared) = self.me.upgrade() else {
-            return;
-        };
-        let (id, attempt) = (id.to_owned(), attempt.to_owned());
-        tokio::spawn(async move {
-            tokio::time::sleep(SETTLE).await;
-            let Some((terminal, Kind::Idle)) = shared.screen_ask_target(&id).await else {
-                return;
+    pub(crate) fn ask_for_waiting_pad(&self, id: &str, attempt: &str, message: &str) {
+        if let Some(label) = self.wiring.pad_waits(message) {
+            let asked = Observation::ScreenAsked {
+                from: Kind::Idle,
+                label,
             };
-            let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
-                return;
-            };
-            let asks = crate::agy::hook::screen_asks(&screen.lines).or_else(|| {
-                shared
-                    .wiring
-                    .pad_waits(&crate::agy::hook::closing_text(&screen.lines))
-            });
-            if let Some(label) = asks {
-                let asked = Observation::ScreenAsked {
-                    from: Kind::Idle,
-                    label,
-                };
-                shared.send_screen(&id, &attempt, asked);
-            }
-        });
+            self.send_screen(id, attempt, asked);
+        }
     }
 
     fn send_screen(&self, id: &str, attempt: &str, observation: Observation) {

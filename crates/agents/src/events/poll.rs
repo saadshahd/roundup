@@ -1,4 +1,26 @@
 use super::*;
+use crate::program_turn::{LoggedCommand, Subagent};
+
+pub(super) fn every(period: Duration) -> tokio::time::Interval {
+    let mut ticks = tokio::time::interval(period);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    ticks
+}
+
+impl Shared {
+    pub(super) fn table_read_of(&self, id: &str) -> Arc<tokio::sync::Notify> {
+        let mut polls = self
+            .events
+            .table_reads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        Arc::clone(polls.entry(id.to_owned()).or_default())
+    }
+
+    pub(crate) fn wake_table_read(&self, id: &str) {
+        self.table_read_of(id).notify_one();
+    }
+}
 
 impl crate::core::State<'_> {
     fn start_screen(&self, id: &str) -> Option<Vec<String>> {
@@ -25,6 +47,42 @@ impl Shared {
         let id = id.to_owned();
         self.on_state(here!(), move |state| state.start_screen(&id))
             .await
+    }
+
+    pub(super) fn open_agents(&self, id: &str) -> Vec<Subagent> {
+        match self.runs().slot(id) {
+            Some(Slot::Running(run)) if !run.ended() => run.view().open_agents.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn open_commands(&self, id: &str) -> Vec<LoggedCommand> {
+        match self.runs().slot(id) {
+            Some(Slot::Running(run)) if !run.ended() => run.view().open_commands.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) async fn close_ended<T: Send + 'static>(
+        &self,
+        id: &str,
+        attempt: &str,
+        open: Vec<T>,
+        over: fn(&T) -> Option<serde_json::Value>,
+    ) {
+        let read =
+            crate::lane::unlaned().joined(move || open.iter().filter_map(over).collect::<Vec<_>>());
+        let ended = match read.await {
+            Ok(ended) => ended,
+            Err(err) => return log::warn!("agents: {id}: its open work is unread: {err}"),
+        };
+        for stop in ended {
+            if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Signal(stop))
+                && !matches!(err.code, code::NOT_FOUND | code::CONFLICT)
+            {
+                log::warn!("agents: {id}: ended work stays open: {err}");
+            }
+        }
     }
 
     pub(in crate::events) async fn poll_processes(

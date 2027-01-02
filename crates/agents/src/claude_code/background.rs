@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::open_waits::Waits;
+
 pub const BACKGROUND_EVENTS: [&str; 3] = ["SubagentStart", "SubagentStop", "PostCompact"];
 
 pub const POLL_MS: i64 = 2000;
@@ -48,6 +50,7 @@ pub struct Process {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(test, derive(Hash))]
 pub struct Background {
     pub agents: BTreeSet<String>,
     pub processes: BTreeMap<u32, i64>,
@@ -62,11 +65,15 @@ pub struct Retained {
     agents: BTreeSet<String>,
     stopped: bool,
     turn_started: i64,
+    #[serde(default)]
+    waits: Waits,
 }
 
 impl Retained {
-    pub(super) fn new(background: &Background, turn_started: i64) -> Option<Self> {
-        (background.stopped || !background.agents.is_empty()).then(|| Self {
+    pub(super) fn new(background: &Background, turn_started: i64, waits: &Waits) -> Option<Self> {
+        let kept = background.stopped || !background.agents.is_empty() || waits.is_open();
+        kept.then(|| Self {
+            waits: waits.clone(),
             agents: background.agents.clone(),
             stopped: background.stopped,
             turn_started,
@@ -75,6 +82,10 @@ impl Retained {
 
     pub(super) fn turn_started(&self) -> i64 {
         self.turn_started
+    }
+
+    pub(super) fn waits(&self) -> Waits {
+        self.waits.clone()
     }
 
     pub(super) fn reopen(self) -> Background {
@@ -405,7 +416,8 @@ mod tests {
         let mut a = ClaudeCode::new(|| 1_900);
         hook(&mut a, json!({"hook_event_name":"UserPromptSubmit"}));
         hook(&mut a, json!({"hook_event_name":"Stop"}));
-        let retained = Retained::new(a.background(), 1_900).expect("a Stop is retained");
+        let retained =
+            Retained::new(a.background(), 1_900, &Waits::default()).expect("a Stop is retained");
         let mut reopened = retained.reopen();
         assert_eq!(reopened.label(), "waiting on the process table");
         reopened.observe(100, Ok(&[tool_shell(110, 100, 1_950, "sleep 30")]));
@@ -434,22 +446,65 @@ mod tests {
         assert_eq!(a.status().unwrap().label, "waiting on 1 background Agent");
     }
 
-    #[test]
-    fn a7180d_a_stop_kept_working_by_a_process_shows_needs_you_when_it_ends() {
+    fn stop_behind_npm_test(text: &str) -> (ClaudeCode, Vec<Process>) {
         let mut a = agent();
+        let shell = vec![tool_shell(10, 1, 0, "npm test")];
+        hook(&mut a, json!({"hook_event_name":"UserPromptSubmit"}));
+        hook(&mut a, json!({"hook_event_name":"Stop"}));
+        a.observe_processes(1, Ok(&shell));
         hook(&mut a, json!({"hook_event_name":"UserPromptSubmit"}));
         hook(
             &mut a,
-            json!({"hook_event_name":"Stop","last_assistant_message":"Should I ship it?"}),
+            json!({"hook_event_name":"Stop","last_assistant_message":text}),
         );
-        let shell = [tool_shell(10, 1, 0, "npm test")];
-        let running = a.observe_processes(1, Ok(&shell)).expect("pending");
-        assert_eq!(running.kind, Kind::Working);
-        let done = a.observe_processes(1, Ok(&[])).expect("released");
+        (a, shell)
+    }
+
+    fn assert_asks(a: &ClaudeCode, label: &str, finished: &str) {
+        let shown = a.status().unwrap();
         assert_eq!(
-            (done.kind, done.label.as_str()),
-            (Kind::NeedsYou, "asks: Should I ship it?")
+            (shown.kind, shown.label.as_str(), shown.finished.as_str()),
+            (Kind::NeedsYou, label, finished)
         );
+    }
+
+    #[test]
+    fn a7180d_a_stop_that_asks_shows_needs_you_while_a_process_runs() {
+        let (mut a, shell) = stop_behind_npm_test("Should I ship it?");
+        assert_asks(&a, "asks: Should I ship it?", "2");
+        a.observe_processes(1, Ok(&shell));
+        a.observe_processes(1, Ok(&[]));
+        assert_asks(&a, "asks: Should I ship it?", "2");
+        hook(&mut a, json!({"hook_event_name":"UserPromptSubmit"}));
+        assert_eq!(kind(&a), Kind::Working);
+    }
+
+    #[test]
+    fn a7180d_a_judged_ask_shows_needs_you_while_a_process_runs() {
+        let (mut a, _) = stop_behind_npm_test(crate::closing::tests::UNSURE);
+        assert_eq!(kind(&a), Kind::Working);
+        let unclear = a.view().unclear.unwrap();
+        a.observe_completion(crate::Observation::Judged {
+            turn: unclear.turn.clone(),
+            started: unclear.started,
+            question: "Which format?".into(),
+        });
+        assert_asks(&a, "asks: Which format?", "2");
+    }
+
+    #[test]
+    fn a7180d_the_question_shows_again_after_a_subagents_dialog() {
+        let (mut a, _) = stop_behind_npm_test("Should I ship it?");
+        let helper = |event: &str| {
+            json!({"hook_event_name":event,"tool_name":"Bash","agent_id":"h1",
+                "tool_input":{"command":"make"}})
+        };
+        hook(&mut a, helper("PreToolUse"));
+        assert_asks(&a, "asks: Should I ship it?", "2");
+        hook(&mut a, helper("PermissionRequest"));
+        assert_asks(&a, "Bash: make", "2");
+        hook(&mut a, helper("PostToolUse"));
+        assert_asks(&a, "asks: Should I ship it?", "2");
     }
 
     #[test]

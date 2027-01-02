@@ -5,9 +5,13 @@ const PICK_PHRASES: [&str; 4] = [
     "tell me which",
 ];
 
-pub(super) fn pick_line(tail: &str) -> Option<&str> {
-    let line = tail.lines().rev().find(|line| !line.trim().is_empty())?;
-    let lower = line.to_lowercase();
+fn last_line(text: &str) -> Option<&str> {
+    text.lines().rev().find(|line| !line.trim().is_empty())
+}
+
+pub(super) fn pick_line<'a>(tail: &'a str, lower: &str) -> Option<&'a str> {
+    let line = last_line(tail)?;
+    let lower = last_line(lower)?;
     let words: Vec<&str> = lower
         .split(|c: char| !c.is_alphanumeric() && c != ',')
         .filter(|word| !word.is_empty())
@@ -32,7 +36,20 @@ pub(super) fn pick_line(tail: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use crate::stop_judge::{Verdict, rules};
+    use crate::closing::{Verdict, rules};
+
+    #[test]
+    fn ay29_an_imperative_pick_is_needs_you() {
+        let text = "Flip the prototype to compare.\n\nPick A, B, or C for Case 4 to proceed.";
+        assert!(matches!(rules(text), Verdict::Asks(_)));
+    }
+
+    #[test]
+    fn ay29_a_closing_report_that_mentions_pick_stays_idle() {
+        let text =
+            "Fixed the pick block parser.\n\nThe pick handler now names blocks by plain text.";
+        assert!(!matches!(rules(text), Verdict::Asks(_)));
+    }
 
     #[test]
     fn ay30_pick_a_or_b_and_pick_one_are_needs_you() {

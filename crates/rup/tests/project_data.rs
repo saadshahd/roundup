@@ -74,6 +74,10 @@ fn env_for(data: &Path) -> Vec<(String, String)> {
         ),
         ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
         ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+        (
+            "RUPQ_DIR".into(),
+            data.join("rupq").to_string_lossy().into_owned(),
+        ),
     ]
 }
 

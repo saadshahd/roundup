@@ -18,21 +18,27 @@ pub(crate) use sign_in::{INSTALL_URL, SIGN_IN};
 
 pub(crate) use store::{has_session, session_of, stored};
 
-use contracts::Kind;
-
 const LOST: &str = "Connection lost";
 
-fn lost_server(lines: &[String]) -> Option<(Kind, String)> {
+fn lost_server(lines: &[String]) -> Option<&'static str> {
     lines
         .iter()
         .any(|line| line.contains(LOST))
-        .then(|| (Kind::Error, "Lost the OpenCode server".to_owned()))
+        .then_some("Lost the OpenCode server")
 }
 
 pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
-    crate::program_fold::starting_reading_screen(clock, lost_server, hook::last_words)
+    let reader = crate::program_turn::TurnReader {
+        read: hook::moved,
+        running: None,
+        dialog: None,
+        broken: Some(lost_server),
+        stop_is_idle: false,
+        retitled: None,
+    };
+    crate::program_fold::starting_reading_turns(clock, reader, hook::last_words)
 }
 
 #[cfg(test)]

@@ -85,7 +85,7 @@ fn ay3_a_stop_that_reports_an_error_is_error_and_a_stop_with_work_left_is_not_id
 }
 
 #[test]
-fn ay3_the_terminal_program_status_never_moves_a_hooked_agent() {
+fn ay3_an_idle_report_alone_never_moves_a_hooked_agent() {
     let mut adapter = fold();
     signal(&mut adapter, recorded("PreInvocation"));
     let program = Status {
@@ -156,8 +156,8 @@ fn ay3_the_cut_keeps_what_the_readers_read_and_drops_the_rest() {
     );
 }
 
-fn moved_of(payload: &Value) -> Option<(Kind, String)> {
-    super::hook::moved(None, payload)
+fn moved_of(payload: &Value) -> Option<crate::program_turn::TurnMove> {
+    super::hook::moved(payload)
 }
 
 #[test]

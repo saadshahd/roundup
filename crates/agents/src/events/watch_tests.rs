@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use contracts::Actor;
-use contracts::agent::NodeKind;
+use contracts::agent::{NodeKind, Ordinal};
+use contracts::{Actor, Kind};
 use rpc::Module;
 use serde_json::json;
 
@@ -88,6 +88,56 @@ async fn a8686d_a_removed_agent_keeps_no_transcript_watch() {
     assert!(removal.removed.iter().any(|item| item.id == child));
     assert!(inbox.watches.lock().unwrap().is_empty());
     assert!(inbox.transcripts.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn ca12_a_failed_subagent_is_closed_without_its_stop_hook() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let fold = crate::agent::Fold::new(crate::codex::starting(|| 0));
+    let attempt = Ordinal::parse("1").unwrap();
+    let run = Run::reattached(fold, attempt, "1".into(), "/".into(), true, false);
+    shared.runs().put(&id, Slot::Running(run));
+    let observe = |observation| {
+        shared
+            .observe(Actor::daemon(), &id, "1", observation)
+            .unwrap()
+    };
+    let rollout = dir.path().join("rollout.jsonl");
+    let event = |kind: &str| {
+        json!({"type": "event_msg", "payload": {"type": kind, "turn_id": "t"}}).to_string() + "\n"
+    };
+    std::fs::write(&rollout, event("task_started")).unwrap();
+    observe(Observation::Signal(crate::codex::cut(&json!({
+        "hook_event_name": "SubagentStart", "turn_id": "t", "agent_id": "a",
+        "transcript_path": rollout,
+    }))));
+    observe(Observation::Program {
+        status: contracts::Status {
+            kind: Kind::Done,
+            label: "done".into(),
+            since: 0,
+            finished: "0".into(),
+            waiting: None,
+        },
+        blocked: None,
+    });
+    let kind_after_a_read = || async {
+        let open = shared.open_agents(&id);
+        shared
+            .close_ended(&id, "1", open, crate::codex::agent_over)
+            .await;
+        shared.runs().slot(&id).and_then(|slot| match slot {
+            Slot::Running(run) => run.view().status.as_ref().map(|status| status.kind),
+            _ => None,
+        })
+    };
+    assert_eq!(kind_after_a_read().await, Some(Kind::Working));
+
+    std::fs::write(&rollout, event("task_started") + &event("task_complete")).unwrap();
+
+    assert_eq!(kind_after_a_read().await, Some(Kind::Done));
+    assert!(shared.open_agents(&id).is_empty());
 }
 
 #[test]

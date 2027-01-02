@@ -10,11 +10,15 @@ use crate::guard::marks::PROJECT_DATA;
 use crate::id::AgentId;
 
 pub(crate) fn replace_file(path: &Path, value: &Value) -> std::io::Result<()> {
-    replace_bytes(path, &serde_json::to_vec_pretty(value)?)
+    replace_bytes(path, &serde_json::to_vec_pretty(value)?, true)
+}
+
+pub(crate) fn replace_cache(path: &Path, value: &Value) -> std::io::Result<()> {
+    replace_bytes(path, &serde_json::to_vec_pretty(value)?, false)
 }
 
 pub(crate) fn replace_text(path: &Path, text: &str) -> std::io::Result<()> {
-    replace_bytes(path, text.as_bytes())
+    replace_bytes(path, text.as_bytes(), true)
 }
 
 #[cfg(feature = "test-support")]
@@ -30,7 +34,7 @@ pub fn set_write_hook(hook: Option<WriteHook>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = hook;
 }
 
-fn replace_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn replace_bytes(path: &Path, bytes: &[u8], durable: bool) -> std::io::Result<()> {
     #[cfg(feature = "test-support")]
     {
         let hook = WRITE_HOOK
@@ -45,7 +49,9 @@ fn replace_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(parent)?;
     let mut staged = tempfile::NamedTempFile::new_in(parent)?;
     staged.write_all(bytes)?;
-    staged.as_file().sync_all()?;
+    if durable {
+        staged.as_file().sync_all()?;
+    }
     if let Ok(existing) = std::fs::symlink_metadata(path)
         && existing.is_file()
     {
