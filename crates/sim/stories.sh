@@ -3,7 +3,7 @@ set -uo pipefail
 sim=$1 logs=$2.probe
 "$sim" run --scenario by_hand --seed 7 --at 6146 --fault kill-before --logs "$logs" --trace "$logs.trace" 2>&1 | tail -4
 db=$(find "$logs" -name project.db | head -1)
-echo "PROBE rupdlog"; cat "$logs/data/rupd.log" | cut -c1-400
+echo "PROBE daemonlog"; cat "$logs"/data/*.log | cut -c1-400
 echo "PROBE db $db"
 python3 -I - "$db" <<'PY'
 import sqlite3, sys
