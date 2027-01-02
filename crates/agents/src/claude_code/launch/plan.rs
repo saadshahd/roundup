@@ -15,6 +15,7 @@ use super::super::{extras, start_settings};
 use super::paths::Paths;
 use super::{INTENT_MISSING, Launcher, STATE_EVENTS};
 use crate::brief::{self, Role};
+use crate::hooks::{LIMIT, TURN_END_LIMIT};
 
 pub(super) struct Facts {
     pub carried: Value,
@@ -189,23 +190,26 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     .map_err(RpcError::internal)?;
     let id = try_quote(&agent_id).map_err(RpcError::internal)?;
     let attempt = try_quote(spec.attempt).map_err(RpcError::internal)?;
-    let signal_hook = json!({
-        "type": "command",
-        "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id}"),
-        "timeout": 5,
-    });
-    let signal = json!([{ "hooks": [signal_hook.clone()] }]);
+    let signal_hook = |timeout| {
+        json!({
+            "type": "command",
+            "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id}"),
+            "timeout": timeout,
+        })
+    };
+    let signal = json!([{ "hooks": [signal_hook(LIMIT)] }]);
+    let turn_end = json!([{ "hooks": [signal_hook(TURN_END_LIMIT)] }]);
     let session_start = json!([{ "hooks": [
-        signal_hook,
-        { "type": "command", "command": format!("{rup} context {id}"), "timeout": 5 },
+        signal_hook(LIMIT),
+        { "type": "command", "command": format!("{rup} context {id}"), "timeout": LIMIT },
     ] }]);
     let permission = json!([{ "hooks": [
-        signal_hook.clone(),
-        { "type": "command", "command": format!("{rup} permission {id}"), "timeout": 5 },
+        signal_hook(LIMIT),
+        { "type": "command", "command": format!("{rup} permission {id}"), "timeout": LIMIT },
     ] }]);
     let tool_signal = json!([{ "hooks": [
-        signal_hook.clone(),
-        { "type": "command", "command": format!("{rup} urgent {id}"), "timeout": 5 },
+        signal_hook(LIMIT),
+        { "type": "command", "command": format!("{rup} urgent {id}"), "timeout": LIMIT },
     ] }]);
     let hooks: Map<String, Value> = STATE_EVENTS
         .iter()
@@ -216,6 +220,7 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
                 "SessionStart" => &session_start,
                 "PreToolUse" | "PostToolUse" => &tool_signal,
                 "PermissionRequest" => &permission,
+                "Stop" | "StopFailure" => &turn_end,
                 _ => &signal,
             };
             ((*event).to_owned(), hook.clone())

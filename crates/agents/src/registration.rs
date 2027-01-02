@@ -468,6 +468,35 @@ pub(super) fn save_signal_conversation(
     Ok(())
 }
 
+pub(super) fn save_late_conversation(
+    rail: &mut rail::Rail,
+    id: &str,
+    attempt: &str,
+    folder: &str,
+    observation: &Observation,
+) -> Result<bool, RpcError> {
+    let Observation::Signal(payload) = observation else {
+        return Ok(false);
+    };
+    let Some(conversation_id) = crate::hooks::see(payload).conversation else {
+        return Ok(false);
+    };
+    let agent = crate::rail::agent_id(id)?;
+    let Ok(node) = rail.node(agent) else {
+        return Ok(false);
+    };
+    if node.attempt().is_none_or(|last| last.as_str() != attempt) || rail.has_conversation(agent)? {
+        return Ok(false);
+    }
+    let worktree = node.worktree().map(|worktree| worktree.path);
+    rail.save_conversation(
+        agent,
+        conversation_id,
+        worktree.as_deref().unwrap_or(folder),
+    )?;
+    Ok(true)
+}
+
 pub(super) fn is_resume_ack(payload: &Value, conversation_id: &str, forked: bool) -> bool {
     let seen = crate::hooks::see(payload);
     match seen.source {

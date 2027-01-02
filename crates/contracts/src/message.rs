@@ -26,7 +26,7 @@ pub enum MessageStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 #[schemars(
-    description = "Why a Message is dropped or delivered without a new inbox entry\n(`receiver gone`, B9; `not accepted`, B2; `removed`, a `pending` note the user took back, U3782; `merged`, a pushed digest folded into a newer one, B22)."
+    description = "Why a Message is dropped or delivered without a new inbox entry\n(`receiver gone`, B9; `not accepted`, B2; `removed`, a `pending` note the user took back, U3782; `merged`, a pushed digest folded into a newer one, B22, or the whole text of one that a cap cut, DTC2a)."
 )]
 pub enum Reason {
     #[schemars(
@@ -42,7 +42,9 @@ pub enum Reason {
         description = "U3782: the user removed a `pending` note before it was typed; DCL1b: an Actor marked an Agent's unsent Messages done."
     )]
     Removed,
-    #[schemars(description = "B22: two pushed digests folded into one Message.")]
+    #[schemars(
+        description = "B22: two pushed digests folded into one Message; DTC2a: the whole text of a digest that a cap cut."
+    )]
     Merged,
     #[schemars(
         description = "B9999: a sender's oldest `pending` Message to a Door whose inbox was full, replaced by its newer one."

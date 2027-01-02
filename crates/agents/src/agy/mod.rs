@@ -1,6 +1,8 @@
 mod approval;
 pub(crate) mod choose;
 pub mod history;
+
+mod conversations;
 pub(crate) mod hook;
 pub(crate) mod launch;
 pub(crate) mod limit;
@@ -8,6 +10,7 @@ pub(crate) mod models;
 mod sign_in;
 
 pub use approval::{Authority, Rules, Settlement, decision, deny};
+pub(crate) use conversations::has_conversation;
 pub(crate) use hook::{cut, launch_ack, owns, permission_request, read_stop, see, writes};
 pub use hook::{permission_payload, quota_exhausted};
 pub(crate) use launch::{BIN, Request, discard, launch};

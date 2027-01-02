@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod r8883f_first_order;
+
 struct Run {
     _daemon: rupd_harness::Rupd,
     dir: tempfile::TempDir,

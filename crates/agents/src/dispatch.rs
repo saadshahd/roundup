@@ -47,9 +47,13 @@ impl Module for Agents {
             self.shared.settle();
             return serde_json::to_value(door).map_err(|err| RpcError::internal(err.to_string()));
         }
+        let recorded = self.shared.rail_view.durable.recorded();
         let reply =
             contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
         self.shared.settle();
+        if self.shared.rail_view.durable.recorded() != recorded {
+            self.shared.keep_record().await;
+        }
         reply
     }
 }
@@ -171,7 +175,7 @@ impl Agents {
                 }
                 sent => sent?,
             }
-            Self::touch_rail(ctx, &id)?;
+            ctx.touch_done(&format!("rail:{id}"));
             Ok(contracts::agent::PromptReply::default())
         }
     }

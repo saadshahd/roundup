@@ -131,6 +131,7 @@ struct Queued {
 
 pub(super) struct State {
     pub(super) locks: Arc<crate::Locks>,
+    pub(super) durable: crate::durable::Durable,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
     pub(super) acts: Mutex<HashMap<String, (bool, bool)>>,
     /// OC8734a: how many times `runs` was taken to write or a Status was shown, which no store of
@@ -168,6 +169,7 @@ impl State {
         crate::model_listing::keep_in(&data_dir);
         Self {
             locks: Default::default(),
+            durable: Default::default(),
             statuses: Default::default(),
             acts: Default::default(),
             moved: AtomicU64::new(0),

@@ -111,7 +111,9 @@ impl std::ops::DerefMut for RailGuard<'_> {
 
 impl Drop for RailGuard<'_> {
     fn drop(&mut self) {
-        if self.guard.rows_written() != self.rows_written_before {
+        let rows_written = self.guard.rows_written();
+        if rows_written != self.rows_written_before {
+            self.shared.rail_view.durable.note(rows_written);
             self.shared.rail_view.touch();
         }
     }

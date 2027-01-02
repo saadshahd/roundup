@@ -105,6 +105,32 @@ async fn pu4_one_failed_start_does_not_stop_the_others() {
 }
 
 #[tokio::test]
+async fn pu16_a_note_that_cannot_be_read_is_named_as_failed() {
+    let run = Run::start().await;
+    let a = exited(&run, "one", Some("x")).await;
+    let project = std::fs::read_dir(run.data.path().join("projects"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    rusqlite::Connection::open(project.path().join("project.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER full BEFORE INSERT ON touches WHEN NEW.item LIKE '%note-%'
+             BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END",
+        )
+        .unwrap();
+    let out = run
+        .user
+        .request("agent.pickUp", json!({"scope": "project"}))
+        .await
+        .unwrap();
+    assert_eq!(out["failed"][0]["id"], a, "{out}");
+    let error = out["failed"][0]["error"].as_str().unwrap();
+    assert!(error.contains("disk is full"), "{error}");
+}
+
+#[tokio::test]
 async fn pu4_a_second_call_starts_nothing_for_a_picked_up_agent() {
     let run = Run::start().await;
     exited(&run, "one", Some("x")).await;

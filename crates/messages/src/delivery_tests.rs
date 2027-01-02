@@ -9,6 +9,8 @@ async fn b5640e_quiet_work_rides_one_idle_batch() {
     let entry = DigestEntry {
         name: "child".into(),
         kind: Kind::Working,
+        earlier: Vec::new(),
+        answered: false,
         last: "unchanged".into(),
         todos: 2,
         link: None,

@@ -4,6 +4,9 @@ use serde_json::{Map, Value};
 
 use crate::{Seen, agy, claude_code, codex, opencode};
 
+pub(crate) const LIMIT: u32 = 5;
+pub(crate) const TURN_END_LIMIT: u32 = 60;
+
 pub(crate) fn see(payload: &Value) -> Seen<'_> {
     agy::see(payload)
         .or_else(|| codex::see(payload))

@@ -242,7 +242,7 @@ async fn b28c_a_warning_whose_store_read_fails_goes_without_another_event() {
     let rail = FakeRail::new(vec![agent_node("a", Kind::Working)]);
     let messages = Messages::open(dir.path(), bus.clone(), rail).unwrap();
     let mut completed = messages.inner.completed.subscribe();
-    while completed.recv().await.unwrap() != "initial" {}
+    while completed.recv().await.unwrap() != "clock" {}
     crate::failure::record(&messages.inner, "a", crate::failure::UNCONFIRMED);
     let name = |from: &str, to: &str| {
         lock(&messages.inner.store)

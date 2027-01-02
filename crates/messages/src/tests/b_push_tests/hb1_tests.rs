@@ -4,6 +4,8 @@ fn blocked(child: &str) -> DigestEntry {
     DigestEntry {
         name: format!("Fix {child}"),
         kind: Kind::Blocked,
+        earlier: Vec::new(),
+        answered: false,
         last: "waiting on an answer".into(),
         todos: 1,
         link: Some(format!("roundup://agent/{child}?project=p")),

@@ -485,6 +485,19 @@ impl Agents {
             .await
     }
 
+    pub async fn order_of_successor(&self, id: &str) -> Result<Option<String>, RpcError> {
+        let id = id.to_owned();
+        self.shared
+            .on_core(here!(), move |shared| -> Result<_, RpcError> {
+                let details = shared.rail().spawn_prompt(crate::rail::agent_id(&id)?)?;
+                let order = shared.node(&id)?.work();
+                Ok(order
+                    .filter(|_| details.is_none())
+                    .map(|order| crate::order::steer(&order, None)))
+            })
+            .await
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub async fn start_pickup(
         &self,
