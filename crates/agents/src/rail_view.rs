@@ -632,7 +632,9 @@ impl Agents {
     pub async fn rail_name(&self, wire: &str) -> Result<String, RpcError> {
         let wire = wire.to_owned();
         self.shared
-            .on_state(here!(), move |state| Ok(state.rail().name_or_gone(&wire)?))
+            .on_state(here!(), move |state| {
+                Ok(state.rail().name_or_gone(&wire)?)
+            })
             .await
     }
 
