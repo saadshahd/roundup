@@ -1,7 +1,7 @@
 use crate::app::App;
-use crate::claude;
 use crate::core::Core;
 use crate::deck::Deck;
+use crate::engine::{Engine, Team};
 use crate::ledger::{Answer, Kind, Ledger, Order, OrderId, Wait};
 use crate::link::joins;
 use crate::stage::Stage;
@@ -72,6 +72,7 @@ pub struct Town {
     pub woke: Rc<Cell<u64>>,
     pub deck: Rc<Deck>,
     pub habits: Habits,
+    pub team: Rc<Team>,
 }
 
 pub const YOU: &str = "You";
@@ -89,20 +90,28 @@ pub fn open(towns: &[Rc<Town>]) {
             };
             match hello.body["role"].as_str() {
                 Some("core") => player.play(Rc::clone(&towns[0].core).serve(link, hello)),
-                Some("claude") => {
+                program => {
+                    let program = program.unwrap_or_default().to_owned();
                     let home = |town: &&Rc<Town>| town.app.is_home_of(&hello.body);
-                    let town = towns.iter().find(home);
-                    let town = town.expect("a program works in a Project");
-                    player.play(claude::live(Rc::clone(town), link, said, hello.body));
+                    let town = towns
+                        .iter()
+                        .find(home)
+                        .expect("a program works in a Project");
+                    Engine::play(town, link, said, hello.body, &program);
                 }
-                other => panic!("nobody plays {other:?}"),
             }
         }
     });
 }
 
 impl Town {
-    pub fn new(stage: &Rc<Stage>, trace: Rc<RefCell<Trace>>, app: Rc<App>, habits: Habits) -> Self {
+    pub fn new(
+        stage: &Rc<Stage>,
+        trace: Rc<RefCell<Trace>>,
+        app: Rc<App>,
+        habits: Habits,
+        team: Rc<Team>,
+    ) -> Self {
         Self {
             app,
             project: 0,
@@ -116,6 +125,7 @@ impl Town {
             woke: Rc::default(),
             deck: Rc::new(Deck::new(stage)),
             habits,
+            team,
         }
     }
 

@@ -60,6 +60,8 @@ impl FirstPrompt {
     }
 }
 
+pub(crate) const ENDED: i64 = -1;
+
 pub(crate) struct Restart {
     pub before: i64,
     pub prompt: FirstPrompt,

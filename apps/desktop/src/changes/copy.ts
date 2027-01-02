@@ -29,6 +29,8 @@ export const copy = {
   baseStarted: "where it started",
   baseLocal: "local main",
   changeGroups: "Repositories and branches",
+  recordTitle: (name: string) => `Changes: ${name}`,
+  partOf: (agents: readonly string[], checkout: string) => `${agents.join(", ")} in ${checkout}`,
   changedFiles: (count: number) => sharedCopy.filesCount(count).replace(" ", " changed "),
   reviewChanges: sharedCopy.reviewChanges,
   dismissFailure: sharedCopy.dismissFailure,

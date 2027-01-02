@@ -34,6 +34,7 @@ import type { NodeRow } from "./layout";
 import type { RailTopology } from "../state/railTopology";
 import { PadNeedMark, PadsControl } from "./pads/AgentPads";
 import { ChangesIcon } from "../changes/ChangesIcon";
+import { ownedCount } from "../changes/owned";
 import { activationSource } from "../keys/registry";
 import { createRowReveal } from "../ui/rowReveal";
 import { UnsentNotes } from "./UnsentNotes";
@@ -319,7 +320,7 @@ export const RailRowView = (props: {
     "data-multiple": multiple() ? "true" : undefined,
     "data-mode": isMode(props.row.node) ? "true" : undefined,
     "data-finished": finished() ? "true" : undefined,
-    "data-editing": String(props.editing), "data-card": waits.open() ? "" : undefined, "data-clearing": props.clearing ? "" : undefined, "aria-busy": pending(), "data-kind": kind() ?? undefined, "data-lifted": String(props.lifted), "data-marks": !isContainer() && props.marks ? "kept" : "none",
+    "data-editing": String(props.editing), "data-card": waits.open() ? "" : undefined, "data-clearing": props.clearing ? "" : undefined, "aria-busy": pending(), "data-kind": kind() ?? undefined, "data-lifted": String(props.lifted), "data-marks": !isContainer() && props.marks ? "kept" : "none", "data-changes": workstream() && ownedCount(connected.owned.read(props.row.node.id)) > 0 ? "" : undefined,
     style: { "--tree-depth": props.row.depth, "--indent": `calc(${props.row.depth} * var(--rail-step) + var(--rail-inset))` },
     onDblClick: (event: MouseEvent) => {
       if (!(event.target instanceof Element) || event.target.closest("button, input") || props.lifted) return;
@@ -370,7 +371,7 @@ export const RailRowView = (props: {
         <Show when={props.folded}><span class="action-slot" data-slot="count"><LiftedCount topology={props.topology} id={props.row.node.id} /></span></Show><UnreadDot unread={unread()} back={connected.unseen.back(props.row.node.id)} />
         <Show when={!isGroup()}>
           <ReportMark node={props.row.node} /><HeavyMark id={props.row.node.id} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
-          <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
+          <span class="action-slot" data-slot="changes"><ChangesIcon id={props.row.node.id} /></span>
           <Show when={props.row.node.kind === "agent" && !isMode(props.row.node)}><span class="action-slot" data-slot="pr"><PrMark node={props.row.node} /></span></Show>
         </Show>
         <Show when={isGroup() && todoGroup() && props.row.collapsed !== null}><span class="action-slot" data-slot="count"><AgentCount topology={props.topology} id={props.row.node.id} /></span></Show>

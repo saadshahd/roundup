@@ -685,7 +685,7 @@ impl Agents {
             ..
         }) = self.shared.runs().get_mut(&id)
         {
-            run.note_end(contracts::agent::EndedBy::Guard, None);
+            run.note_end(contracts::agent::EndedBy::Guard);
         }
     }
 

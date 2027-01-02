@@ -11,7 +11,7 @@ declare global {
 const OPEN: Record<Surface, { target: string; ready: string; event: "dblclick" | "click" | "both"; prepare: "todos" | "pads" | "changes" }> = {
   todo: { target: '.todo-row[data-todo="1"] .todo-row-button', ready: ".todo-detail", event: "both", prepare: "todos" },
   pad: { target: "[data-shelf-row][data-pad] .pad-name", ready: "[data-walk], .ProseMirror", event: "both", prepare: "pads" },
-  changes: { target: ".changes-icon", ready: ".changes-side .changes-tree [data-row]", event: "click", prepare: "changes" },
+  changes: { target: '.rail-row[data-id="agent-1"] .changes-icon', ready: ".changes-side .changes-tree [data-row]", event: "click", prepare: "changes" },
 };
 
 const HARNESS = "harness.html?seed=tree-40&view=workstreams&items=1&tabs=1";

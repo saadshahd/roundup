@@ -232,7 +232,6 @@ async fn whc2a_every_turn_end_hands_off_as_done_error_stopped_or_continued() {
     assert_eq!(names(), ["/repo:earlier.rs"]);
 
     let endings = [
-        Observation::Failed("boom".into()),
         Observation::Exit { code: Some(1) },
         Observation::Stopped,
         Observation::Exit { code: Some(0) },

@@ -10,6 +10,7 @@ use tokio::sync::broadcast::error::TryRecvError;
 
 use tokio::time::Instant;
 
+use crate::agent::Runs;
 use crate::tests::*;
 #[tokio::test]
 async fn wait_for_exit_keeps_waiting_past_a_lag() {
@@ -289,4 +290,19 @@ async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
         took <= bound + std::time::Duration::from_secs(1),
         "{took:?}"
     );
+}
+
+#[tokio::test]
+async fn a45_a_stop_the_store_cannot_save_still_ends_the_agent() {
+    let (dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let _full = refuse_rail_writes(dir.path());
+
+    shared.stop(crate::Actor::user(), &id).await.unwrap_err();
+
+    let runs = shared.runs();
+    let Some(crate::Slot::Running(run)) = runs.slot(&id) else {
+        panic!("the Agent has no run");
+    };
+    assert!(run.ended() && !run.closing(), "a resume finds it stopping");
 }

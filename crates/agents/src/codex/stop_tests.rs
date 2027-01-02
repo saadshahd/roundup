@@ -60,8 +60,9 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
     };
     let (argv, _) = launch_with(var, &request).unwrap();
     let command = serde_json::to_string(&format!(
-        "{} stop-handover \"$ROUNDUP_AGENT_ID\"",
-        rup.display()
+        "p=$(cat); printf '%s' \"$p\" | {rup} signal \"$ROUNDUP_AGENT_ID\" >/dev/null 2>&1; \
+         printf '%s' \"$p\" | {rup} stop-handover \"$ROUNDUP_AGENT_ID\"",
+        rup = rup.display()
     ))
     .unwrap();
     assert!(

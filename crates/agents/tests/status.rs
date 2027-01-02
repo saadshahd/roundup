@@ -374,17 +374,6 @@ fn u5151d_status_labels_read_as_user_actions() {
             "prompt not accepted",
         ),
         (
-            "conversation not saved",
-            Box::new(|a| {
-                a.observe(Observation::Failed(
-                    "cannot save conversation: disk full".into(),
-                ))
-                .changed
-            }),
-            Kind::Error,
-            "disk full",
-        ),
-        (
             "failed turn",
             Box::new(|a| {
                 signal(a, event(FAILURE, "UserPromptSubmit"));

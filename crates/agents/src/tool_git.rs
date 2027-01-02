@@ -127,22 +127,9 @@ impl Shared {
     pub(super) fn hand_off_later(later: &mut Vec<crate::events::Job>, id: &str) {
         let ended = id.to_owned();
         later.push(Box::new(move |shared| {
-            shared.hand_off_changes(&[ended]);
+            crate::core::State::of(shared).hand_off_changes(&[ended]);
             Ok(())
         }));
-    }
-
-    pub(super) fn hand_off_changes(&self, agents: &[String]) {
-        let handed = self.rail().hand_off(agents);
-        match handed {
-            Ok(0) => {}
-            Ok(_) => self.settle_changes(),
-            Err(err) => log::warn!("agents: could not hand off changes: {err}"),
-        }
-    }
-
-    pub(super) fn settle_changes(&self) {
-        crate::changes_fill::count_changes(&self.rail(), &self.git);
     }
 
     pub(super) fn read_tool_git(&self, id: &str, payload: &serde_json::Value) -> ToolGit {
@@ -204,6 +191,19 @@ impl Shared {
 }
 
 impl crate::core::State<'_> {
+    pub(super) fn hand_off_changes(&self, agents: &[String]) {
+        let handed = self.rail().hand_off(agents);
+        match handed {
+            Ok(0) => {}
+            Ok(_) => self.settle_changes(),
+            Err(err) => log::warn!("agents: could not hand off changes: {err}"),
+        }
+    }
+
+    pub(super) fn settle_changes(&self) {
+        crate::changes_fill::count_changes(&self.rail(), &self.shared().git);
+    }
+
     fn plan_tool_git(&self, id: &str, writes: crate::hooks::Writes) -> Option<ToolGitPlan> {
         if writes.paths.is_empty() && writes.before.is_empty() && writes.shell.is_none() {
             return None;
@@ -302,8 +302,7 @@ impl crate::core::State<'_> {
         }
         if keeper.workstream == keeper.agent {
             drop(rail);
-            self.shared()
-                .hand_off_changes(std::slice::from_ref(&keeper.agent));
+            self.hand_off_changes(std::slice::from_ref(&keeper.agent));
         }
     }
 }

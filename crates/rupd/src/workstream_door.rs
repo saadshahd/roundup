@@ -88,6 +88,7 @@ for line in sys.stdin:
         config: crate::config::Config::new(std::path::PathBuf::new()),
         machine_core: Default::default(),
         ask_extensions: Default::default(),
+        asks: Default::default(),
         bridges: Default::default(),
         phone: Default::default(),
         refused: Default::default(),

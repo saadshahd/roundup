@@ -167,6 +167,7 @@ impl Daemon {
             config: crate::config::Config::new(dir.to_path_buf()),
             machine_core: Default::default(),
             ask_extensions: Default::default(),
+            asks: Default::default(),
             bridges: Default::default(),
             phone: Default::default(),
             refused: Default::default(),
@@ -208,6 +209,7 @@ impl Daemon {
             placement,
         )?);
         daemon.ask_extensions = asks.extension_slot();
+        let _ = daemon.asks.set(Arc::clone(&asks));
         daemon.register(asks);
         daemon.register(agents);
         daemon.register(terminals);
@@ -271,6 +273,7 @@ impl Daemon {
             self.project_key.clone(),
         )
         .with_agents(Arc::clone(&self.agents))
+        .with_messages(self.sender.get().cloned())
         .with_pads(Arc::clone(&self.pads))
         .with_rail(Arc::clone(&self.rail))
     }
@@ -326,6 +329,9 @@ impl Daemon {
             .ok_or_else(|| RpcError::internal("Messages are not opened"))?
             .recover()
             .await?;
+        if let Some(asks) = self.asks.get() {
+            asks.recover(&self.ctx(Actor::user()))?;
+        }
         Ok(self.agents.retained_sockets())
     }
 }
