@@ -1,4 +1,5 @@
 use super::*;
+use rusqlite::OptionalExtension;
 
 fn hint_text(delivery: &str) -> String {
     let (result, caveat) = (
@@ -15,6 +16,16 @@ pub(crate) fn hint_reserve() -> usize {
 }
 
 impl Rail {
+    pub(crate) fn first_order_message(&self, agent: AgentId) -> Result<Option<u32>, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT d.stored FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+             WHERE r.agent=?1 AND d.first=1 AND d.stored IS NOT NULL
+               AND d.revision=(SELECT max(revision) FROM instruction_revisions WHERE agent=?1 AND message IS NULL)
+             ORDER BY d.id DESC LIMIT 1",
+            [agent.to_string()], |row| row.get(0),
+        ).optional()?)
+    }
+
     pub(crate) fn carry_instructions(
         &mut self,
         agent: AgentId,

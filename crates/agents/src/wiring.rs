@@ -24,6 +24,8 @@ pub trait Wiring: Send + Sync {
 
     async fn inbox_listening(&self, id: String) -> bool;
 
+    async fn message_waits(&self, message: u32) -> bool;
+
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
 
     fn engines_off(&self) -> Result<Vec<String>, RpcError>;
@@ -52,6 +54,7 @@ pub struct Quiet {
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     noting: Option<Arc<dyn Fn() + Send + Sync>>,
+    waiting: bool,
     off: std::sync::Mutex<Vec<String>>,
     order: std::sync::Mutex<Vec<String>>,
     starts: std::sync::Mutex<Vec<(String, i64)>>,
@@ -96,6 +99,12 @@ impl Quiet {
     }
 
     #[must_use]
+    pub fn with_waiting_messages(mut self) -> Self {
+        self.waiting = true;
+        self
+    }
+
+    #[must_use]
     pub fn shared(self) -> Arc<dyn Wiring> {
         Arc::new(self)
     }
@@ -131,6 +140,10 @@ impl Wiring for Quiet {
 
     async fn inbox_listening(&self, _: String) -> bool {
         true
+    }
+
+    async fn message_waits(&self, _: u32) -> bool {
+        self.waiting
     }
 
     async fn hand_over_todos(&self, _: Actor, from: String, to: String) -> Result<(), RpcError> {

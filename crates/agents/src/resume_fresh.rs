@@ -61,6 +61,7 @@ impl Agents {
         id: &str,
         permission_mode: Option<contracts::agent::PermissionMode>,
     ) -> Result<RailNode, RpcError> {
+        let waits = self.first_order_waits(id).await?;
         let target = id.to_owned();
         let (node, first) = self
             .shared
@@ -74,7 +75,7 @@ impl Agents {
                     rail.pin(agent)?.as_ref(),
                     rail.order_revision(agent)?.is_some(),
                 );
-                Ok((node, first))
+                Ok((node, first.filter(|_| !waits)))
             })
             .await?;
         let params = StartDoorParams {
@@ -96,5 +97,21 @@ impl Agents {
             NodeKind::Agent,
         )
         .await
+    }
+
+    async fn first_order_waits(&self, id: &str) -> Result<bool, RpcError> {
+        let wire = id.to_owned();
+        let stored = self
+            .shared
+            .on_state(here!(), move |state| {
+                state
+                    .rail()
+                    .first_order_message(crate::rail::agent_id(&wire)?)
+            })
+            .await?;
+        Ok(match stored {
+            Some(message) => self.shared.wiring.message_waits(message).await,
+            None => false,
+        })
     }
 }

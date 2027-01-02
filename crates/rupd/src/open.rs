@@ -585,6 +585,24 @@ impl agents::Wiring for DaemonWiring {
         }
     }
 
+    async fn message_waits(&self, message: u32) -> bool {
+        let Some(messages) = self.messages.get() else {
+            return false;
+        };
+        let ctx = Ctx {
+            actor: Actor::daemon(),
+            bus: self.bus.clone(),
+            touches: Arc::clone(&self.touches),
+        };
+        messages
+            .call(&ctx, "message.get", serde_json::json!({"id": message}))
+            .await
+            .and_then(|read| serde_json::from_value(read).map_err(RpcError::internal))
+            .is_ok_and(|read: contracts::message::Message| {
+                read.status == contracts::message::MessageStatus::Pending
+            })
+    }
+
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError> {
         let ctx = Ctx {
             actor: by,

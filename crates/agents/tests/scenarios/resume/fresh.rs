@@ -55,3 +55,39 @@ async fn u8825b_a_resume_with_no_saved_conversation_starts_fresh_with_the_order(
     let node = tree.iter().find(|n| n.id == node.id).unwrap();
     assert_eq!(node.base.name, "builder");
 }
+
+#[tokio::test]
+async fn r8883g_a_resume_leaves_a_waiting_first_order_to_its_message() {
+    let f = Fixture::running_wired("sleep 30", agents::Quiet::default().with_waiting_messages());
+    let order = json!({"kind": "work", "ask": "fix the build", "limits": []});
+    let spawned = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": f.dir.path(), "parent": null, "order": order, "name": "builder"}),
+        )
+        .await
+        .unwrap();
+    let node: RailNode = serde_json::from_value(spawned).unwrap();
+    f.unprompted_session_start(&node.id, CONVERSATION, "startup")
+        .await
+        .unwrap();
+    f.until_inbox(1).await;
+    f.call("agent.stop", json!({"id": node.id})).await.unwrap();
+    let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
+    db.execute(
+        "UPDATE instruction_deliveries SET state='uncertain', stored=7 WHERE first=1",
+        [],
+    )
+    .unwrap();
+
+    f.resume(&node.id).await.unwrap();
+
+    let firsts: i64 = db
+        .query_row(
+            "SELECT count(*) FROM instruction_deliveries WHERE first=1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(firsts, 1);
+}
