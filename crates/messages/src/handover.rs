@@ -140,13 +140,12 @@ impl Messages {
             inner.work.notify_one();
             return Ok(StopHandover::default());
         }
-        let read = match inner
-            .inbox
-            .get()
-            .map(|inbox| inbox.read_stop(&p.id, p.attempt.as_str(), &p.payload))
-        {
-            Some(StopRead::Turn(read)) => read,
-            _ => return Ok(StopHandover::default()),
+        let Some(inbox) = inner.inbox.get() else {
+            return Ok(StopHandover::default());
+        };
+        let StopRead::Turn(read) = inbox.read_stop(&p.id, p.attempt.as_str(), &p.payload).await
+        else {
+            return Ok(StopHandover::default());
         };
         let stop = Stop {
             attempt,

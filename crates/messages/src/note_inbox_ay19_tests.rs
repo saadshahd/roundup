@@ -97,7 +97,7 @@ impl NoteInbox for Typist {
         }
         reply
     }
-    fn read_stop(&self, _: &str, _: &str, payload: &Value) -> agents::StopRead {
+    async fn read_stop(&self, _: &str, _: &str, payload: &Value) -> agents::StopRead {
         let continued = payload.get("stop_hook_active").and_then(Value::as_bool);
         match (payload.get("turn_id").and_then(Value::as_str), continued) {
             (Some(turn), Some(continued)) => agents::StopRead::Turn(agents::StopTurn {
