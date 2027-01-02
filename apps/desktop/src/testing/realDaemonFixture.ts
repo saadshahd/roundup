@@ -119,6 +119,7 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
         ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HC|ROUNDUP|RUPD)_/.test(name))),
         RUPD_CORE_SESSION: `t${basename(dir).slice(-6)}`,
         RUPD_SOCKET: socket,
+        RUPQ_DIR: join(dataDir, "rupq"),
         CLAUDE_CONFIG_DIR: join(dir, "claude-config"),
         ROUNDUP_SIDECAR_DIR: sidecar,
         ROUNDUP_RUP_BIN: join(REPO, "target/debug/rup"),
