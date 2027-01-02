@@ -451,6 +451,7 @@ impl Agents {
             program: stored.program.clone(),
             machine: node.machine(),
             draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
+            found: true,
         };
         let Ok(spawned) = self
             .shared

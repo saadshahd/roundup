@@ -6,6 +6,7 @@ pub(super) struct ScreenState {
     pub(super) log: Arc<Mutex<output::Log>>,
     pub(super) cursors: std::collections::HashMap<String, u64>,
     pub(super) snapshot_available: bool,
+    pub(super) found: bool,
     pub(super) scrollback_rows: usize,
     pub(super) cols: u16,
     pub(super) rows: u16,
@@ -83,6 +84,7 @@ impl ScreenState {
             log: Arc::default(),
             cursors: Default::default(),
             snapshot_available,
+            found: false,
             scrollback_rows,
             cols,
             rows,
@@ -224,9 +226,10 @@ impl Terminals {
             screen
                 .locked("terminal screen lock")
                 .is_ok_and(|mut state| {
-                    state
-                        .ensure_parser()
-                        .is_some_and(|parser| parser.bracketed_paste())
+                    state.found
+                        || state
+                            .ensure_parser()
+                            .is_some_and(|parser| parser.bracketed_paste())
                 })
         })
     }

@@ -1,12 +1,11 @@
 import * as v from "valibot";
-import { RpcError } from "../app/seam";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { ConnectedProject } from "../state/connectedProject";
 import { isRunning } from "../state/rail";
 import { copy } from "./copy";
 import { keptValue, storageSchema } from "../state/storage";
 
-const INVALID_PARAMS = -32602;
+const FIRST_PROMPT_BYTES = 8192;
 
 const schema = storageSchema("roundup:board-agents", v.record(v.string(), v.string()));
 
@@ -20,7 +19,7 @@ export const boardAgentOf = (home: string): string | null => all()[home] ?? null
 
 export const keepBoardAgent = (home: string, agent: string): void => kept.write({ ...all(), [home]: agent });
 
-const refusedAsTooLong = (error: Error) => error instanceof RpcError && error.code === INVALID_PARAMS;
+const fitsAFirstPrompt = (text: string) => new TextEncoder().encode(text).length <= FIRST_PROMPT_BYTES;
 
 export const boardAgentStarter =
   (connected: ConnectedProject, home: string) =>
@@ -54,12 +53,7 @@ export const boardAgentDeliverer = (connected: ConnectedProject, home: string) =
     return node;
   };
 
-  const startWith = (text: string) =>
-    start(text).catch(async (error: Error) => {
-      if (!refusedAsTooLong(error)) throw error;
-
-      return prompted(await start(null), text);
-    });
+  const startWith = async (text: string) => (fitsAFirstPrompt(text) ? start(text) : prompted(await start(null), text));
 
   return async (text: string) => {
     try {

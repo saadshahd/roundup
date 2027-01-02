@@ -174,6 +174,18 @@ it("sb16_a_send_with_no_board_agent_starts_one_with_the_notes_as_its_first_promp
   expect(prompts(fixture)).toHaveLength(0);
 });
 
+it("sb16_notes_over_the_first_prompt_limit_are_prompted_after_the_start", async () => {
+  const fixture = await openWith([item("a", 0)], true, false, false);
+
+  await write(fixture, ["a"], "é".repeat(4100));
+  fireEvent.click(need(sendButton()));
+  await waitFor(() => expect(pins()).toHaveLength(0));
+
+  expect(spawns(fixture)).toHaveLength(1);
+  expect(spawns(fixture)[0]?.params).toMatchObject({ prompt: null });
+  expect(prompts(fixture)).toHaveLength(1);
+});
+
 it("sb16_a_started_board_agent_is_remembered_for_the_board", async () => {
   const fixture = await openWith([item("a", 0)], true, false, false);
 

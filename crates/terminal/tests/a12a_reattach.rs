@@ -77,6 +77,28 @@ async fn u12649g_a_reattached_terminal_keeps_its_incarnation() {
 }
 
 #[tokio::test]
+async fn ay36_a_terminal_found_running_counts_as_taking_paste() {
+    let dir = tempfile::tempdir().unwrap();
+    let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+    let first = terminals
+        .spawn(SpawnParams {
+            cwd: dir.path().to_string_lossy().into_owned(),
+            command: Some(vec!["cat".into()]),
+            env: BTreeMap::new(),
+            unset: Vec::new(),
+            cols: 80,
+            rows: 24,
+            machine: None,
+        })
+        .await
+        .unwrap();
+    assert!(!terminals.takes_paste(&first.id));
+    let (core_id, adopted) = terminals.core_record(&first.id).unwrap().unwrap();
+    let again = terminals.reattach(&core_id, adopted, None).await.unwrap();
+    assert!(terminals.takes_paste(&again.id));
+}
+
+#[tokio::test]
 async fn a12a_reattach_of_a_terminal_the_core_lost_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
     let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
