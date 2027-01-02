@@ -221,8 +221,9 @@ fn kept_record() -> Record {
             .unwrap();
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
     });
-    let mut rail = agents.shared.rail();
-    let ws = rail
+    let ws = agents
+        .shared
+        .rail()
         .insert(NodeKind::Workstream, "ws", None, None)
         .unwrap()
         .base
@@ -230,6 +231,7 @@ fn kept_record() -> Record {
     let repo = dir.path().display().to_string();
     let first = running_agent(&agents.shared, Some(&ws));
     let second = running_agent(&agents.shared, Some(&ws));
+    let rail = agents.shared.rail();
     let write = |agent: &str, checkout: &str, path: &str, before: Option<&str>, after: &str| {
         let keeper = rail
             .changes_keeper(crate::AgentId::parse(agent).unwrap())
