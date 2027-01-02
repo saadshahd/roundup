@@ -52,9 +52,14 @@ async fn r12298_a_misspelt_word_stays_under_16_ms_p95() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn r12298_a_word_that_matches_takes_no_nearest_word_scan() {
-    let (matched, misspelt) = perf::measure::search_p95s(&rupd(), 20).await.unwrap();
+    let run = perf::measure::search_p95s(&rupd(), 20).await.unwrap();
     assert!(
-        matched <= misspelt,
-        "a matching word ({matched:.2} ms) costs more than a misspelt one ({misspelt:.2} ms)"
+        run.misspelt_scans > 0,
+        "a misspelt word took no nearest-word scan, so the count proves nothing"
+    );
+    assert_eq!(
+        run.matching_scans, 0,
+        "a matching word took {} nearest-word scans",
+        run.matching_scans
     );
 }

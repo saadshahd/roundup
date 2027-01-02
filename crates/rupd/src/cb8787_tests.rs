@@ -91,6 +91,7 @@ mod scaling {
         "pr_watch",
         "lease_tick",
         "machines_list",
+        "nearest_word_scan",
         "program_status_due",
         "resume_turn",
     ];
