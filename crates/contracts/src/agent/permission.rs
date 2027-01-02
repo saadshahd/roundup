@@ -8,6 +8,9 @@ use specta::Type;
     description = "PVA5: a child Agent's `PermissionRequest` hook payload, asked whether roundup allows it."
 )]
 pub struct PermissionParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[specta(type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
     pub payload: Value,

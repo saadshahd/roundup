@@ -20,9 +20,7 @@ impl Shared {
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 let Some(shared) = me.upgrade() else { break };
-                let wanted = shared
-                    .on_state(here!(), |state| state.shared().scan_wanted())
-                    .await;
+                let wanted = shared.on_state(here!(), |state| state.scan_wanted()).await;
                 drop(shared);
                 if !wanted && !settling {
                     woken.await;
@@ -30,29 +28,11 @@ impl Shared {
                 }
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
-                settling = shared
-                    .on_state(here!(), |state| state.shared().scan_wanted())
-                    .await;
+                settling = shared.on_state(here!(), |state| state.scan_wanted()).await;
                 shared.scan_once().await;
             }
         });
         Ok(())
-    }
-
-    fn scan_wanted(&self) -> bool {
-        let runs = self.runs();
-        let Ok(doors) = self.scan.doors.lock() else {
-            return false;
-        };
-        let may_start = |id: &String| match runs.slot(id) {
-            Some(Slot::Running(run)) if !run.ended() && !run.closing() => {
-                !run.view().status.as_ref().is_some_and(|status| {
-                    matches!(status.kind, Kind::Idle | Kind::NeedsYou | Kind::Done)
-                })
-            }
-            _ => false,
-        };
-        doors.keys().any(may_start) || runs.iter().any(|(_, agent)| !agent.facts.strays.is_empty())
     }
 
     pub(super) async fn scan_once(self: &Arc<Self>) {
@@ -657,5 +637,23 @@ pub(super) fn scan_interval_from_env() -> Duration {
             }
         },
         Err(_) => SCAN_INTERVAL,
+    }
+}
+
+impl crate::core::State<'_> {
+    fn scan_wanted(&self) -> bool {
+        let runs = self.runs();
+        let Ok(doors) = self.shared().scan.doors.lock() else {
+            return false;
+        };
+        let may_start = |id: &String| match runs.slot(id) {
+            Some(Slot::Running(run)) if !run.ended() && !run.closing() => {
+                !run.view().status.as_ref().is_some_and(|status| {
+                    matches!(status.kind, Kind::Idle | Kind::NeedsYou | Kind::Done)
+                })
+            }
+            _ => false,
+        };
+        doors.keys().any(may_start) || runs.iter().any(|(_, agent)| !agent.facts.strays.is_empty())
     }
 }

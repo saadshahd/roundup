@@ -235,6 +235,9 @@ fn verdicts_required(schema: &mut schemars::Schema) {
     description = "A8646a: `agent.checkReport`, a parent's verdicts on the pin facts of child `agent`'s report.\nAny subset of the facts may be named. `drifted` sends the child one note."
 )]
 pub struct CheckReportParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub agent: String,
     #[serde(default)]
     #[schemars(
@@ -386,6 +389,9 @@ impl<'de> Deserialize<'de> for Extras {
     description = "LC8: add `extras` to a running child, which is relaunched with `--resume`."
 )]
 pub struct ExtrasAddParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub extras: Extras,
 }
@@ -431,6 +437,9 @@ pub struct StartDoorParams {
     #[specta(optional, type = String)]
     pub engine: Option<String>,
 
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default)]
     #[specta(optional, type = String)]
@@ -558,6 +567,9 @@ pub struct DayEnded {
     description = "A4452c: a user-requested fresh Mode Agent run. Retries retain `request`."
 )]
 pub struct ModeRestartParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub request: crate::Text<128, { crate::text::NONEMPTY }>,
     #[schemars(

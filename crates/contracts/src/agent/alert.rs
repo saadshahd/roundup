@@ -35,6 +35,9 @@ pub struct SetAlertLevelParams {
         description = "Absolute Project folder; prevents a Project-local id addressing another Project."
     )]
     pub project: String,
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub level: AlertLevel,
 }
