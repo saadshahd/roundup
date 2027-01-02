@@ -68,7 +68,7 @@ pub trait NoteInbox: Send + Sync {
     async fn hand_over(&self, _agent: &str, _message: u32, _text: &str) -> Handover {
         Handover::Typed
     }
-    fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
+    async fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
     async fn take_preface(&self, _agent: &str) -> Option<&'static str> {
@@ -179,8 +179,8 @@ impl NoteInbox for agents::Agents {
         agents::Agents::hand_over(self, agent, message, text).await
     }
 
-    fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
-        agents::Agents::read_stop(self, agent, attempt, payload)
+    async fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
+        agents::Agents::read_stop(self, agent, attempt, payload).await
     }
 
     async fn take_preface(&self, agent: &str) -> Option<&'static str> {
@@ -406,7 +406,7 @@ pub(crate) async fn deliver_typed(
     pick: Pick,
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
-    crate::handover::settle_ended(inner, agent, at.0).await?;
+    crate::handover::settle_unanswered(inner, agent, at.0).await?;
     crate::submitted::submit_left(inner, agent, at).await?;
     let notes = load_typed_queue(inner, agent, at, pick).await?;
     if notes.is_empty() {

@@ -1,4 +1,4 @@
-use crate::{child_run, idle};
+use crate::{child_run, idle, rupd_harness};
 use std::time::Duration;
 
 use idle::idle;
@@ -37,6 +37,14 @@ async fn reports_on(run: &child_run::Run) {
 
 async fn stopping(run: &child_run::Run) -> tokio::task::JoinHandle<()> {
     idle(run).await;
+    tokio::time::timeout(child_run::BOUND, async {
+        while !run.screen().await.contains("READY") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the program sent its first hooks");
+    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
     std::fs::write(run.dir.path().join("exit-delay"), "3").unwrap();
     let (user, child) = (run.user.clone(), run.child.clone());
     let stop = tokio::spawn(async move {

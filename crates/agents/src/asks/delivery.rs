@@ -11,6 +11,9 @@ impl Intake {
         let workstream = workstream.to_owned();
         tokio::spawn(async move {
             if let Err(err) = shared.deliver(&ctx, &workstream).await {
+                if let Ok(mut doors) = shared.doors.lock() {
+                    doors.remove(&workstream);
+                }
                 log::warn!("agents: Ask Door worker {workstream}: {err}");
             }
         });
@@ -24,14 +27,16 @@ impl Intake {
     ) -> Result<(), RpcError> {
         loop {
             let observed = self.agents.shared.events.observed.notified();
-            let pending = {
-                let mut doors = lock(&self.doors, "Ask workers")?;
-                let next = self.store()?.next_queued(workstream)?;
-                if next.is_none() {
-                    doors.remove(workstream);
-                }
-                next
-            };
+            let pending = self
+                .stored(|store| {
+                    let mut doors = lock(&self.doors, "Ask workers")?;
+                    let next = store.next_queued(workstream)?;
+                    if next.is_none() {
+                        doors.remove(workstream);
+                    }
+                    Ok(next)
+                })
+                .await?;
             let Some((id, ord, mut part)) = pending else {
                 return Ok(());
             };
@@ -90,7 +95,7 @@ impl Intake {
                                     {
                                         Ok(_) => continue,
                                         Err(err) => {
-                                            self.fail(&id, ord, part, err.to_string())?;
+                                            self.fail(&id, ord, part, err.to_string()).await?;
                                             continue;
                                         }
                                     }
@@ -103,13 +108,13 @@ impl Intake {
                                     } else {
                                         err.message
                                     };
-                                self.fail(&id, ord, part, reason)?;
+                                self.fail(&id, ord, part, reason).await?;
                                 continue;
                             }
                         }
                     }
                     part.state = State::Typed;
-                    if !self.store()?.update(&id, ord, &part, State::Queued)? {
+                    if !self.update(&id, ord, &part, State::Queued).await? {
                         continue;
                     }
                     let intake = self.clone();
@@ -140,7 +145,7 @@ impl Intake {
                         }
                         Err(PromptError::Busy { .. }) => {
                             part.state = State::Queued;
-                            self.store()?.update(&id, ord, &part, State::Typed)?;
+                            self.update(&id, ord, &part, State::Typed).await?;
                             self.stay_queued(workstream, &id, ord, part, observed)
                                 .await?;
                             continue;
@@ -153,7 +158,7 @@ impl Intake {
                 }
             };
             if let Err(reason) = result {
-                self.fail(&id, ord, part, reason)?;
+                self.fail(&id, ord, part, reason).await?;
             }
         }
     }
@@ -187,12 +192,13 @@ impl Intake {
                 ord,
                 part,
                 format!("{name} is still working; it did not take this in 5 minutes"),
-            )?;
+            )
+            .await?;
         }
         Ok(())
     }
 
-    pub(super) fn fail(
+    pub(super) async fn fail(
         &self,
         id: &str,
         ord: usize,
@@ -203,7 +209,7 @@ impl Intake {
         part.state = State::Failed;
         part.reason = Some(reason);
         lock(&self.queued_since, "Ask queue clock")?.remove(&(id.to_owned(), ord));
-        if self.store()?.update(id, ord, &part, from)? {
+        if self.update(id, ord, &part, from).await? {
             self.emit(id)?;
         }
         Ok(())

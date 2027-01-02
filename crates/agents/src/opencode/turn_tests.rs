@@ -20,7 +20,7 @@ fn busy() -> Value {
 }
 
 fn idle(text: &str) -> Value {
-    json!({"type": "session.idle", "sessionID": "ses_a", "text": text})
+    json!({"type": "session.status", "sessionID": "ses_a", "status": "idle", "text": text})
 }
 
 fn permission(event: &str, id: &str) -> Value {
@@ -48,7 +48,7 @@ fn working() -> OpenCode {
 #[test]
 fn oa14_one_x_events_give_the_status() {
     let (mut opencode, _) = starting(|| 1);
-    let ready = json!({"type": "session.idle"});
+    let ready = json!({"type": "session.status", "status": "idle"});
     assert_eq!(shown(&hook(&mut opencode, ready)), IDLE);
     let started = hook(&mut opencode, busy());
     assert_eq!(shown(&started), WORKING);
@@ -91,6 +91,27 @@ fn oa14_a_reopen_holds_a_saved_dialog_until_its_answer() {
     assert_eq!(shown(&reported), (Kind::NeedsYou, "needs permission"));
     let answered = hook(&mut opencode, permission("replied", "per_1"));
     assert_eq!(shown(&answered), WORKING);
+}
+
+#[test]
+fn oa15_each_answer_that_asks_is_told_from_its_own_start() {
+    let now = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(1));
+    let clock = std::sync::Arc::clone(&now);
+    let (mut opencode, _) = starting(move || clock.load(std::sync::atomic::Ordering::SeqCst));
+    let mut told = Vec::new();
+    for at in [10, 20] {
+        now.store(at, std::sync::atomic::Ordering::SeqCst);
+        hook(&mut opencode, busy());
+        now.store(at + 5, std::sync::atomic::Ordering::SeqCst);
+        hook(&mut opencode, idle(CLOSING));
+        let words = json!({"type": "session.idle", "sessionID": "ses_a", "text": CLOSING});
+        let heard = hook(&mut opencode, words);
+        assert_eq!(shown(&heard), ASKS);
+        assert!(heard.completion_changed);
+        let completed = heard.view.completed.unwrap();
+        told.push((completed.1, completed.2));
+    }
+    assert_eq!(told[1], (20, 25));
 }
 
 #[test]
@@ -221,7 +242,7 @@ fn oa14_the_plugin_signals_each_one_x_change_once() {
     assert_eq!(
         sent,
         [
-            json!({"type": "session.idle"}),
+            json!({"type": "session.status", "status": "idle"}),
             busy(),
             permission("asked", "per_1"),
             permission("replied", "per_1"),
@@ -258,7 +279,7 @@ await two([
     ) else {
         return;
     };
-    assert_eq!(texts(&sent, "session.idle"), ["", "Which one?", ""]);
+    assert_eq!(texts(&sent, "session.status"), ["", "Which one?", ""]);
     assert_eq!(
         texts(&sent, "session.execution.succeeded"),
         ["", "Which two?"]

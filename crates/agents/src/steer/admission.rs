@@ -145,8 +145,9 @@ impl Shared {
                 kind,
             }));
         }
-        let ahead =
-            run.first().pending() && run.first().awaiting_first_turn() && want.first.is_none();
+        let first = run.first();
+        let ahead = (first.pending() && first.awaiting_first_turn() || first.launch_prompt_due())
+            && want.first.is_none();
         if ahead
             && matches!(kind, Kind::Idle | Kind::Error | Kind::Done)
             && run.first().acknowledged()

@@ -323,6 +323,10 @@ impl Turn {
         };
     }
 
+    pub(crate) fn rests(&self, payload: &Value) -> bool {
+        matches!((self.reader.read)(payload), Some(TurnMove::Rested(_)))
+    }
+
     pub(crate) fn hook(&mut self, payload: &Value, now: i64) {
         if let Some(running) = self.reader.running.and_then(|read| read(payload)) {
             self.work.commands = running;

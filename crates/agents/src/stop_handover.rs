@@ -1,3 +1,4 @@
+use crate::core::here;
 use serde_json::Value;
 
 use super::*;
@@ -42,37 +43,37 @@ pub fn stop_turn(payload: &Value) -> Option<StopTurn> {
 }
 
 impl Agents {
-    pub fn read_stop(&self, id: &str, attempt: &str, payload: &Value) -> StopRead {
+    pub async fn read_stop(&self, id: &str, attempt: &str, payload: &Value) -> StopRead {
         let Ok(agent) = crate::rail::agent_id(id) else {
             return StopRead::Off;
         };
-        let engine = self
-            .shared
-            .rail()
-            .node(agent)
-            .ok()
-            .and_then(|node| node.engine());
-        let Ok(adapter) = models::adapter(engine.as_deref()) else {
-            return StopRead::Off;
-        };
-        let mut runs = self.shared.runs();
-        let Some(Slot::Running(run)) = runs.slot_mut(id) else {
-            return StopRead::Off;
-        };
-        if run.attempt() != attempt
-            || !run.side_channel_open()
-            || run.ended()
-            || run.closing()
-            || run.relaunching()
-        {
-            return StopRead::Off;
-        }
-        let read = adapter.read_stop(payload);
-        if matches!(read, StopRead::Malformed) {
-            run.trip_side_channel();
-            log::warn!("agents: {id}: Stop payload without its turn fields; typing only");
-        }
-        read
+        let (id, attempt, payload) = (id.to_owned(), attempt.to_owned(), payload.clone());
+        self.shared
+            .on_state(here!(), move |state| {
+                let engine = state.rail().node(agent).ok().and_then(|node| node.engine());
+                let Ok(adapter) = models::adapter(engine.as_deref()) else {
+                    return StopRead::Off;
+                };
+                let mut runs = state.runs();
+                let Some(Slot::Running(run)) = runs.slot_mut(&id) else {
+                    return StopRead::Off;
+                };
+                if run.attempt() != attempt
+                    || !run.side_channel_open()
+                    || run.ended()
+                    || run.closing()
+                    || run.relaunching()
+                {
+                    return StopRead::Off;
+                }
+                let read = adapter.read_stop(&payload);
+                if matches!(read, StopRead::Malformed) {
+                    run.trip_side_channel();
+                    log::warn!("agents: {id}: Stop payload without its turn fields; typing only");
+                }
+                read
+            })
+            .await
     }
 }
 

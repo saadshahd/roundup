@@ -189,6 +189,12 @@ pub(crate) fn command_over(command: &LoggedCommand) -> Option<Value> {
     )
 }
 
+pub(super) fn last_words(payload: &Value) -> Option<&str> {
+    text(payload, MESSAGE)
+        .filter(|_| text(payload, "hook_event_name") == Some("Stop"))
+        .filter(|words| !words.is_empty())
+}
+
 pub(crate) fn read_stop(payload: &Value) -> StopRead {
     if text(payload, "hook_event_name") != Some("Stop") {
         return StopRead::Off;

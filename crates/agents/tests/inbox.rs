@@ -171,7 +171,7 @@ async fn b50_a_note_is_an_auth_line_then_one_labelled_line_in_the_launch_permiss
 async fn b50_a_long_note_shows_as_one_line() {
     let (launcher, dir) = launcher();
     let listener = session(&launcher, dir.path(), "2.1.302");
-    let long = format!("[digest] {}", "é".repeat(300));
+    let long = format!("[wake] {}", "é".repeat(300));
     launcher
         .inbox_write("a", &[note(1, &long, true), note(2, &long, false)], false)
         .unwrap();
@@ -182,7 +182,7 @@ async fn b50_a_long_note_shows_as_one_line() {
     };
     let (cut, whole) = (body(&sent[1]), body(&sent[2]));
     assert!(cut.len() <= 200 && cut.ends_with("[cut]"), "{cut}");
-    assert_eq!(whole, long, "only a [wake] or [digest] note is cut");
+    assert_eq!(whole, long, "only a [wake] note is cut");
 }
 
 #[test]
@@ -368,7 +368,7 @@ fn b5763a_rendered_content_preserves_peer_comparison_identity() {
         first.content(sender, "default"),
         renamed.content(sender, "default")
     );
-    let long = format!("[digest] {}", "é".repeat(150));
+    let long = format!("[wake] {}", "é".repeat(150));
     assert_eq!(
         note(44, &(long.clone() + "a"), true).content(sender, "default"),
         note(45, &(long + "b"), true).content(sender, "default")

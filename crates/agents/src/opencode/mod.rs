@@ -16,7 +16,7 @@ pub(crate) use models::{
 };
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN};
 
-pub(crate) use store::session_of;
+pub(crate) use store::{has_session, session_of};
 
 const LOST: &str = "Connection lost";
 
@@ -38,7 +38,7 @@ pub(crate) fn starting(
         stop_is_idle: false,
         retitled: None,
     };
-    crate::program_fold::starting_reading_turns(clock, reader)
+    crate::program_fold::starting_reading_turns(clock, reader, hook::last_words)
 }
 
 #[cfg(test)]

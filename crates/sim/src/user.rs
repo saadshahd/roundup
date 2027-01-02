@@ -41,7 +41,8 @@ impl User {
         let id = id?;
         town.christen(&id, name);
         let order = town.give(YOU, name, Kind::First, text, then);
-        let start = json!({"id": id, "prompt": text});
+        let mut start = json!({"id": id, "prompt": text});
+        town.team.ask(name, &mut start);
         self.order(order, "rail.startDoor", start).await;
         Some(id)
     }
@@ -203,7 +204,8 @@ impl User {
     pub async fn start_agent(&self, name: &str, parent: Option<&str>, text: &str, then: Vec<Act>) {
         let order = self.0.give(YOU, name, Kind::First, text, then);
         let project = &self.0.app.project;
-        let call = json!({"cwd": project, "name": name, "parent": parent, "prompt": text});
+        let mut call = json!({"cwd": project, "name": name, "parent": parent, "prompt": text});
+        self.0.team.ask(name, &mut call);
         self.order(order, "agent.spawn", call).await;
         self.find(name).await;
     }
@@ -257,7 +259,8 @@ impl User {
             id = self.find(name).await;
         }
         let order = self.0.give(YOU, name, Kind::First, text, then);
-        let call = json!({"id": id, "request": text});
+        let mut call = json!({"id": id, "request": text});
+        self.0.team.ask(name, &mut call);
         self.order(order, "agent.restartMode", call).await;
         true
     }
@@ -276,7 +279,8 @@ impl User {
             return;
         }
         let order = self.0.give(YOU, name, Kind::First, text, then);
-        let call = json!({"id": id, "request": text});
+        let mut call = json!({"id": id, "request": text});
+        self.0.team.ask(name, &mut call);
         self.order(order, "agent.restartMode", call).await;
     }
 
@@ -430,7 +434,11 @@ fn start_button(node: &Value) -> Option<&'static str> {
 
 fn nodes(tree: &Value) -> Vec<&Value> {
     let inner: Vec<&Value> = match tree {
-        Value::Object(fields) => fields.values().collect(),
+        Value::Object(fields) => {
+            let mut fields: Vec<_> = fields.iter().collect();
+            fields.retain(|(name, _)| *name != "waits");
+            fields.into_iter().map(|(_, value)| value).collect()
+        }
         Value::Array(items) => items.iter().collect(),
         _ => Vec::new(),
     };
@@ -441,15 +449,5 @@ fn nodes(tree: &Value) -> Vec<&Value> {
 }
 
 pub fn node<'a>(tree: &'a Value, name: &str) -> Option<&'a Value> {
-    match tree {
-        Value::Object(fields)
-            if fields.get("name").is_some_and(|found| found == name)
-                && fields.contains_key("id") =>
-        {
-            Some(tree)
-        }
-        Value::Object(fields) => fields.values().find_map(|value| node(value, name)),
-        Value::Array(items) => items.iter().find_map(|value| node(value, name)),
-        _ => None,
-    }
+    nodes(tree).into_iter().find(|node| node["name"] == name)
 }

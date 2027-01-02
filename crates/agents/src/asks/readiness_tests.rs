@@ -185,6 +185,50 @@ async fn a4899a_readiness_at_the_wait_boundary_is_not_lost() {
 }
 
 #[tokio::test]
+async fn a9543d_a_queued_part_outlives_a_store_that_cannot_save() {
+    let (w, asks, ctx, mut input) = fixture().await;
+    let signal = |name: &'static str| {
+        let shared = w.shared.clone();
+        move || {
+            let signal = Observation::Signal(serde_json::json!({"hook_event_name": name}));
+            shared
+                .observe(Actor::daemon(), "7013", "1", signal)
+                .unwrap();
+        }
+    };
+    signal("UserPromptSubmit")();
+    let other = rusqlite::Connection::open(w._dir.path().join("agents.db")).unwrap();
+    let store = asks.shared.clone();
+    let stop = signal("Stop");
+    *asks.shared.before_wait.lock().unwrap() = Some(Box::new(move || {
+        stop();
+        store
+            .store()
+            .unwrap()
+            .0
+            .busy_timeout(Duration::ZERO)
+            .unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(STORE_RETRY / 2).await;
+            other.execute_batch("ROLLBACK").unwrap();
+        });
+    }));
+    let send = serde_json::json!({"text":"kept", "workstream":"7013"});
+    asks.call(&ctx, "ask.send", send).await.unwrap();
+    tokio::time::timeout(STORE_RETRY * 4, async {
+        assert_eq!(input.recv().await.unwrap(), b"\x1b[200~kept\x1b[201~");
+        assert_eq!(input.recv().await.unwrap(), b"\r");
+    })
+    .await
+    .expect("the part is typed once the store saves again");
+    assert_eq!(
+        asks.shared.store().unwrap().list().unwrap()[0].parts[0].state,
+        State::Typed
+    );
+}
+
+#[tokio::test]
 async fn a4899a_an_unacknowledged_steer_releases_input_without_replay() {
     let (w, asks, ctx, mut input) = fixture().await;
     let agents = asks.shared.agents.clone();

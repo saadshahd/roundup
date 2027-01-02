@@ -110,7 +110,6 @@ enum Ending {
     Running,
     Exited,
     Stopped,
-    Failed,
 }
 
 pub struct ClaudeCode {
@@ -472,7 +471,14 @@ impl ClaudeCode {
             self.source.remember_prompt(payload);
         }
         let mut reading = None;
+        let mut unseen_start = false;
         if event == Some("Stop") {
+            if self.prompt_id.is_none()
+                && let Some(prompt) = payload["prompt_id"].as_str()
+            {
+                self.prompt_id = Some(prompt.into());
+                unseen_start = true;
+            }
             match (self.prompt_id.as_deref(), payload["prompt_id"].as_str()) {
                 (Some(current), Some(incoming)) if current != incoming => return None,
                 (Some(_), None) if self.prompted => return None,
@@ -567,7 +573,7 @@ impl ClaudeCode {
         self.star_parked_since = None;
         self.spinner_at = None;
         let changed = if event == Some("Stop") && kind == Kind::Idle {
-            self.end_turn()
+            self.end_turn(unseen_start)
         } else {
             self.settle(kind, label)
         };
@@ -662,7 +668,7 @@ impl ClaudeCode {
             && self.ending == Ending::Running
         {
             self.background.stopped = false;
-            return self.end_turn();
+            return self.end_turn(false);
         }
         None
     }
@@ -690,11 +696,12 @@ impl ClaudeCode {
         self.settle(Kind::Working, "working".into())
     }
 
-    fn end_turn(&mut self) -> Option<Status> {
-        let finish = self
-            .status
-            .as_ref()
-            .is_some_and(|s| s.kind == Kind::Working);
+    fn end_turn(&mut self, unseen_start: bool) -> Option<Status> {
+        let finish = unseen_start
+            || self
+                .status
+                .as_ref()
+                .is_some_and(|s| s.kind == Kind::Working);
         self.settle_counting(Kind::Idle, "idle".into(), finish)
     }
 
@@ -703,13 +710,13 @@ impl ClaudeCode {
             .take_if(|stop| stop.turn == turn && stop.started == started)?;
         let label = stop_judge::label(&closing::readable(question)?);
         self.waits.main_thread_closes_with(Some(label));
-        self.end_turn()
+        self.end_turn(false)
     }
 
     fn exit(&mut self, code: Option<i32>) -> Option<Status> {
         self.star_parked_since = None;
         self.spinner_at = None;
-        if matches!(self.ending, Ending::Stopped | Ending::Failed) {
+        if self.ending == Ending::Stopped {
             return None;
         }
         self.ending = Ending::Exited;
@@ -730,16 +737,6 @@ impl ClaudeCode {
         self.waits.close();
         self.settle(Kind::Error, "prompt not accepted".into())
     }
-
-    fn fail(&mut self, label: String) -> Option<Status> {
-        if self.ending != Ending::Running {
-            return None;
-        }
-        self.ending = Ending::Failed;
-        self.star_parked_since = None;
-        self.spinner_at = None;
-        self.settle(Kind::Error, label)
-    }
 }
 
 impl ClaudeCode {
@@ -756,7 +753,7 @@ impl ClaudeCode {
                 self.ending = Ending::Stopped;
                 self.star_parked_since = None;
                 self.spinner_at = None;
-                self.settle_counting(Kind::Done, "stopped".into(), false)
+                self.settle_counting(Kind::Done, contracts::agent::STOPPED_LABEL.into(), false)
             }
             Observation::Commands(list) => {
                 self.commands = Arc::new(list);
@@ -875,13 +872,13 @@ impl ClaudeCode {
             } => self.judged(&turn, started, &question),
             Observation::Order(title) => self.source.set_order(title),
             Observation::Declared(weight) => self.source.declare(&mut self.status, weight),
-            Observation::Failed(label) => self.fail(label),
             Observation::Resumed(crate::Retained::Claude(kept)) => {
                 self.resume_background(kept);
                 None
             }
             Observation::Restored(status) => {
                 self.repaint_due = true;
+                self.turn_started = status.since;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status

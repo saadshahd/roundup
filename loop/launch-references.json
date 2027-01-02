@@ -686,6 +686,11 @@
     "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
     "kind": "fake"
   },
+  "crates/sim/tests/engine.rs": {
+    "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
+    "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
+    "kind": "fake"
+  },
   "crates/sim/tests/run.rs": {
     "cleanup": "The world is process 1 of its own PID namespace, so the kernel kills every program of it when the test ends; its files are in a tmpfs of its own mount namespace.",
     "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",

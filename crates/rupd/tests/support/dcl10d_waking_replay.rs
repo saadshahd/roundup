@@ -5,6 +5,8 @@ fn entry(name: &str, kind: contracts::Kind, last: &str) -> String {
         name: name.into(),
         kind,
         link: None,
+        earlier: Vec::new(),
+        answered: false,
         last: last.into(),
         todos: 0,
         pads: vec![],

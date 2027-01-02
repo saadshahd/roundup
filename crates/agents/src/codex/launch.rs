@@ -1,5 +1,6 @@
 use crate::Role;
 use crate::brief;
+use crate::hooks::{LIMIT, TURN_END_LIMIT};
 use crate::id::AgentId;
 use crate::launch_files::{Bin, Start, discard_dir, is_symlink};
 use crate::plugins::{PLUGINS, front_matter, materialize_selected};
@@ -19,15 +20,14 @@ pub(crate) const BIN: Bin = Bin {
 const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
 const MARKETPLACE: &str = "moo-md";
 const MANIFEST: &str = ".codex-plugin/plugin.json";
-const HOOK_TIMEOUT: u32 = 5;
-const SIGNAL_HOOKS: [(&str, &str); 5] = [
-    ("UserPromptSubmit", "user_prompt_submit"),
-    ("PreToolUse", "pre_tool_use"),
-    ("PostToolUse", "post_tool_use"),
-    ("SubagentStart", "subagent_start"),
-    ("SubagentStop", "subagent_stop"),
+const SIGNAL_HOOKS: [(&str, &str, u32); 5] = [
+    ("UserPromptSubmit", "user_prompt_submit", LIMIT),
+    ("PreToolUse", "pre_tool_use", LIMIT),
+    ("PostToolUse", "post_tool_use", LIMIT),
+    ("SubagentStart", "subagent_start", LIMIT),
+    ("SubagentStop", "subagent_stop", LIMIT),
 ];
-const STOP_HOOK: (&str, &str) = ("Stop", "stop");
+const STOP_HOOK: (&str, &str, u32) = ("Stop", "stop", TURN_END_LIMIT);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
@@ -50,9 +50,9 @@ fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
 }
 
-pub(super) fn hook_hash(event: &str, command_json: &str) -> String {
+pub(super) fn hook_hash(event: &str, command_json: &str, limit: u32) -> String {
     let identity = format!(
-        "{{\"event_name\":\"{event}\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{HOOK_TIMEOUT},\"type\":\"command\"}}]}}"
+        "{{\"event_name\":\"{event}\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{limit},\"type\":\"command\"}}]}}"
     );
     format!("sha256:{:x}", Sha256::digest(identity))
 }
@@ -143,10 +143,10 @@ pub(crate) fn launch_with(
         .map(|hook| (hook, &hook_command))
         .chain(std::iter::once((&STOP_HOOK, &stop_command)))
         .collect();
-    for ((event, _), command) in &own_hooks {
+    for ((event, _, limit), command) in &own_hooks {
         hooks.entry((*event).to_owned()).or_default().insert(
             0,
-            serde_json::json!({"hooks": [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT}]}),
+            serde_json::json!({"hooks": [{"type": "command", "command": command, "timeout": limit}]}),
         );
     }
     for (event, groups) in hooks {
@@ -157,11 +157,11 @@ pub(crate) fn launch_with(
     }
     let trusted: Vec<String> = own_hooks
         .iter()
-        .map(|((_, event), command)| {
+        .map(|((_, event, limit), command)| {
             format!(
                 "{}={{trusted_hash={}}}",
                 text(&format!("/<session-flags>/config.toml:{event}:0:0")),
-                text(&hook_hash(event, &text(command)))
+                text(&hook_hash(event, &text(command), *limit))
             )
         })
         .collect();

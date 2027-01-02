@@ -461,7 +461,7 @@ fn ca14_the_launch_hooks_and_trusts_the_subagent_events() {
         assert!(command.contains(" signal "));
         assert!(trust.contains(&format!(
             "\"/<session-flags>/config.toml:{key}:0:0\"={{trusted_hash=\"{}\"}}",
-            hook_hash(key, command)
+            hook_hash(key, command, 5)
         )));
     }
 }

@@ -35,7 +35,7 @@ export const turns = (signal) => {
     signal(
       busy
         ? { type: "session.status", sessionID, status: "busy" }
-        : { type: "session.idle", sessionID, text: close() },
+        : { type: "session.status", sessionID, status: "idle", text: close() },
     );
   };
 
@@ -101,7 +101,7 @@ export const turns = (signal) => {
       if (mine(data?.sessionID)) mainTwoX[type]?.(data);
     },
     ready: () => {
-      if (!busy) signal({ type: "session.idle" });
+      if (!busy) signal({ type: "session.status", status: "idle" });
     },
   };
 };

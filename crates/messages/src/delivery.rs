@@ -194,6 +194,9 @@ async fn apply_status(
             },
         )?;
     }
+    if kind == Kind::Working || ready {
+        end_left_restart(inner, agent)?;
+    }
     let rest = (at.0, since);
     let overlaid = kind == Kind::Blocked && lock(&inner.rested).get(agent) == Some(&rest);
     if !closed && ready && !overlaid {
@@ -275,25 +278,34 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
         .find(|node| node.id == agent && takes_now(node, typed))
     {
         on_idle(inner, agent, binding(node), Pick::Fresh).await?;
-    } else if let Some(node) = nodes.iter().find(|node| {
-        node.id == agent
-            && !ended(node)
-            && !node.asleep()
-            && !finished(node)
-            && node.status_revision().is_some()
-    }) {
+    } else if let Some((node, reason)) = nodes
+        .iter()
+        .find(|node| node.id == agent)
+        .and_then(|node| Some((node, unready(node)?)))
+    {
         let pending = lock(&inner.store).list_pending_to(&node.id)?;
         let fresh: Vec<u32> = {
             let waiting = lock(&inner.waiting);
             pending
                 .iter()
                 .map(|m| m.id)
-                .filter(|id| !waiting.contains_key(id))
+                .filter(|id| {
+                    waiting
+                        .get(id)
+                        .is_none_or(|known| known == failure::RECEIVER_STOPPED)
+                })
                 .collect()
         };
-        failure::hold(inner, &fresh, Some(failure::busy_reason(node.status())));
+        failure::hold(inner, &fresh, Some(reason));
     }
     Ok(())
+}
+
+pub(super) fn end_left_restart(inner: &Inner, agent: &str) -> Result<(), Error> {
+    if lock(&inner.restarting).contains(agent) {
+        return Ok(());
+    }
+    lock(&inner.store).end_restart(agent)
 }
 
 fn stop_recorded(kind: Kind, label: &str) -> bool {
@@ -356,14 +368,32 @@ pub fn ended(node: &RailNode) -> bool {
             .status
             .as_ref()
             .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error) && !terminal)
+        || stopped(node)
+}
+
+fn stopped(node: &RailNode) -> bool {
+    node.terminal_id().is_none()
+        && node.status().is_some_and(|s| {
+            matches!(s.kind, Kind::Idle | Kind::Done) && s.label == contracts::agent::STOPPED_LABEL
+        })
 }
 
 fn finished(node: &RailNode) -> bool {
-    node.status().is_some_and(|s| s.kind == Kind::Done)
+    node.status().is_some_and(|s| s.kind == Kind::Done) || stopped(node)
 }
 
 pub fn closes(node: &RailNode) -> bool {
     ended(node) && !finished(node)
+}
+
+fn unready(node: &RailNode) -> Option<&'static str> {
+    match (ended(node), finished(node)) {
+        (true, true) => Some(failure::RECEIVER_STOPPED),
+        (false, false) if !node.asleep() && node.status_revision().is_some() => {
+            Some(failure::busy_reason(node.status()))
+        }
+        _ => None,
+    }
 }
 
 fn permanently_ended(node: &RailNode) -> bool {
@@ -595,17 +625,14 @@ pub(super) fn reconcile_into(
             Event::ReceiverExit
         )
     }) {
-        let rebind = (through.0 < at.0).then_some((at.0, 0));
-        let keep = Some(rebind);
+        let keep = store::Keep {
+            rebind: (through.0 < at.0).then_some((at.0, 0)),
+            notes: restart,
+            wakes: end != End::Gone,
+        };
         let (dropped, notes) = store.atomically(|store| {
-            let dropped = store.drop_all_pending(
-                agent,
-                Reason::ReceiverGone,
-                through,
-                gone_drops,
-                keep,
-                restart,
-            )?;
+            let dropped =
+                store.drop_all_pending(agent, Reason::ReceiverGone, through, gone_drops, &keep)?;
             let notes = return_notes(store, agent, &dropped)?;
             Ok((dropped, notes))
         })?;

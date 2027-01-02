@@ -3,6 +3,7 @@ use super::*;
 pub(crate) fn settle(inner: &Inner, agent: &str) {
     if let Err(err) = failure::settle(inner, agent) {
         log_failure("confirm_inbox", &err.to_string());
+        inner.work.notify_one();
     }
 }
 

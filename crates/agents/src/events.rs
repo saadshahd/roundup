@@ -16,7 +16,6 @@ impl Observation {
             Self::Exit { .. } => "exit",
             Self::Program { .. } => "program status",
             Self::Finished(_) => "finished",
-            Self::Failed(_) => "failed",
             Self::Resumed(_) => "resumed",
             Self::Restored(_) => "restored",
             Self::Judged { .. } => "stop judged",
@@ -230,26 +229,6 @@ impl Shared {
         });
     }
 
-    fn fail_conversation_save(
-        &self,
-        actor: &Actor,
-        id: &str,
-        run: &mut Run,
-        err: RpcError,
-    ) -> RpcError {
-        self.events.observed.notify_waiters();
-        if let (Some(status), _) = run.observe(Observation::Failed(format!(
-            "cannot save conversation: {err}"
-        ))) {
-            match run.status_event(id, status) {
-                Ok(event) => self.announce(actor.clone(), event),
-                Err(err) => log::warn!("agents: could not announce {id}'s failed save: {err}"),
-            }
-        }
-        self.spawn_kill(run.terminal_id().to_owned());
-        err
-    }
-
     pub(super) fn observe(
         &self,
         actor: Actor,
@@ -338,13 +317,17 @@ impl Shared {
                 Some((Slot::Running(run), agent_facts)) => {
                     if run.ended() {
                         Self::own_shell_call(agent_facts, tool_git.shell);
+                        if let Some(rail) = rail.as_deref_mut()
+                            && save_late_conversation(rail, id, attempt, run.cwd(), &observation)?
+                        {
+                            return Ok(None);
+                        }
                         return poll::ended_run_answer(&name, &observation);
                     }
                     if let Observation::Signal(payload) = &observation
                         && let Some(rail) = rail.as_deref_mut()
-                        && let Err(err) = save_signal_conversation(rail, run, id, payload)
                     {
-                        return Err(self.fail_conversation_save(&actor, id, run, err));
+                        save_signal_conversation(rail, run, id, payload)?;
                     }
                     self.apply_with(
                         rail.as_deref_mut(),
@@ -376,9 +359,14 @@ impl Shared {
                     Self::own_shell_call(agent_facts, tool_git.shell);
                     self.finish_resuming(rail.as_deref_mut(), &mut runs, id, actor, payload)?
                 }
-                None => return Err(RpcError::not_found(&name)),
-                Some((Slot::Gone, _)) => {
+                None | Some((Slot::Gone, _)) => {
                     Self::keep_shell_read(&mut runs, id, tool_git);
+                    let project = self.project_dir.to_string_lossy();
+                    if let Some(rail) = rail.as_deref_mut()
+                        && save_late_conversation(rail, id, attempt, &project, &observation)?
+                    {
+                        return Ok(None);
+                    }
                     return Err(RpcError::not_found(&name));
                 }
                 Some((Slot::Closing | Slot::ResumeCleanup { .. }, _)) => {
@@ -654,7 +642,7 @@ impl Shared {
                 if let Some(rail) = rail
                     && let Some(id) = crate::id::AgentId::parse(id)
                 {
-                    rail.set_finished(id, finished)?;
+                    rail.set_finished(id, finished, run.prompted())?;
                     run.note_finished_saved(finished);
                 }
             }
@@ -871,6 +859,8 @@ mod later;
 pub(crate) use inbox::InboxState;
 pub use inbox::{InboxObserver, PromptObserver};
 pub(crate) use later::{AfterGuards, Job, Later};
+#[cfg(test)]
+mod ga11485b_tests;
 #[cfg(test)]
 mod ph12787_tests;
 mod poll;

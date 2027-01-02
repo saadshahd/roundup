@@ -2,6 +2,7 @@ use super::user_moo;
 use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
+use crate::hooks::{LIMIT, TURN_END_LIMIT};
 use crate::id::AgentId;
 use crate::launch_files::{
     Bin, Start, discard_dir, is_symlink, replace_file, replace_text, version_output,
@@ -293,13 +294,14 @@ pub(super) fn plugin_script(
          const LINE_MAX = 1048576;\n\
          let last;\n\
          let session;\n\
-         const signal = (payload) => {{\n\
+         let answered;\n\
+         const signal = (payload, limit = {LIMIT}) => {{\n\
          \x20 try {{\n\
          \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
          \x20     input: JSON.stringify(payload),\n\
          \x20     env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
          \x20     stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
-         \x20     timeout: 5000,\n\
+         \x20     timeout: limit * 1000,\n\
          \x20   }});\n\
          \x20 }} catch {{}}\n\
          }};\n\
@@ -324,7 +326,7 @@ pub(super) fn plugin_script(
          \x20 try {{\n\
          \x20   const request = JSON.parse(line);\n\
          \x20   const sessionID = session ?? request.session;\n\
-         \x20   if (typeof sessionID !== \"string\" || !sessionID.startsWith(\"ses_\")) return {{ ok: false, error: \"no session\" }};\n\
+         \x20   if (typeof sessionID !== \"string\" || !sessionID.startsWith(\"ses_\")) return {{ ok: false, error: \"{no_session}\" }};\n\
          \x20   if (!Number.isInteger(request.id) || typeof request.text !== \"string\") return {{ ok: false, error: \"bad request\" }};\n\
          \x20   const id = `${{OWN}}${{sessionID.slice(4)}}_${{request.id}}`;\n\
          \x20   const message = await ctx.session.prompt({{ sessionID, id, text: request.text, delivery: \"queue\" }});\n\
@@ -332,6 +334,17 @@ pub(super) fn plugin_script(
          \x20 }} catch (error) {{\n\
          \x20   return {{ ok: false, error: String(error?.message ?? error).slice(0, 200) }};\n\
          \x20 }}\n\
+         }};\n\
+         const finish = async (sessionID, read) => {{\n\
+         \x20 try {{\n\
+         \x20   const {{ parent, messages }} = await read(sessionID);\n\
+         \x20   const answer = messages.findLast((message) => message.role === \"user\" || message.role === \"assistant\");\n\
+         \x20   if (parent || answer?.role !== \"assistant\" || answer.id === answered) return;\n\
+         \x20   const text = answer.parts.filter((part) => part.type === \"text\").map((part) => part.text).join(\"\\n\");\n\
+         \x20   if (!text) return;\n\
+         \x20   answered = answer.id;\n\
+         \x20   signal({{ type: \"session.idle\", sessionID, text }}, {TURN_END_LIMIT});\n\
+         \x20 }} catch {{}}\n\
          }};\n\
          const listen = (ctx) => {{\n\
          \x20 if (!SOCKET) return;\n\
@@ -358,10 +371,21 @@ pub(super) fn plugin_script(
          \x20 server.unref?.();\n\
          }};\n\
          \n\
-         export const RoundupSignal = async () => {{\n\
+         export const RoundupSignal = async (input) => {{\n\
          \x20 if ({idle_at_start}) turn.ready();\n\
          \x20 return {{\n\
-         \x20   event: async ({{ event }}) => turn.oneX(event),\n\
+         \x20   event: async ({{ event }}) => {{\n\
+         \x20     turn.oneX(event);\n\
+         \x20     if (event?.type !== \"session.idle\") return;\n\
+         \x20     await finish(event.properties?.sessionID, async (id) => {{\n\
+         \x20       const about = await input.client.session.get({{ path: {{ id }} }});\n\
+         \x20       const read = await input.client.session.messages({{ path: {{ id }} }});\n\
+         \x20       return {{\n\
+         \x20         parent: about.data.parentID,\n\
+         \x20         messages: read.data.map(({{ info, parts }}) => ({{ id: info.id, role: info.role, parts }})),\n\
+         \x20       }};\n\
+         \x20     }});\n\
+         \x20   }},\n\
          \x20   \"chat.message\": async (input, output) => {{\n\
          \x20     if (!input?.sessionID || turn.mine(input.sessionID)) send(input, output);\n\
          \x20   }},\n\
@@ -400,6 +424,14 @@ pub(super) fn plugin_script(
          \x20     last = text;\n\
          \x20     send({{ sessionID: event?.sessionID }}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
          \x20   }});\n\
+         \x20   ctx.session.hook(\"experimental.idle\", (event) => finish(event?.sessionID, async (sessionID) => {{\n\
+         \x20     const about = await ctx.session.get({{ sessionID }});\n\
+         \x20     const read = await ctx.session.context({{ sessionID }});\n\
+         \x20     return {{\n\
+         \x20       parent: about.parentID,\n\
+         \x20       messages: read.map((message) => ({{ id: message.id, role: message.type, parts: message.content ?? [] }})),\n\
+         \x20     }};\n\
+         \x20   }}));\n\
          \x20   const directory = ctx.location?.directory;\n\
          \x20   ctx.tool?.hook(\"execute.before\", (event) => tool(\"tool.execute.before\", directory, event));\n\
          \x20   ctx.tool?.hook(\"execute.after\", (event) => tool(\"tool.execute.after\", directory, event));\n\
@@ -409,6 +441,7 @@ pub(super) fn plugin_script(
          }};\n",
         own = super::inbox::ID_PREFIX,
         turns = TURNS.0,
+        no_session = super::inbox::NO_SESSION,
     ))
 }
 

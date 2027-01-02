@@ -204,24 +204,6 @@ fn ca3_the_finish_count_survives_and_a_working_turn_counts_once() {
     assert_eq!(folded.view.finished, 3);
 }
 
-#[test]
-fn ca3_a_failed_save_is_final() {
-    let (mut adapter, _) = fold();
-    let folded = adapter.observe(Observation::Failed("cannot save".into()));
-    assert_eq!(kind(&folded), Some(Kind::Error));
-    assert!(folded.view.ended);
-    for observation in [
-        Observation::Exit { code: Some(0) },
-        Observation::Stopped,
-        Observation::Program {
-            status: status(Kind::Idle),
-            blocked: None,
-        },
-    ] {
-        assert!(adapter.observe(observation).changed.is_none());
-    }
-}
-
 struct Fixture {
     _tmp: tempfile::TempDir,
     cwd: PathBuf,
@@ -557,7 +539,7 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
         .expect("hook trust override");
     assert!(trust.contains(&format!(
         "\"/<session-flags>/config.toml:user_prompt_submit:0:0\"={{trusted_hash=\"{}\"}}",
-        hook_hash("user_prompt_submit", &expected_value)
+        hook_hash("user_prompt_submit", &expected_value, 5)
     )));
 }
 
@@ -566,7 +548,7 @@ fn a9254b_the_trusted_hash_is_the_one_codex_computes() {
     let command =
         serde_json::to_string("/opt/roundup/rup signal \"$ROUNDUP_AGENT_ID\"; echo '{}'").unwrap();
     assert_eq!(
-        hook_hash("user_prompt_submit", &command),
+        hook_hash("user_prompt_submit", &command, 5),
         "sha256:c6f0ef996428489ee31065828e259adafe57dfea1c1d5b86b9753cf7cde2b8f6"
     );
 }
@@ -841,7 +823,7 @@ fn scw3_the_launch_hooks_pre_and_post_tool_use_and_trusts_them() {
         assert!(hook.contains(&format!("command={command}")));
         assert!(trust.contains(&format!(
             "\"/<session-flags>/config.toml:{name}:0:0\"={{trusted_hash=\"{}\"}}",
-            hook_hash(name, command)
+            hook_hash(name, command, 5)
         )));
     }
 }
@@ -989,4 +971,24 @@ fn qc1_codex_marks_a_stop_apart_from_a_permission() {
         blocked: None,
     });
     assert!(stop.changed.unwrap().waiting.unwrap().stop);
+}
+
+#[test]
+fn ca8_a_stop_before_the_first_turn_shows_stopped_not_working() {
+    let mut run = crate::agent::Run::starting(
+        crate::models::Adapter::Codex,
+        std::sync::Arc::new(|| 0),
+        contracts::agent::Ordinal::parse("1").unwrap(),
+        "1".into(),
+        "/".into(),
+        Some("Repair the form.".into()),
+        true,
+        true,
+    );
+    let (status, _) = run.observe(crate::Observation::Stopped);
+    let shown = run.until_first_turn(status.unwrap());
+    assert_eq!(
+        (shown.kind, shown.label.as_str()),
+        (contracts::Kind::Idle, contracts::agent::STOPPED_LABEL)
+    );
 }

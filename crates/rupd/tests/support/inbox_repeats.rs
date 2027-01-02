@@ -211,6 +211,8 @@ fn digest(last: &str) -> contracts::agent::DigestEntry {
     contracts::agent::DigestEntry {
         name: "child".into(),
         kind: contracts::Kind::Working,
+        earlier: Vec::new(),
+        answered: false,
         last: last.into(),
         todos: 0,
         link: None,
@@ -227,7 +229,10 @@ async fn b5763b_identical_daemon_digests_write_once() {
             h.rail.0.lock()[0]["status"]["kind"] = json!("working");
         }
         let entry = digest("done: ready");
-        h.messages.note_attention("receiver", &entry).await.unwrap();
+        h.messages
+            .note_attention("receiver", "child", &entry)
+            .await
+            .unwrap();
         let first = h.all().await[0]["id"].as_u64().unwrap() as u32;
         if !batch {
             assert_eq!(h.writes(), [first]);
@@ -235,7 +240,10 @@ async fn b5763b_identical_daemon_digests_write_once() {
             h.messages.confirm_inbox("receiver", &[first]);
             h.clock.store(131_001, Ordering::SeqCst);
         }
-        h.messages.note_attention("receiver", &entry).await.unwrap();
+        h.messages
+            .note_attention("receiver", "child", &entry)
+            .await
+            .unwrap();
         let second = h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32;
         let other = if case == 2 {
             Some(h.send("note", "continue").await)
@@ -408,7 +416,10 @@ async fn b5763d_all_inbox_producers_share_the_repeat_rule() {
         .push_digest("receiver", "child", &entry, true)
         .await;
     let pushed = h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32;
-    h.messages.note_attention("receiver", &entry).await.unwrap();
+    h.messages
+        .note_attention("receiver", "child", &entry)
+        .await
+        .unwrap();
     let repeated = h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32;
     assert_eq!(
         h.get(repeated).await["reason"],
@@ -512,7 +523,7 @@ async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn b5763b_rendered_labels_and_the_one_line_cut_decide_equality() {
+async fn b5763b_rendered_labels_and_the_end_of_a_long_digest_decide_equality() {
     let mut h = Delivery::new();
     let first = h.send("note", "same body").await;
     h.ctx.actor = Actor::daemon();
@@ -521,16 +532,23 @@ async fn b5763b_rendered_labels_and_the_one_line_cut_decide_equality() {
     let prefix = "é".repeat(150);
     let right = messages::digest::push_body(&digest(&format!("{prefix} right")));
     h.messages
-        .note_attention("receiver", &digest(&format!("{prefix} left")))
+        .note_attention("receiver", "child", &digest(&format!("{prefix} left")))
         .await
         .unwrap();
     let long = h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32;
+    h.messages.confirm_inbox("receiver", &[long]);
     h.messages
-        .note_attention("receiver", &digest(&format!("{prefix} right")))
+        .note_attention("receiver", "child", &digest(&format!("{prefix} right")))
+        .await
+        .unwrap();
+    let other_end = h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32;
+    h.messages.confirm_inbox("receiver", &[other_end]);
+    h.messages
+        .note_attention("receiver", "child", &digest(&format!("{prefix} right")))
         .await
         .unwrap();
     let repeat = h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32;
-    assert_eq!(h.writes(), [first, other, long]);
+    assert_eq!(h.writes(), [first, other, long, other_end]);
     assert_eq!(h.get(repeat).await["reason"], "repeat of last inbox entry");
     assert!(
         h.get(repeat).await["body"]
@@ -564,7 +582,7 @@ async fn newest(h: &Delivery) -> u32 {
 
 async fn quiet_digest(h: &Delivery) -> u32 {
     h.messages
-        .note_attention("receiver", &digest(""))
+        .note_attention("receiver", "child", &digest(""))
         .await
         .unwrap();
     newest(h).await
@@ -585,7 +603,7 @@ async fn b5168f_a_quiet_digest_starts_no_turn() {
 async fn b5168f_a_finished_result_starts_one_turn() {
     let h = Delivery::new();
     h.messages
-        .note_attention("receiver", &digest("done: the build is green"))
+        .note_attention("receiver", "child", &digest("done: the build is green"))
         .await
         .unwrap();
     assert_eq!(h.writes(), [newest(&h).await]);

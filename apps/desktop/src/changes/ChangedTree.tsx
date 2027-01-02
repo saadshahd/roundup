@@ -48,7 +48,7 @@ export const noteOnRow = (value: string | undefined, grouped: Grouped, opened: s
   if (group && value === opened) keys?.noteItem({ kind: "module", name: groupTarget(group).name });
 };
 
-export const ChangedTree = (props: { grouped: Grouped; finding: boolean; selected: string | undefined; current: string | undefined; onChoose: (key: string, file?: string, read?: boolean) => void; onEdit: (path: string) => void; onDot: (key: string) => void; itemNotes: readonly ItemNote[]; repeats?: ReadonlyMap<string, number> | undefined; sources?: ReadonlyMap<string, readonly (readonly [string, number])[]> | undefined; controls?: (controls: { focus: (key: string, path?: string) => void; focused: () => string | undefined; unfolded: (key: string) => boolean }) => void }) => {
+export const ChangedTree = (props: { grouped: Grouped; finding: boolean; selected: string | undefined; current: string | undefined; onChoose: (key: string, file?: string, read?: boolean) => void; onEdit: (path: string) => void; onDot: (key: string) => void; itemNotes: readonly ItemNote[]; repeats?: ReadonlyMap<string, number> | undefined; sources?: ReadonlyMap<string, readonly (readonly [string, number])[]> | undefined; agents?: ((file: ChangedFile) => string) | undefined; controls?: (controls: { focus: (key: string, path?: string) => void; focused: () => string | undefined; unfolded: (key: string) => boolean }) => void }) => {
   const controller = createTreeController();
   const [chosen, setChosen] = createSignal<ReadonlyMap<string, boolean>>(new Map());
 
@@ -123,10 +123,11 @@ export const ChangedTree = (props: { grouped: Grouped; finding: boolean; selecte
 
   const Facts = (each: { file: ChangedFile }) => <>
     <Show when={isNew(each.file.status)}><span class="changes-row-status">{statusText[each.file.status]}</span></Show>
+    <Show when={props.agents?.(each.file)}>{names => <span class="changes-row-agents">{names()}</span>}</Show>
     <Show when={each.file.counts}>{counts => <Counts added={counts().added} removed={counts().removed} />}</Show>
   </>;
 
-  const File = (each: { file: ChangedFile; owner: string }) => <TreeItem value={fileValue(each.owner, each.file.path)} class="changes-row row-wash" data-row="file" data-value={fileValue(each.owner, each.file.path)} data-path={each.file.path} aria-label={copy.rowLabel(each.file.path, statusText[each.file.status])}
+  const File = (each: { file: ChangedFile; owner: string }) => <TreeItem value={fileValue(each.owner, each.file.path)} class="changes-row row-wash" data-row="file" data-value={fileValue(each.owner, each.file.path)} data-path={each.file.path} aria-label={[props.agents?.(each.file) ?? ""].filter(Boolean).reduce(copy.rowLabel, copy.rowLabel(each.file.path, statusText[each.file.status]))}
     onClick={() => { if (value() === fileValue(each.owner, each.file.path)) props.onChoose(each.owner, each.file.path, true); }} onDblClick={() => props.onEdit(each.file.path)} onKeyDown={event => { if (event.key === "Enter") props.onEdit(each.file.path); }}>
     <PathWords path={fileNames().get(each.file.path) ?? { folder: "", name: each.file.path }} deleted={each.file.status === "deleted"} />
     <Facts file={each.file} />
@@ -140,7 +141,7 @@ export const ChangedTree = (props: { grouped: Grouped; finding: boolean; selecte
       const key = () => groupKey(group());
 
       return <>
-        <TreeItem value={key()} class="changes-row row-wash" data-row={isQuiet(group().kind) ? "quiet" : solo(group()) ? "file" : "module"} data-value={key()} data-key={key()} data-path={solo(group())?.path} aria-label={wordsOf(key(), group()).reduce(copy.rowLabel, copy.rowLabel(solo(group())?.path ?? group().name, copy.filesCount(group().total)))}
+        <TreeItem value={key()} class="changes-row row-wash" data-row={isQuiet(group().kind) ? "quiet" : solo(group()) ? "file" : "module"} data-value={key()} data-key={key()} data-path={solo(group())?.path} aria-label={[...wordsOf(key(), group()), ...[solo(group())].flatMap(file => file ? [props.agents?.(file) ?? ""] : []).filter(Boolean)].reduce(copy.rowLabel, copy.rowLabel(solo(group())?.path ?? group().name, copy.filesCount(group().total)))}
           onDblClick={() => edit(solo(group()))} onKeyDown={event => { if (event.key === "Enter") edit(solo(group())); }}>
           <Show when={group().kind === "module"} fallback={<><span class="path-words"><span class="path-name">{group().name}</span></span><span class="changes-row-files">{group().total}</span></>}>
             <PathWords path={nameOf(group())} deleted={solo(group())?.status === "deleted"} />

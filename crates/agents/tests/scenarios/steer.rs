@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::common::{Fixture, GATED, PATIENCE, star, status_of, until_file};
 
+mod tg19;
+
 pub(crate) const RECORD: &str = GATED;
 pub(crate) const BOUND: Duration = Duration::from_millis(400);
 

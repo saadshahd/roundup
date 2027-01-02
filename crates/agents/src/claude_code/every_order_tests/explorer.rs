@@ -43,12 +43,7 @@ struct Frozen {
     lapsed_start: bool,
 }
 
-const ENDINGS: [Ending; 4] = [
-    Ending::Running,
-    Ending::Exited,
-    Ending::Stopped,
-    Ending::Failed,
-];
+const ENDINGS: [Ending; 3] = [Ending::Running, Ending::Exited, Ending::Stopped];
 
 fn freeze(adapter: &ClaudeCode, now: i64) -> Frozen {
     let ClaudeCode {

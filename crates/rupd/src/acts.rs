@@ -90,7 +90,7 @@ impl Acts {
             {
                 continue;
             }
-            let noted = self
+            let note = self
                 .reader
                 .call::<contracts::pad::Pad>(
                     "pad",
@@ -98,9 +98,8 @@ impl Acts {
                     json!({"name": format!("note-{}", node.id)}),
                     actor.clone(),
                 )
-                .await
-                .is_ok();
-            if noted {
+                .await;
+            if !note.is_err_and(|err| err.code == rpc::code::NOT_FOUND) {
                 ids.push(node.id.clone());
             }
         }

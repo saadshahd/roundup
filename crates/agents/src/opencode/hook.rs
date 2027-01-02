@@ -5,12 +5,12 @@ use crate::program_turn::{OpenShell, Shown, TurnMove};
 use crate::{Seen, Source};
 
 const EVENTS: [&str; 18] = [
+    IDLE,
     FAILED_1X,
     PROMPT,
     "session.created",
     "session.updated",
-    BUSY_1X,
-    IDLE_1X,
+    STATUS_1X,
     "permission.asked",
     "permission.replied",
     "question.asked",
@@ -24,9 +24,9 @@ const EVENTS: [&str; 18] = [
     BEFORE,
     AFTER,
 ];
+const IDLE: &str = "session.idle";
 const PROMPT: &str = "chat.message";
-const BUSY_1X: &str = "session.status";
-const IDLE_1X: &str = "session.idle";
+const STATUS_1X: &str = "session.status";
 const FAILED_1X: &str = "session.error";
 const FAILED_2X: &str = "session.execution.failed";
 const BEFORE: &str = "tool.execute.before";
@@ -124,8 +124,8 @@ pub(super) fn moved(payload: &Value) -> Option<TurnMove> {
     let id = || text(payload, "id").map(str::to_owned);
     match text(payload, "type")? {
         PROMPT => Some(TurnMove::Prompted),
-        BUSY_1X => Some(TurnMove::Working),
-        IDLE_1X => Some(TurnMove::Rested(said())),
+        STATUS_1X if text(payload, "status") == Some("idle") => Some(TurnMove::Rested(said())),
+        STATUS_1X => Some(TurnMove::Working),
         "session.execution.started" => Some(TurnMove::Continued),
         "session.execution.succeeded" => Some(TurnMove::Ended(said())),
         FAILED_1X | FAILED_2X => Some(TurnMove::Failed(failure(&said()))),
@@ -152,6 +152,12 @@ fn failure(said: &str) -> String {
         || "OpenCode failed".to_owned(),
         |line| line.chars().take(FAILURE).collect(),
     )
+}
+
+pub(super) fn last_words(payload: &Value) -> Option<&str> {
+    text(payload, "text")
+        .filter(|_| text(payload, "type") == Some(IDLE))
+        .filter(|words| !words.is_empty())
 }
 
 pub(crate) fn launch_ack(conversation: &str) -> Value {

@@ -135,7 +135,7 @@ const escapeKey = (event: KeyboardEvent, help: boolean, setHelp: (on: boolean) =
   if (help) setHelp(false); else if (finding) closeFind(); else close("key");
 };
 
-const createOwnedGroup = (id: () => string) => {
+const createOwnedGroup = (id: () => string, record: boolean) => {
   const { owned } = useConnectedProject();
 
   const groups = () => groupsOf(owned.read(id()));
@@ -143,7 +143,7 @@ const createOwnedGroup = (id: () => string) => {
   const [active, setActive] = createSignal(0);
   const group = () => groups()[active()] ?? groups()[0];
 
-  const ownedKey = createMemo(() => { const open = group();
+  const ownedKey = createMemo(() => { const open = record ? undefined : group();
 
     return open && { repo: open.repo, branch: open.branch, checkout: open.checkout, base_commit: open.base_commit }; }, { equals: (a, b) => a?.repo === b?.repo && a?.checkout === b?.checkout && a?.base_commit === b?.base_commit });
 
@@ -251,11 +251,12 @@ const afterMount = () => {
 
 const baseName = (base: string | undefined) => base === "since the Agent started" ? copy.baseStarted : base === "the local main" ? copy.baseLocal : copy.remoteMain;
 
-const Surface = (props: { id: string; name: string }) => {
-  const { app, events, hasView, hideView, showView, project, drafts, changePlaces } = useConnectedProject();
+const Surface = (props: { id: string; name: string; record: boolean }) => {
+  const { app, events, hasView, hideView, showView, project, drafts, changePlaces, rail } = useConnectedProject();
+  const record = untrack(() => props.record);
   const notes = notesFor(app, project.path, drafts);
 
-  const { groups, active, setActive, group, ownedKey } = createOwnedGroup(() => props.id);
+  const { groups, active, setActive, group, ownedKey } = createOwnedGroup(() => props.id, record);
 
   const memory = changePlaces.of(untrack(() => props.id));
   const [picked, setPicked] = createSignal<string | undefined>(memory.open);
@@ -274,7 +275,7 @@ const Surface = (props: { id: string; name: string }) => {
 
   const rows = () => listing().map(groupKey);
 
-  const opened = createLanding({ signature: () => `${active()}|${ownedKey()?.repo}|${ownedKey()?.branch}|${rows().join("\0")}`, rows, picked, setPicked });
+  const opened = createLanding({ signature: () => `${active()}|${group()?.repo}|${group()?.branch}|${rows().join("\0")}`, rows, picked, setPicked });
 
   const [cut, setCut] = createSignal(!("startViewTransition" in document));
 
@@ -296,14 +297,14 @@ const Surface = (props: { id: string; name: string }) => {
 
   let diffKeys: ScrollKeys | undefined;
 
-  const remote = createRemoteMain(app, untrack(() => props.id), () => !pending(), () => {
+  const remote = createRemoteMain(app, untrack(() => props.id), () => !record && !pending(), () => {
     void reload().then(() => {
       again();
       diffKeys?.reload();
     });
   });
 
-  const from = () => baseName(group()?.base);
+  const from = () => record ? copy.baseStarted : baseName(group()?.base);
 
   const empty = () => !pending() && failure() === null && files().length === 0;
 
@@ -337,7 +338,7 @@ const Surface = (props: { id: string; name: string }) => {
 
   const find = createFind({ files, listing, opened, view: () => section, focusTree: (key, path) => focusTree(key, path), treeFocus: () => treeFocus(), choose: choosePath });
 
-  const openAt = createOpenAt(app, () => group()?.checkout, files);
+  const openAt = createOpenAt(app, () => record ? undefined : group()?.checkout, files);
 
   const dots = createDots({ files: key => openFiles(key).map(file => file.path), spans: () => [...repeats.spots(), ...spots.list()], notes: () => notes.all(props.id), open: (key, path) => chooseRow(key, path, true), focusRow: key => focusTree(key) });
 
@@ -413,11 +414,15 @@ const Surface = (props: { id: string; name: string }) => {
 
   const headNote = () => failure() !== null ? refusal() : gone();
 
+  const agentName = (id: string) => rail.nodes.find(node => node.id === id)?.name ?? id;
+
+  const agentsOf = (file: ChangedFile) => [...new Set((file.parts ?? []).flatMap(part => part.agents.map(agentName)))].join(", ");
+
   const strays = createMemo(() => { const listed = new Set(files().map(file => file.path));
 
  return spots.list().filter(spot => !listed.has(spot.path)); });
 
-  return <section class="changes-view" hidden={!hasView("changes")} aria-label={copy.changes} tabindex="-1" onKeyDown={onKeyDown} ref={element => { section = element; }}>
+  return <section class="changes-view" hidden={!hasView("changes")} aria-label={record ? copy.recordTitle(props.name) : copy.changes} tabindex="-1" onKeyDown={onKeyDown} ref={element => { section = element; }}>
     <div class="changes-corner">
       <Show when={targetOf(opened())}>{item => <IconButton aria-label={copy.noteOn.module} onClick={event => diffKeys?.noteItem({ kind: "module", name: item().name }, event.currentTarget)}><Icon name="note-plus" /></IconButton>}</Show>
       <IconButton aria-label={copy.closeChanges} onClick={event => close(activationSource(event))}><Icon name="x" /></IconButton>
@@ -435,17 +440,17 @@ const Surface = (props: { id: string; name: string }) => {
         </div>
         <Show when={groups().length > 1}>
           <ul class="changes-groups" aria-label={copy.changeGroups}>
-            <For each={groups()}>{(each, index) => <li><button type="button" data-button="quiet" aria-pressed={group() === each ? "true" : "false"} onClick={() => { setActive(index()); setPicked(undefined); }}>{copy.groupLabel(nameOf(each.repo, project.path), each.branch)}</button></li>}</For>
+            <For each={groups()}>{(each, index) => <li><button type="button" data-button="quiet" aria-pressed={group() === each ? "true" : "false"} onClick={() => { setActive(index()); setPicked(undefined); }}>{record ? nameOf(each.repo, project.path) : copy.groupLabel(nameOf(each.repo, project.path), each.branch)}</button></li>}</For>
           </ul>
         </Show>
         <FindField find={find} />
-        <Show when={treeDrawn()}><ChangedTree grouped={firstRows(find.grouped(), chunked(), opened())} finding={find.letters() !== ""} itemNotes={itemNotes(notes.all(props.id))} repeats={repeatTotals()} sources={spotTotals()} selected={opened()} current={current() ?? itemOf(opened())?.files[0]?.path} controls={controls => { focusTree = controls.focus; treeFocus = controls.focused; treeUnfolded = controls.unfolded; }} onChoose={chooseRow} onEdit={openAt} onDot={dots.open} /></Show>
+        <Show when={treeDrawn()}><ChangedTree grouped={firstRows(find.grouped(), chunked(), opened())} finding={find.letters() !== ""} itemNotes={itemNotes(notes.all(props.id))} repeats={repeatTotals()} sources={spotTotals()} selected={opened()} current={current() ?? itemOf(opened())?.files[0]?.path} controls={controls => { focusTree = controls.focus; treeFocus = controls.focused; treeUnfolded = controls.unfolded; }} onChoose={chooseRow} onEdit={openAt} onDot={dots.open} agents={record ? agentsOf : undefined} /></Show>
         <Show when={find.letters() !== "" && find.grouped().length === 0}><p class="changes-nomatch">{copy.noFileMatches(find.letters())}</p></Show>
         <SpotList spots={strays()} />
-        <Show when={remote.chip()}>{chip => <Show when={chip().kind === "moved" || chip().kind === "fetching" || chip().kind === "failed"}><RemoteChip chip={chip()} fetch={remote.fetch} retry={remote.retry} /></Show>}</Show>
+        <Show when={!record && remote.chip()}>{chip => <Show when={chip().kind === "moved" || chip().kind === "fetching" || chip().kind === "failed"}><RemoteChip chip={chip()} fetch={remote.fetch} retry={remote.retry} /></Show>}</Show>
       </div>
       <For each={panes()}>{pane => <div class="module-slot" data-pending={panes().length > 1 && panes().at(-1) === pane ? "true" : "false"}>
-        <Loading><ModuleScroll id={props.id} name={props.name} files={openFiles(pane.key)} start={start()} onCurrent={path => { if (panes().at(-1) === pane) setCurrent(path); }} item={targetOf(pane.key)} itemOutdated={jump.itemOutdated} target={jump.aim() ?? dots.aim()} arrived={arrived} scroll={scrollOf(memory, pane.key)} places={memory.places} keys={api => { if (panes().at(-1) === pane) diffKeys = api; }} onReady={() => ready(pane)} to="tree" group={ownedKey()} folds={folds} notes={notes} recover={() => showView("notes")} open={openAt} spots={spotted()} /></Loading>
+        <Loading><ModuleScroll id={props.id} name={props.name} files={openFiles(pane.key)} start={start()} onCurrent={path => { if (panes().at(-1) === pane) setCurrent(path); }} item={targetOf(pane.key)} itemOutdated={jump.itemOutdated} target={jump.aim() ?? dots.aim()} arrived={arrived} scroll={scrollOf(memory, pane.key)} places={memory.places} keys={api => { if (panes().at(-1) === pane) diffKeys = api; }} onReady={() => ready(pane)} to="tree" group={ownedKey()} record={record ? { repo: group()?.repo ?? "", nameOf: agentName } : undefined} folds={folds} notes={notes} recover={() => showView("notes")} open={openAt} spots={spotted()} /></Loading>
       </div>}</For>
     </div>
     </Show>
@@ -458,8 +463,8 @@ export const ChangesView = () => {
   const agent = createMemo(() => {
     const node = rail.nodes.find(candidate => candidate.id === rail.selected());
 
-    return node?.kind === "agent" ? { id: node.id, name: node.name } : null;
-  }, { equals: (a, b) => a?.id === b?.id && a?.name === b?.name });
+    return node?.kind === "agent" || node?.kind === "workstream" ? { id: node.id, name: node.name, record: node.kind === "workstream" } : null;
+  }, { equals: (a, b) => a?.id === b?.id && a?.name === b?.name && a?.record === b?.record });
 
-  return <Show when={(hasView("changes") || unmountDeferred()) && !mountDeferred() && surfaceRank("settings") === 0 ? agent() : null} keyed>{each => <Loading><Surface id={each.id} name={each.name} /></Loading>}</Show>;
+  return <Show when={(hasView("changes") || unmountDeferred()) && !mountDeferred() && surfaceRank("settings") === 0 ? agent() : null} keyed>{each => <Loading><Surface id={each.id} name={each.name} record={each.record} /></Loading>}</Show>;
 };

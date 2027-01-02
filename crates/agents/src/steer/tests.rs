@@ -268,3 +268,59 @@ async fn op5_an_unacked_plugin_is_off_for_the_rest_of_the_attempt() {
     assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 1);
     let _ = std::fs::remove_file(socket);
 }
+
+#[tokio::test]
+async fn op6_a_message_waits_until_the_order_of_the_launch_is_in() {
+    let (watched, agents) = opencode_agent(false);
+    watched.shared.runs().put(
+        "7013",
+        crate::Slot::Running(crate::Run::starting(
+            crate::models::Adapter::OpenCode,
+            watched.shared.clock.clone(),
+            contracts::agent::Ordinal::parse("1").unwrap(),
+            "1".into(),
+            "/".into(),
+            Some("the first order".into()),
+            false,
+            true,
+        )),
+    );
+    let observe = |observation| {
+        watched
+            .shared
+            .observe(contracts::Actor::daemon(), "7013", "1", observation)
+            .unwrap();
+    };
+    let rests = || crate::Observation::Program {
+        status: contracts::Status {
+            kind: contracts::Kind::Idle,
+            label: String::new(),
+            since: 0,
+            waiting: None,
+            finished: Default::default(),
+        },
+        blocked: None,
+    };
+    let (socket, taken) = plugin_on(&watched, vec![ACK_12]);
+    observe(rests());
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Typed
+    );
+    assert!(matches!(
+        agents.prompt("7013", crate::Steer::Message("hi")).await,
+        Err(crate::PromptError::Busy { .. })
+    ));
+    assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    observe(crate::Observation::Signal(serde_json::json!({
+        "type": "chat.message", "input": {"sessionID": "ses_x"},
+        "output": {"message": {"role": "user"}, "parts": [{"type": "text", "text": "the first order"}]},
+    })));
+    observe(rests());
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Delivered
+    );
+    let _ = std::fs::remove_file(socket);
+}

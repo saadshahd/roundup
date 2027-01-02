@@ -246,14 +246,7 @@ impl Agents {
                 NodeKind::Workstream => START_DOOR_ACK_BOUND,
                 _ => RESUME_ACK_BOUND,
             };
-            self.resume_saved(
-                ctx,
-                id,
-                bound,
-                self.launcher.selected_permission_mode(id),
-                self.default_terminal_size(),
-            )
-            .await?;
+            self.relaunch(ctx, id, bound).await?;
         }
         Ok(())
     }
@@ -311,27 +304,37 @@ impl Agents {
         limits::global().refresh_all();
     }
 
-    pub fn working(&self) -> bool {
+    pub async fn working(&self) -> bool {
         self.shared
-            .runs()
-            .values()
-            .any(|agent| matches!(&agent.slot, Slot::Running(run) if !run.ended()))
+            .on_state(here!(), |state| {
+                state
+                    .runs()
+                    .values()
+                    .any(|agent| matches!(&agent.slot, Slot::Running(run) if !run.ended()))
+            })
+            .await
     }
 
-    pub fn note_spent(&self, id: &str, payload: &serde_json::Value) -> Option<i64> {
-        let node = self.shared.node(id).ok()?;
-        let (engine, model) = (node.engine()?, node.model()?);
-        if engine != opencode::engine().0 {
-            return None;
-        }
+    pub async fn note_spent(&self, id: &str, payload: &serde_json::Value) -> Option<i64> {
         let spent = opencode::spent(payload, self.now())?;
-        let listed: Vec<String> = opencode::models().into_iter().map(|(id, _)| id).collect();
-        let (until, models) = opencode::marked(&spent, &model, &listed);
-        let mut rail = self.shared.rail();
-        for model in &models {
-            rail.mark_exhausted(&engine, model, until).ok()?;
-        }
-        Some(until)
+        let id = id.to_owned();
+        self.shared
+            .on_state(here!(), move |state| {
+                let node = state.shared().node(&id).ok()?;
+                let (engine, model) = (node.engine()?, node.model()?);
+                if engine != opencode::engine().0 {
+                    return None;
+                }
+                let listed: Vec<String> =
+                    opencode::models().into_iter().map(|(id, _)| id).collect();
+                let (until, models) = opencode::marked(&spent, &model, &listed);
+                let mut rail = state.rail();
+                for model in &models {
+                    rail.mark_exhausted(&engine, model, until).ok()?;
+                }
+                Some(until)
+            })
+            .await
     }
 }
 

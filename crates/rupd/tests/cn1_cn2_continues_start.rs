@@ -19,6 +19,7 @@ async fn ended(run: &Run, ask: &str, done: String, note: Option<&str>) -> String
         .as_str()
         .unwrap()
         .to_owned();
+    has_conversation(run, &id).await;
     run.user
         .request("agent.stop", json!({"id": id}))
         .await
@@ -33,6 +34,21 @@ async fn ended(run: &Run, ask: &str, done: String, note: Option<&str>) -> String
             .unwrap();
     }
     id
+}
+
+async fn has_conversation(run: &Run, id: &str) {
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let tree = run.user.request("rail.tree", ()).await.unwrap();
+            let mut nodes = tree.as_array().unwrap().iter();
+            if nodes.any(|node| node["id"] == id && node["has_conversation"] == true) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the program named its conversation");
 }
 
 async fn unread(run: &Run, id: &str, count: usize) {

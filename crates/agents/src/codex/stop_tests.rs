@@ -79,7 +79,7 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
     .unwrap();
     assert!(
         argv.contains(&format!(
-            "hooks.Stop=[{{hooks=[{{type=\"command\",command={command},timeout=5}}]}}]"
+            "hooks.Stop=[{{hooks=[{{type=\"command\",command={command},timeout=60}}]}}]"
         )),
         "{argv:?}"
     );
@@ -89,7 +89,7 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
         .unwrap();
     assert!(trust.contains(&format!(
         "\"/<session-flags>/config.toml:stop:0:0\"={{trusted_hash=\"{}\"}}",
-        hook_hash("stop", &command)
+        hook_hash("stop", &command, 60)
     )));
 }
 

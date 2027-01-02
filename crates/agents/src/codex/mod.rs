@@ -28,7 +28,7 @@ pub(crate) fn starting(
         broken: None,
         stop_is_idle: true,
     };
-    crate::program_fold::starting_reading_turns(clock, reader)
+    crate::program_fold::starting_reading_turns(clock, reader, hook::last_words)
 }
 
 #[cfg(test)]

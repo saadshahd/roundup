@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 const TOOL: Duration = Duration::from_secs(120);
-const BUSY: &str = "sleep 6; ";
+pub const BUSY: &str = "sleep 6; ";
 const UNKNOWN: [&str; 3] = [
     "may still finish",
     "may have been applied",
@@ -118,6 +118,10 @@ impl Model {
         }
     }
 
+    pub fn instruct(&self, text: &str) {
+        self.learn_form(text);
+    }
+
     pub fn read(&self, way: &'static str, text: &str) -> Vec<Act> {
         self.learn_form(text);
         const REPLY: &str = "answer with replyTo: ";
@@ -175,7 +179,8 @@ impl Model {
                 let id = self.town.give(&me, &name, Kind::First, &text, then);
                 let title = format!("Work for {name}");
                 let order = json!({"kind": "work", "title": title, "ask": title, "done": "It is done.", "limits": []});
-                let call = json!({"prompt": text, "order": order, "role": "job", "name": name});
+                let mut call = json!({"prompt": text, "order": order, "role": "job", "name": name});
+                self.town.team.ask(&name, &mut call);
                 self.order(hands, &mut more, id, "agent_spawn", call).await;
             }
             Act::HandOver { name, text, then } => {
