@@ -211,7 +211,7 @@ fn engine_run(
     script(
         &bin,
         &format!(
-            "sleep 60 &\necho $! > {o}/marked\n\"$SHELL\" -c \"sh {o}/run.sh\"\necho $? > {o}/status\necho > {o}/done\nwait\n",
+            "[ \"$1\" = --version ] && {{ echo 99.0.0; exit 0; }}\nsleep 60 &\necho $! > {o}/marked\n\"$SHELL\" -c \"sh {o}/run.sh\"\necho $? > {o}/status\necho > {o}/done\nwait\n",
             o = out.display()
         ),
     );
