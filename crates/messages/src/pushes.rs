@@ -312,9 +312,16 @@ pub(crate) fn merged(
         .chain(older_payload.aged(older.id))
         .collect();
     aged.sort_by_key(|(as_of, _)| std::cmp::Reverse(*as_of));
-    let mut seen = std::collections::HashSet::new();
-    aged.retain(|(_, entry)| seen.insert(entry.name.clone()));
-    let (mut as_of, entries): (Vec<u32>, Vec<DigestEntry>) = aged.into_iter().unzip();
+    let (mut as_of, mut entries): (Vec<u32>, Vec<DigestEntry>) = (Vec::new(), Vec::new());
+    for (at, entry) in aged {
+        match entries.iter_mut().find(|newest| newest.name == entry.name) {
+            Some(newest) => *newest = digest::replaces(newest.clone(), &entry),
+            None => {
+                as_of.push(at);
+                entries.push(entry);
+            }
+        }
+    }
     let (body, entries) = compose(&header, &entries, usize::MAX);
     as_of.truncate(entries.len());
     (
@@ -400,13 +407,16 @@ async fn push_locked(
     } else if !quiet {
         slot.all_quiet = false;
     }
-    let weight = slot
+    let replaced = slot
         .waiting
         .iter()
         .position(|(id, _, _)| id == subagent)
-        .map_or(1, |at| slot.waiting.remove(at).2 + 1);
-    slot.waiting
-        .push((subagent.to_owned(), entry.clone(), weight));
+        .map(|at| slot.waiting.remove(at));
+    let (entry, weight) = match replaced {
+        Some((_, older, weight)) => (digest::replaces(entry.clone(), &older), weight + 1),
+        None => (entry.clone(), 1),
+    };
+    slot.waiting.push((subagent.to_owned(), entry, weight));
     inner.work.notify_one();
     ledger.persist(&inner.store, Some((meta, subagent)));
     if quiet {
@@ -691,7 +701,7 @@ async fn flush_locked(inner: &Arc<Inner>) -> Option<i64> {
             for (id, entry, weight) in newer {
                 match slot.waiting.iter_mut().find(|(queued, _, _)| *queued == id) {
                     Some(queued) => {
-                        queued.1 = entry;
+                        queued.1 = digest::replaces(entry, &queued.1);
                         queued.2 += weight;
                     }
                     None => slot.waiting.push((id, entry, weight)),

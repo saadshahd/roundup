@@ -42,7 +42,7 @@ Release == /\ hold = "Acknowledged" /\ hold' = "Released" /\ UNCHANGED <<holdKey
 \* The faults.
 CoreKilled == /\ alive' = FALSE /\ UNCHANGED <<hold, holdKey, key, prog, typed, answer>>
 Reload == /\ key' \in Keys /\ UNCHANGED <<hold, holdKey, prog, alive, typed, answer>>
-DaemonRestart == UNCHANGED vars \* the hold is durable and nothing expires it
+DaemonRestart == UNCHANGED vars \* the request's state is durable; ending its hold on the inbox (U7191j) changes none of it
 RailRemoval == /\ hold \in Holding /\ hold' = "Released" /\ alive' = FALSE
                /\ UNCHANGED <<holdKey, key, prog, typed, answer>>
 

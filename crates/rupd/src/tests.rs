@@ -2,6 +2,8 @@
 use super::*;
 use crate::connection::handle;
 
+mod a9543c_tests;
+
 pub(crate) async fn ask(daemon: &Daemon, line: &str) -> Value {
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {

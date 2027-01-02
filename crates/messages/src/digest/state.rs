@@ -6,6 +6,8 @@ use contracts::pad::PadRow;
 use contracts::todo::{Todo, TodoRow};
 use contracts::{Actor, ActorKind, Kind, Status, Touch, Verb};
 
+use super::Reported;
+
 const SETTLED_TOKEN: &str = "settlement:";
 const STOP_TOKEN: &str = "settlement-stop:";
 
@@ -187,6 +189,7 @@ pub struct DigestState {
 
     completed: HashMap<String, (String, i64, i64, String)>,
     undelivered: HashMap<String, String>,
+    reports: HashMap<String, Reported>,
     stalled: HashSet<String>,
     compactions: HashMap<String, u64>,
 
@@ -796,6 +799,17 @@ impl DigestState {
 
     pub(crate) fn completed_of(&self, child: &str) -> Option<&(String, i64, i64, String)> {
         self.completed.get(child)
+    }
+
+    pub fn set_report(&mut self, child: &str, report: Option<Reported>) {
+        match report {
+            Some(report) => self.reports.insert(child.to_owned(), report),
+            None => self.reports.remove(child),
+        };
+    }
+
+    pub(crate) fn report_of(&self, child: &str) -> Option<&Reported> {
+        self.reports.get(child)
     }
 
     pub(crate) fn undelivered_of(&self, child: &str) -> Option<&str> {

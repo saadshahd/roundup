@@ -43,6 +43,7 @@ fn is_busy_reason(reason: Option<&str>) -> bool {
 
 pub(crate) const IDLE_UNWRITTEN: &str =
     "the receiver is idle but this note was not written; retrying";
+pub(crate) const RECEIVER_STOPPED: &str = "the receiver is stopped; written once it runs again";
 pub(crate) const DRAFT_OPEN: &str = "waiting on your draft in the receiver's Terminal";
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
