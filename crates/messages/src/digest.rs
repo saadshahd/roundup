@@ -925,6 +925,8 @@ fn question_since(child: NodeRef<'_>, from: &impl View, started: i64) -> bool {
 #[cfg(test)]
 mod a5482e_tests;
 #[cfg(test)]
+mod ax13312d_tests;
+#[cfg(test)]
 mod a5482g_tests;
 #[cfg(test)]
 mod ax11208e_tests;
