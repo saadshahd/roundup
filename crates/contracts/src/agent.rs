@@ -773,6 +773,8 @@ pub struct RenameParams {
     pub name: String,
 }
 
+pub const STOPPED_LABEL: &str = "stopped";
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct RegenerateNameParams {
     pub id: String,

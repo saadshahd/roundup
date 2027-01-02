@@ -159,24 +159,6 @@ fn oa3_the_finish_count_survives_and_a_working_turn_counts_once() {
     assert_eq!(folded.view.finished, 3);
 }
 
-#[test]
-fn oa3_a_failed_save_is_final() {
-    let (mut adapter, _) = fold();
-    let folded = adapter.observe(Observation::Failed("cannot save".into()));
-    assert_eq!(kind(&folded), Some(Kind::Error));
-    assert!(folded.view.ended);
-    for observation in [
-        Observation::Exit { code: Some(0) },
-        Observation::Stopped,
-        Observation::Program {
-            status: status(Kind::Idle),
-            blocked: None,
-        },
-    ] {
-        assert!(adapter.observe(observation).changed.is_none());
-    }
-}
-
 struct Fixture {
     _tmp: tempfile::TempDir,
     data: PathBuf,

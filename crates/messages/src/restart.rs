@@ -1,6 +1,6 @@
 use super::*;
 use crate::delivery::{End, Receiver};
-use store::FirstPrompt;
+use store::{ENDED, FirstPrompt};
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum SessionRestart {
@@ -73,12 +73,14 @@ impl Messages {
             ));
         }
         let _delivery = self.inner.delivery.write().await;
-        if let Some(previous) = self.store()?.restart(agent, key)? {
-            return if previous.prompt.body() == first_prompt {
-                Ok(())
-            } else {
-                Err(Error::conflict("restart first prompt changed"))
-            };
+        let previous = self.store()?.restart(agent, key)?;
+        if let Some(previous) = previous {
+            if previous.prompt.body() != first_prompt {
+                return Err(Error::conflict("restart first prompt changed"));
+            }
+            self.store()?.hold_restart_again(agent, key)?;
+            lock(&self.inner.restarting).insert(agent.to_owned());
+            return Ok(());
         }
         let nodes = load_rail_nodes(&self.inner).await?;
         let node = nodes
@@ -104,7 +106,13 @@ impl Messages {
         }
         let mut store = self.store()?;
         accept_reservation(&self.inner, &mut store, node)?;
-        store.atomically(|s| s.reserve_restart(agent, key, binding(node).0, first_prompt))
+        store.atomically(|s| s.reserve_restart(agent, key, binding(node).0, first_prompt))?;
+        lock(&self.inner.restarting).insert(agent.to_owned());
+        Ok(())
+    }
+
+    pub fn leave_restart(&self, agent: &str) {
+        lock(&self.inner.restarting).remove(agent);
     }
 
     pub async fn take_over_restart(&self, agent: &str, key: &str) -> Result<(), Error> {
@@ -112,8 +120,8 @@ impl Messages {
         self.store()?
             .db
             .execute(
-                "UPDATE message_restarts SET released=-1 WHERE agent=? AND key!=? AND released IS NULL",
-                rusqlite::params![agent, key],
+                "UPDATE message_restarts SET released=? WHERE agent=? AND key!=? AND released IS NULL",
+                rusqlite::params![ENDED, agent, key],
             )
             .map_err(Error::internal)?;
         self.store()?
@@ -135,6 +143,7 @@ impl Messages {
                 rusqlite::params![agent, key],
             )
             .map_err(Error::internal)?;
+        self.store()?.carry_pending(agent)?;
         nudge(&self.inner, agent).await;
         Ok(())
     }
@@ -240,7 +249,7 @@ impl Messages {
                 .store()?
                 .restart(agent, key)?
                 .ok_or_else(|| Error::conflict("restart not reserved"))?;
-            if let Some(done) = previous.released {
+            if let Some(done) = previous.released.filter(|done| *done != ENDED) {
                 return if done == ordinal {
                     Ok(())
                 } else {

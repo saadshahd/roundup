@@ -2,6 +2,7 @@ use contracts::Status;
 use contracts::agent::{NodeKind, Ordinal, RailNode};
 use contracts::message::MessageStatus;
 
+use super::Reported;
 use super::cut;
 use super::projection::Projection;
 use super::state::{DigestNode, DigestState};
@@ -107,6 +108,9 @@ pub(super) trait View {
     fn latest_question_at(&self, child: &str) -> Option<i64>;
     fn completed_of(&self, child: &str) -> Option<&(String, i64, i64, String)>;
     fn undelivered_of(&self, child: &str) -> Option<&str>;
+    fn report_of(&self, _child: &str) -> Option<&Reported> {
+        None
+    }
     fn project_key(&self) -> &str;
 }
 
@@ -301,6 +305,10 @@ impl View for DigestState {
 
     fn completed_of(&self, child: &str) -> Option<&(String, i64, i64, String)> {
         DigestState::completed_of(self, child)
+    }
+
+    fn report_of(&self, child: &str) -> Option<&Reported> {
+        DigestState::report_of(self, child)
     }
 
     fn undelivered_of(&self, child: &str) -> Option<&str> {

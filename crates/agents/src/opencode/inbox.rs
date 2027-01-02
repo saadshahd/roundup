@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 pub(crate) const REPLY_WITHIN: Duration = Duration::from_secs(2);
 const SOCKET_PATH_MAX: usize = 103;
 const REPLY_MAX: u64 = 4096;
+pub(crate) const NO_SESSION: &str = "no session";
 pub(crate) const ID_PREFIX: &str = "msg_rup_";
 
 pub(crate) fn socket_path(temp: &Path, plugin_dir: &Path) -> Option<PathBuf> {
@@ -85,6 +86,9 @@ fn read_reply(line: &str, message: u32) -> Reply {
         .get("error")
         .and_then(Value::as_str)
         .unwrap_or("not acknowledged");
+    if why == NO_SESSION {
+        return Reply::Absent;
+    }
     Reply::Unacked(why.chars().take(200).collect())
 }
 
@@ -131,7 +135,7 @@ mod tests {
             ),
             ("{\"ok\":true,\"id\":\"msg_abc_12\"}", "not acknowledged"),
             ("{\"ok\":true}", "not acknowledged"),
-            ("{\"ok\":false,\"error\":\"no session\"}", "no session"),
+            ("{\"ok\":false,\"error\":\"boom\"}", "boom"),
             ("not json", "unreadable reply"),
         ] {
             assert_eq!(
@@ -140,6 +144,14 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn op3_a_plugin_without_a_conversation_has_not_taken_the_message() {
+        assert_eq!(
+            read_reply("{\"ok\":false,\"error\":\"no session\"}", 12),
+            Reply::Absent
+        );
     }
 
     #[test]

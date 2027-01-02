@@ -32,7 +32,7 @@ fn lost_server(lines: &[String]) -> Option<(Kind, String)> {
 pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
-    crate::program_fold::starting_reading_screen(clock, lost_server)
+    crate::program_fold::starting_reading_screen(clock, lost_server, hook::last_words)
 }
 
 #[cfg(test)]

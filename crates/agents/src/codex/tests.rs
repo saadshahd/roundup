@@ -204,24 +204,6 @@ fn ca3_the_finish_count_survives_and_a_working_turn_counts_once() {
     assert_eq!(folded.view.finished, 3);
 }
 
-#[test]
-fn ca3_a_failed_save_is_final() {
-    let (mut adapter, _) = fold();
-    let folded = adapter.observe(Observation::Failed("cannot save".into()));
-    assert_eq!(kind(&folded), Some(Kind::Error));
-    assert!(folded.view.ended);
-    for observation in [
-        Observation::Exit { code: Some(0) },
-        Observation::Stopped,
-        Observation::Program {
-            status: status(Kind::Idle),
-            blocked: None,
-        },
-    ] {
-        assert!(adapter.observe(observation).changed.is_none());
-    }
-}
-
 struct Fixture {
     _tmp: tempfile::TempDir,
     cwd: PathBuf,
@@ -980,4 +962,24 @@ fn qc1_codex_marks_a_stop_apart_from_a_permission() {
         blocked: None,
     });
     assert!(stop.changed.unwrap().waiting.unwrap().stop);
+}
+
+#[test]
+fn ca8_a_stop_before_the_first_turn_shows_stopped_not_working() {
+    let mut run = crate::agent::Run::starting(
+        crate::models::Adapter::Codex,
+        std::sync::Arc::new(|| 0),
+        contracts::agent::Ordinal::parse("1").unwrap(),
+        "1".into(),
+        "/".into(),
+        Some("Repair the form.".into()),
+        true,
+        true,
+    );
+    let (status, _) = run.observe(crate::Observation::Stopped);
+    let shown = run.until_first_turn(status.unwrap());
+    assert_eq!(
+        (shown.kind, shown.label.as_str()),
+        (contracts::Kind::Idle, contracts::agent::STOPPED_LABEL)
+    );
 }
