@@ -141,6 +141,9 @@ impl Run {
         }
         let kind = if open_job { "question" } else { "note" };
         run.pend(&run.agent, kind, "second retained").await;
+        if open_job {
+            run.told("review is needs-you").await;
+        }
         let stored = run.thread().await;
         run.stop_door().await;
         run.change("first").await;
@@ -269,6 +272,21 @@ impl Run {
             .filter(|m| m["to"] == self.door && m["body"].as_str().unwrap().starts_with("[digest]"))
             .cloned()
             .collect()
+    }
+
+    async fn told(&self, fact: &str) {
+        tokio::time::timeout(BOUND, async {
+            while !self
+                .digests()
+                .await
+                .iter()
+                .any(|m| m["body"].as_str().unwrap().contains(fact))
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("fact told before the Door stops");
     }
 
     async fn newest(&self) -> Value {
