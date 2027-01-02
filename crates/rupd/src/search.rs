@@ -379,6 +379,7 @@ fn respelt(db: &Connection, word: &str) -> rusqlite::Result<String> {
     let Some(first) = word.chars().next().filter(|_| length >= SHORTEST_TYPO) else {
         return Ok(word.to_owned());
     };
+    let _busy = rpc::busy::pass("nearest_word_scan");
     let most = if length < LONG_WORD { 1 } else { 2 };
     let typed: Vec<char> = word.chars().collect();
     let mut scratch = Scratch::default();

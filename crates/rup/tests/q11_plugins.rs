@@ -101,10 +101,10 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
         ("initial_door", &["hope:intent"][..]),
         (
             "initial_child",
-            &["hope:intent", "hunch:fly", "hold:learn"][..],
+            &["hope:intent", "hunch:walk", "hold:learn"][..],
         ),
         ("resume_1", &["hope:intent"][..]),
-        ("resume_2", &["hope:intent", "hunch:fly", "hold:learn"][..]),
+        ("resume_2", &["hope:intent", "hunch:walk", "hold:learn"][..]),
     ] {
         for (index, skill) in skills.iter().enumerate() {
             let call = format!("toolu_q11_{phase}_{index}");

@@ -28,7 +28,7 @@
     {
       "match": {
         "toolCallId": "toolu_q11_resume_2_1",
-        "toolResultContains": "Launching skill: hunch:fly"
+        "toolResultContains": "Launching skill: hunch:walk"
       },
       "response": {
         "toolCalls": [
@@ -50,7 +50,7 @@
           {
             "id": "toolu_q11_resume_2_1",
             "name": "Skill",
-            "arguments": "{\"skill\": \"hunch:fly\"}"
+            "arguments": "{\"skill\": \"hunch:walk\"}"
           }
         ]
       }
@@ -104,7 +104,7 @@
     {
       "match": {
         "toolCallId": "toolu_q11_initial_child_1",
-        "toolResultContains": "Launching skill: hunch:fly"
+        "toolResultContains": "Launching skill: hunch:walk"
       },
       "response": {
         "toolCalls": [
@@ -126,7 +126,7 @@
           {
             "id": "toolu_q11_initial_child_1",
             "name": "Skill",
-            "arguments": "{\"skill\": \"hunch:fly\"}"
+            "arguments": "{\"skill\": \"hunch:walk\"}"
           }
         ]
       }
