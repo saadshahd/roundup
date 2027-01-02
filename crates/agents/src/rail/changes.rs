@@ -71,7 +71,6 @@ impl Rail {
     }
 }
 
-#[cfg(test)]
 pub(crate) struct Part {
     pub(crate) checkout: String,
     pub(crate) agents: Vec<String>,
@@ -81,12 +80,69 @@ pub(crate) struct Part {
     pub(crate) removed: Option<i64>,
 }
 
-#[cfg(test)]
 pub(crate) struct RecordFile {
     pub(crate) repo: String,
     pub(crate) path: String,
     pub(crate) too_large: bool,
     pub(crate) parts: Vec<Part>,
+}
+
+pub(crate) fn record_groups(files: Vec<RecordFile>) -> Vec<contracts::agent::OwnedGroup> {
+    use contracts::agent::{ChangePart, ChangedFile, ChangedStatus, LineCounts, OwnedGroup};
+    let mut groups: Vec<OwnedGroup> = Vec::new();
+    for file in files {
+        let parts: Vec<ChangePart> = file
+            .parts
+            .iter()
+            .map(|part| ChangePart {
+                checkout: part.checkout.clone(),
+                agents: part.agents.clone(),
+                before: part.before.clone(),
+                after: part.after.clone(),
+                counts: part
+                    .added
+                    .zip(part.removed)
+                    .filter(|_| !file.too_large)
+                    .map(|(added, removed)| LineCounts {
+                        added: u32::try_from(added).unwrap_or(0),
+                        removed: u32::try_from(removed).unwrap_or(0),
+                    }),
+            })
+            .collect();
+        let status = if parts.iter().all(|part| part.before.is_none()) {
+            ChangedStatus::Added
+        } else if parts.iter().all(|part| part.after.is_none()) {
+            ChangedStatus::Deleted
+        } else {
+            ChangedStatus::Modified
+        };
+        let counts = match parts.as_slice() {
+            [only] => only.counts,
+            _ => None,
+        };
+        let changed = ChangedFile {
+            path: file.path,
+            status,
+            line: None,
+            counts,
+            blob: parts.iter().find_map(|part| part.after.clone()),
+            from: None,
+            landed: false,
+            parts,
+        };
+        match groups.last_mut().filter(|group| group.repo == file.repo) {
+            Some(group) => group.files.push(changed),
+            None => groups.push(OwnedGroup {
+                repo: file.repo,
+                checkout: String::new(),
+                branch: String::new(),
+                base: String::new(),
+                base_commit: String::new(),
+                files: vec![changed],
+            }),
+        }
+    }
+    groups
 }
 
 pub(crate) struct Uncounted {
@@ -237,7 +293,6 @@ impl Rail {
         Ok(kept.into_iter().collect())
     }
 
-    #[cfg(test)]
     pub(crate) fn changes_record(&self, workstream: &str) -> rusqlite::Result<Vec<RecordFile>> {
         type Row = (
             String,
@@ -274,27 +329,20 @@ impl Rail {
             })?
             .collect::<Result<_, _>>()?;
         let mut files: Vec<RecordFile> = Vec::new();
-        let mut at = 0;
-        while at < rows.len() {
-            let (repo, path) = (&rows[at].0, &rows[at].1);
-            let end = rows[at..]
-                .iter()
-                .position(|r| (&r.0, &r.1) != (repo, path))
-                .map_or(rows.len(), |n| at + n);
+        for file_rows in rows.chunk_by(|a, b| (&a.0, &a.1) == (&b.0, &b.1)) {
+            let Some(first) = file_rows.first() else {
+                continue;
+            };
             let mut file = RecordFile {
-                repo: repo.clone(),
-                path: path.clone(),
-                too_large: rows[at..end].iter().any(|r| r.6),
+                repo: first.0.clone(),
+                path: first.1.clone(),
+                too_large: file_rows.iter().any(|r| r.6),
                 parts: Vec::new(),
             };
-            let mut from = at;
-            while from < end {
-                let checkout = &rows[from].2;
-                let stop = rows[from..end]
-                    .iter()
-                    .position(|r| &r.2 != checkout)
-                    .map_or(end, |n| from + n);
-                let group = &rows[from..stop];
+            for group in file_rows.chunk_by(|a, b| a.2 == b.2) {
+                let Some(head) = group.first() else {
+                    continue;
+                };
                 let earliest = group.iter().min_by_key(|r| r.9).map(|r| r.4.clone());
                 let latest = group.iter().max_by_key(|r| r.10).map(|r| r.5.clone());
                 let (before, after) = (earliest.flatten(), latest.flatten());
@@ -307,20 +355,18 @@ impl Rail {
                     }
                     let single = group.len() == 1;
                     file.parts.push(Part {
-                        checkout: checkout.clone(),
+                        checkout: head.2.clone(),
                         agents,
                         before,
                         after,
-                        added: single.then_some(group[0].7).flatten(),
-                        removed: single.then_some(group[0].8).flatten(),
+                        added: single.then_some(head.7).flatten(),
+                        removed: single.then_some(head.8).flatten(),
                     });
                 }
-                from = stop;
             }
             if !file.parts.is_empty() {
                 files.push(file);
             }
-            at = end;
         }
         Ok(files)
     }

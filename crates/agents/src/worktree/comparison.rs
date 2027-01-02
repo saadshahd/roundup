@@ -90,6 +90,7 @@ impl Git {
                 blob: None,
                 from: None,
                 landed: false,
+                parts: Vec::new(),
             });
         }
         files.retain(|file| !file.path.starts_with(".roundup/"));
@@ -179,6 +180,7 @@ impl Git {
                 blob: None,
                 from: None,
                 landed: false,
+                parts: Vec::new(),
             });
         }
         files.retain(|file| !file.path.starts_with(".roundup/"));
@@ -727,5 +729,6 @@ fn changed_entry<'a>(
         blob: None,
         from,
         landed: false,
+        parts: Vec::new(),
     })
 }
