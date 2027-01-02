@@ -190,12 +190,27 @@ impl Start {
             .ok_or_else(|| {
                 RpcError::internal(format!("rup is not at an absolute path: {}", rup.display()))
             })?;
-        let env = BTreeMap::from([
+        let mut env = BTreeMap::from([
             ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
             ("ROUNDUP_AGENT".to_owned(), id.to_string()),
             (PROJECT_DATA.to_owned(), data.to_string_lossy().into_owned()),
             ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
         ]);
+        match lower_shell(data) {
+            Ok(script) => {
+                let real = var("SHELL")
+                    .filter(|shell| !shell.is_empty())
+                    .unwrap_or_else(|| "/bin/sh".into());
+                env.insert("SHELL".to_owned(), script.to_string_lossy().into_owned());
+                env.insert(
+                    "ROUNDUP_REAL_SHELL".to_owned(),
+                    real.to_string_lossy().into_owned(),
+                );
+            }
+            Err(err) => log::warn!(
+                "agent {id}: its commands keep their priority, the lowering script was not written: {err}"
+            ),
+        }
         Ok(Self {
             id,
             program,
@@ -203,6 +218,37 @@ impl Start {
             env,
         })
     }
+}
+
+const LOWER_SHELL: &str = r#"#!/bin/sh
+real="${ROUNDUP_REAL_SHELL:-/bin/sh}"
+SHELL="$real"
+export SHELL
+unset ROUNDUP_REAL_SHELL
+if probe=$(nice -n 10 true 2>&1) && [ -z "$probe" ]; then
+  exec nice -n 10 "$real" "$@"
+fi
+printf '%s WARN agents::lower agent %s: a command keeps its priority: %s\n' \
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${ROUNDUP_AGENT:-unknown}" "${probe:-nice failed}" \
+  >> "${ROUNDUP_PROJECT_DATA:-/dev/null}/rupd.log" 2>/dev/null
+exec "$real" "$@"
+"#;
+
+fn lower_shell(data: &Path) -> std::io::Result<PathBuf> {
+    let dir = data.join("agents");
+    if is_symlink(data) || is_symlink(&dir) {
+        return Err(std::io::Error::other("the agents folder is a symlink"));
+    }
+    let path = dir.join("lower-shell.sh");
+    if std::fs::read_to_string(&path).is_ok_and(|have| have == LOWER_SHELL) {
+        return Ok(path);
+    }
+    std::fs::create_dir_all(&dir)?;
+    let staged = path.with_extension(format!("sh.{}", std::process::id()));
+    std::fs::write(&staged, LOWER_SHELL)?;
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
+    std::fs::rename(&staged, &path)?;
+    Ok(path)
 }
 
 fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {

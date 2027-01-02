@@ -79,7 +79,7 @@ pub(crate) fn launch(
     launch_with(|name| std::env::var_os(name), request)
 }
 
-pub(super) fn launch_with(
+pub(crate) fn launch_with(
     var: impl Fn(&str) -> Option<OsString>,
     request: &Request<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>), RpcError> {
