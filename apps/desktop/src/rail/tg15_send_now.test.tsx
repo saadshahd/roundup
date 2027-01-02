@@ -159,3 +159,18 @@ it("dcl1d_roundup_updates_are_only_counted", async () => {
   );
   expect(await within(dialog).findAllByRole("listitem")).toHaveLength(1);
 });
+
+it("ay38_send_now_that_writes_nothing_says_why", async () => {
+  const unsent = message(1, { waiting: ON_YOUR_DRAFT });
+
+  await mountWaiting(
+    () => [unsent],
+    () => unsent,
+  );
+
+  const dialog = await openPopover();
+
+  fireEvent.click(await within(dialog).findByRole("button", { name: copy.unsentSendNow }));
+
+  await within(dialog).findByText((text) => text.includes(copy.unsentNotSent(ON_YOUR_DRAFT)));
+});

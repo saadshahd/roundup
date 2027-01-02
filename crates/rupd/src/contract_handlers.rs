@@ -500,8 +500,10 @@ impl Daemon {
             .sender
             .get()
             .ok_or_else(|| RpcError::internal("Message holder is unavailable"))?;
-        messages.retry_delivery(&id.id).await;
-        Ok(())
+        match messages.retry_delivery(&id.id).await {
+            Some(why) => Err(RpcError::conflict(format!("Nothing was sent: {why}"))),
+            None => Ok(()),
+        }
     }
 
     pub(super) async fn agent_restart_mode(
