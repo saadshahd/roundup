@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
-sim=$1 out=$2 first=$3 days=$4 status=0
-stories=(wakes night ended_wait questions ask_user queue urgent digests many by_hand hand_over removed)
-for story in "${stories[@]}"; do
-  printf '%s\n' "== $story"
-  "$sim" search --scenario "$story" --faults kill-before,quit --seeds "$first..$((first + days))" --jobs "$(nproc)" --out "$out/$story" || status=1
+sim=$1 logs=$2.probe
+for at in $(seq 6146 6200) $(seq 6100 6145); do
+  rm -rf "$logs" "$logs.trace"
+  out=$("$sim" run --scenario by_hand --seed 7 --at "$at" --fault kill-before --logs "$logs" --trace "$logs.trace" 2>&1)
+  grep -q 'First repeated' <<<"$out" && break
 done
-exit "$status"
+echo "PROBE at $at"; echo "$out"
+echo "PROBE files"; find "$logs" "$logs.trace" -type f | xargs wc -l
+echo "PROBE trace"; grep -rhiE 'Rolf|Check the order numbers|stopped dead|is back' "$logs.trace" | cut -c1-260 | head -400
+echo "PROBE logs"; grep -rhE 'Check the order numbers|deliver|first|note|inbox|prompt|WARN|ERROR' "$logs" | cut -c1-260 | head -500
