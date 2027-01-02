@@ -8,6 +8,7 @@ pub(super) struct Admission {
     pub(super) text: String,
     pub(super) first: Option<String>,
     pub(super) verbatim: bool,
+    pub(super) message: bool,
     pub(super) record_attempt: Option<String>,
     pub(super) has_record: bool,
     pub(super) retry_enter: bool,
@@ -78,10 +79,8 @@ impl Shared {
                 _ => not_found(&want.name),
             }));
         };
-        if (run.relaunching() || run.resumed_cold() && !want.verbatim)
-            && want.first.is_none()
-            && !want.has_record
-        {
+        let cold = run.resumed_cold() && !want.verbatim && !want.message;
+        if (run.relaunching() || cold) && want.first.is_none() && !want.has_record {
             return Err(SteerError::Refused(PromptError::Busy {
                 id: want.id.clone(),
                 name: want.name.clone(),

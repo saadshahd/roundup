@@ -107,6 +107,16 @@ impl Daemon {
         })
     }
 
+    fn typed_before(message: u32) -> Result<Value, RpcError> {
+        rpc::reply(&contracts::agent::PromptReply {
+            message: Some(message),
+            text: Some(format!(
+                "The same text was typed just before rupd restarted; Message {message} holds it and nothing was written again."
+            )),
+            ..Default::default()
+        })
+    }
+
     pub(super) async fn unreceipted_prompt(
         &self,
         conn: &Conn,
@@ -123,17 +133,51 @@ impl Daemon {
             .filter(|first| messages.awaits_typed_receipt(agent, *first)))
     }
 
+    fn typed_prompt<'a>(
+        &self,
+        params: &'a Value,
+    ) -> Option<(&Arc<messages::Messages>, &'a str, &'a str)> {
+        Some((
+            self.sender.get()?,
+            params.get("id")?.as_str()?,
+            params.get("text")?.as_str()?,
+        ))
+    }
+
+    pub(super) async fn record_typed_prompt(
+        &self,
+        conn: &Conn,
+        params: &Value,
+    ) -> Result<(), RpcError> {
+        let Some((messages, agent, text)) = self.typed_prompt(params) else {
+            return Ok(());
+        };
+        messages
+            .record_typed_prompt(&conn.actor, agent, text)
+            .await
+            .map_err(|err| RpcError::internal(format!("nothing was typed: {err}")))
+    }
+
+    pub(super) async fn take_typed_prompt(&self, params: &Value) {
+        if let Some((messages, agent, text)) = self.typed_prompt(params) {
+            messages.confirm_submitted(agent, text).await;
+        }
+    }
+
+    pub(crate) fn forget_typed_prompt(&self, from: &contracts::Actor, params: &Value) {
+        if let Some((messages, agent, text)) = self.typed_prompt(params) {
+            messages.forget_typed_prompt(from, agent, text);
+        }
+    }
+
     pub(super) async fn hold_typed_prompt(
         &self,
         conn: &Conn,
         params: &Value,
         refused: &RpcError,
     ) -> Result<Value, RpcError> {
-        if let (Some(messages), Some(agent), Some(text)) = (
-            self.sender.get(),
-            params.get("id").and_then(Value::as_str),
-            params.get("text").and_then(Value::as_str),
-        ) && let Err(err) = messages.hold_typed_prompt(&conn.actor, agent, text).await
+        if let Some((messages, agent, text)) = self.typed_prompt(params)
+            && let Err(err) = messages.hold_typed_prompt(&conn.actor, agent, text).await
         {
             log::warn!("rupd: could not hold the typed prompt for {agent}: {err}");
         }
@@ -153,6 +197,20 @@ impl Daemon {
         let Some(messages) = self.sender.get() else {
             return Ok(None);
         };
+        if prompt
+            && let Some((messages, agent, text)) = self.typed_prompt(params)
+            && let Some(first) = messages
+                .recovered_prompt(&conn.actor, agent, text)
+                .map_err(|err| RpcError::internal(err.to_string()))?
+        {
+            return Ok(Some(
+                if first.status == contracts::message::MessageStatus::Pending {
+                    Self::typed_waiting(first.id)
+                } else {
+                    Self::typed_before(first.id)
+                },
+            ));
+        }
         let window = crate::unread::KEPT.as_millis() as i64;
         let now = provenance::now_ms();
         let (to, body) = if prompt {

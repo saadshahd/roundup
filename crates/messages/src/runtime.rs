@@ -90,6 +90,7 @@ pub(super) struct Inner {
     pub(super) events: Mutex<Option<rpc::Live>>,
     pub(super) touches: Arc<provenance::Touches>,
     pub(super) clock: Clock,
+    pub(super) opened: i64,
     pub(super) fault: Fault,
     #[cfg(test)]
     pub(super) completed: tokio::sync::broadcast::Sender<&'static str>,
@@ -99,7 +100,7 @@ pub(super) struct Inner {
     pub(super) work: Arc<tokio::sync::Notify>,
     pub(super) delivery: tokio::sync::RwLock<()>,
     pub(super) typing: Mutex<IdSet>,
-    pub(super) handed: Mutex<Vec<crate::handover::Handed>>,
+    pub(super) recovered: Mutex<Vec<u32>>,
     pub(super) inbox_written: Mutex<HashMap<u32, i64>>,
     pub(super) owed_confirmations: Mutex<HashMap<String, std::collections::BTreeSet<u32>>>,
     pub(super) snapshotted: Mutex<std::collections::HashSet<(String, i64)>>,
@@ -134,7 +135,8 @@ impl Messages {
         env: Env,
     ) -> Result<Self, OpenError> {
         let events = bus.subscribe();
-        let store = Store::open(dir)?;
+        let mut store = Store::open(dir)?;
+        let recovered = store.recover_typed_prompts().map_err(OpenError::from)?;
         let pushes = pushes::Ledger::load(&store.db);
         let work = Arc::clone(&store.work);
         let inner = Arc::new(Inner {
@@ -144,6 +146,7 @@ impl Messages {
             listener_started: std::sync::Once::new(),
             events: Mutex::new(Some(events)),
             touches: env.touches,
+            opened: (env.clock)(),
             clock: env.clock,
             fault: env.fault,
             #[cfg(test)]
@@ -154,7 +157,7 @@ impl Messages {
             work,
             delivery: tokio::sync::RwLock::default(),
             typing: Mutex::default(),
-            handed: Mutex::default(),
+            recovered: Mutex::new(recovered),
             inbox_written: Mutex::default(),
             owed_confirmations: Mutex::default(),
             snapshotted: Mutex::default(),

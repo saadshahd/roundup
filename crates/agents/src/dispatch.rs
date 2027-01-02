@@ -555,6 +555,11 @@ impl Agents {
                 report: _,
             } = p;
             shared.follow_transcript(&id, &payload).await;
+            if let Some(prompt) = crate::hooks::see(&payload).prompt
+                && let Some(observer) = shared.events.inbox.prompted.get()
+            {
+                observer(&id, prompt).await;
+            }
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
             let agent_event = crate::codex::agent_event(&payload);
             let closing = crate::agy::closing_message(&payload).map(str::to_owned);

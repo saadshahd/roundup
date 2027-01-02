@@ -51,6 +51,10 @@ impl DigestNode {
         })
     }
 
+    pub fn has_ended(&self) -> bool {
+        self.is_end() && self.terminal_id.is_none()
+    }
+
     pub fn is_busy(&self) -> bool {
         self.status
             .as_ref()

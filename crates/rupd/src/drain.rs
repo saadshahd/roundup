@@ -142,10 +142,13 @@ fn owed(queue: &Path, skip: impl Fn(&str) -> bool) -> Vec<(String, Vec<rpc::spoo
 }
 
 pub async fn drain_once(root: &Path, socket: &Path) -> usize {
-    let queue = rpc::spool::queue(root, socket);
+    drain_queue(&rpc::spool::queue(root, socket), socket).await
+}
+
+async fn drain_queue(queue: &Path, socket: &Path) -> usize {
     let mut workers = tokio::task::JoinSet::new();
-    for (agent, items) in owed(&queue, |_| false) {
-        let (queue, socket) = (queue.clone(), socket.to_owned());
+    for (agent, items) in owed(queue, |_| false) {
+        let (queue, socket) = (queue.to_owned(), socket.to_owned());
         workers.spawn(async move { drain_agent(&queue, &socket, &agent, items).await.0 });
     }
     let mut total = 0;
@@ -161,6 +164,13 @@ pub async fn run(root: PathBuf, socket: PathBuf) {
 
 pub async fn run_unwatched(root: PathBuf, socket: PathBuf) {
     run_on(root, socket, false, true).await;
+}
+
+pub async fn run_after(root: PathBuf, socket: PathBuf, former: Option<PathBuf>) {
+    if let Some(former) = former {
+        drain_queue(&rpc::spool::queue(&root, &former), &socket).await;
+    }
+    run(root, socket).await;
 }
 
 pub async fn run_repair_only(root: PathBuf, socket: PathBuf) {

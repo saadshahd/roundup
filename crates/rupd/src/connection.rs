@@ -221,7 +221,14 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
                         request.clone(),
                         Some(actor.clone()),
                     );
-                    daemon.unread.answer(&actor, &request, &replies, run).await;
+                    let was_read = daemon.unread.answer(&actor, &request, &replies, run).await;
+                    let method = request.get("method").and_then(serde_json::Value::as_str);
+                    if was_read && method.is_some_and(crate::route::policy::queues_a_prompt) {
+                        daemon.forget_typed_prompt(
+                            &actor,
+                            request.get("params").unwrap_or(&serde_json::Value::Null),
+                        );
+                    }
                     None
                 }
                 Some(request) => {

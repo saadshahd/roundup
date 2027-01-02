@@ -10,6 +10,7 @@ filter = '''
 | (package(rup) & test(/^(?:\w+::)*(e3_a_daemon_that_never_answers_is_given_up_on_within_five_seconds|d8_ten_idle_agents_with_sampling_stay_under_the_budget|a4_signal_to_a_daemon_that_never_answers_exits_1_in_time|d9_workstream_removal_keeps_finite_shutdown_waits_within_the_app_bound|mc21_signal_p50_as_a_whole_process_is_within_5_ms_of_the_spike)$/))
 | (package(desktop) & test(/^d9_the_app_worktree_(state|provision)_wait_stays_within_the_call_bound$/))
 | (package(perf) & binary(large_project) & test(/^(r5220_every_read_is_under_budget_|r5355_models_list_cost_is_not_the_project$)/))
+| (package(sim) & test(=sim12_an_idle_daemon_does_the_same_twice))
 '''
 threads-required = 'num-test-threads'
 priority = 100

@@ -62,6 +62,9 @@ pub trait NoteInbox: Send + Sync {
             "typed delivery is not supported",
         )))
     }
+    async fn enter(&self, _agent: &str) -> Result<(), agents::PromptError> {
+        Ok(())
+    }
     async fn hand_over(&self, _agent: &str, _message: u32, _text: &str) -> Handover {
         Handover::Typed
     }
@@ -168,6 +171,10 @@ impl NoteInbox for agents::Agents {
         self.prompt(agent, agents::Steer::Message(text)).await
     }
 
+    async fn enter(&self, agent: &str) -> Result<(), agents::PromptError> {
+        agents::Agents::enter(self, agent).await
+    }
+
     async fn hand_over(&self, agent: &str, message: u32, text: &str) -> Handover {
         agents::Agents::hand_over(self, agent, message, text).await
     }
@@ -240,19 +247,28 @@ fn typed_batch(
     let upto = (at.0, at.1.saturating_add(i64::from(pick == Pick::Fresh)));
     let typing = lock(&inner.typing);
     let mut pending = store.pending_queue(agent, upto)?;
-    pending.retain(|m| !typing.contains(&m.id));
+    pending.retain(|m| !typing.contains(&m.id) && !flight::is_owed(inner, agent, m.id));
     drop(typing);
     let mut fresh = Vec::with_capacity(pending.len());
     let mut unconfirmed = Vec::new();
     for m in pending {
-        if crate::handover::awaits(inner, agent, at.0, m.id) {
+        let handed = store.handed(m.id)?;
+        if handed
+            .as_ref()
+            .is_some_and(|handed| crate::handover::awaits(inner, handed))
+        {
+            failure::hold(inner, &[m.id], Some(crate::handover::HANDED));
             continue;
         }
         if store.in_flight(m.id)? {
             if failure::awaits_receipt(inner, agent, m.id) {
                 continue;
             }
-            if failure::has_receipt_record(inner, agent, at, m.id) || !store.resend(m.id)? {
+            let recorded = failure::has_receipt_record(inner, agent, at, m.id);
+            if !recorded && handed.is_none() && !failure::is_lost(inner, m.id) {
+                continue;
+            }
+            if recorded || !store.resend(m.id)? {
                 unconfirmed.push(m.id);
             } else {
                 fresh.push(m);
@@ -272,7 +288,7 @@ fn typed_batch(
 
 const HEADER_OPEN: &str = "[from";
 
-fn quote_header_lines(text: &str) -> String {
+pub(crate) fn quote_header_lines(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while !rest.is_empty() {
@@ -390,6 +406,8 @@ pub(crate) async fn deliver_typed(
     pick: Pick,
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
+    crate::handover::settle_ended(inner, agent, at.0).await?;
+    crate::submitted::submit_left(inner, agent, at).await?;
     let notes = load_typed_queue(inner, agent, at, pick).await?;
     if notes.is_empty() {
         return Ok(());
@@ -863,32 +881,8 @@ mod tg15_tests;
 mod dcl1e_tests;
 
 #[cfg(test)]
-mod tg10_tests {
-    use super::ay19_tests::{idle_agy, note};
-    use super::*;
-    use contracts::agent::Channel;
-
-    #[tokio::test(start_paused = true)]
-    async fn tg10_unacked_requeued_once() {
-        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
-        let sent = messages.send(&ctx, note("hello")).await.unwrap();
-        lock(&messages.inner.store)
-            .record_flight(sent.id, sent.id)
-            .unwrap();
-        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
-        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
-        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
-        assert_eq!(*lock(&typist.typed), ["[from you, resent]\nhello"]);
-
-        lock(&messages.inner.failures).typed.clear();
-        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
-        assert_eq!(lock(&typist.typed).len(), 1);
-        assert_eq!(
-            messages.delivery_failure("agy-1"),
-            Some(failure::UNCONFIRMED)
-        );
-    }
-}
+#[path = "note_inbox_tg10_tests.rs"]
+mod tg10_tests;
 
 #[cfg(test)]
 mod ay23_tests {

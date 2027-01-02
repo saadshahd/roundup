@@ -74,6 +74,9 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
 
 fn closed_for_good(nodes: &[RailNode], id: &str) -> bool {
     kind_of(nodes, id) == Some(Kind::Done)
+        && nodes
+            .iter()
+            .any(|node| node.id == id && node.terminal_id().is_none())
 }
 
 fn finished_of(

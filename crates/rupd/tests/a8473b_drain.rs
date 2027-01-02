@@ -91,6 +91,29 @@ async fn a8473b_a_restart_mid_drain_repeats_no_line() {
     assert_eq!(*applied.lock(), ["a1:2"]);
 }
 
+#[tokio::test]
+async fn sp8684l_what_hooks_left_for_the_daemon_before_is_heard_by_the_next_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, former) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
+    spool(&root, &["a1:1"]);
+    let now = dir.path().join("now.sock");
+    let applied = daemon(&now, Duration::ZERO);
+    let own = json!({"id": "a1:2", "method": "agent.signal", "params": {"report": "a1:2"}});
+    rpc::spool::append(&rpc::spool::queue(&root, &now), "a1:2", &own.to_string()).unwrap();
+
+    tokio::spawn(rupd::drain::run_after(root.clone(), now, Some(former)));
+    let mut look = tokio::time::interval(Duration::from_millis(10));
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while applied.lock().len() < 2 {
+            look.tick().await;
+        }
+    })
+    .await
+    .expect("both queues reach the Daemon");
+    assert_eq!(*applied.lock(), ["a1:1", "a1:2"]);
+    assert!(rpc::spool::pending(&queue(&root)).unwrap().is_empty());
+}
+
 fn owner(
     socket: &Path,
     owns: &'static [&'static str],

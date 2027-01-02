@@ -45,6 +45,8 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0114-wait-ends.sql"),
             include_str!("../../storage/migrations/project/0126-message-question-indexes.sql"),
             include_str!("../../storage/migrations/project/0129-message-replies.sql"),
+            include_str!("../../storage/migrations/project/0130-message-handed.sql"),
+            include_str!("../../storage/migrations/project/0131-message-typed-prompt.sql"),
         ]
     };
     for step in sql {

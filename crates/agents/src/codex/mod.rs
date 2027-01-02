@@ -4,6 +4,7 @@ mod limit;
 mod models;
 mod rollout;
 mod screen;
+mod sessions;
 mod sign_in;
 mod title;
 
@@ -13,6 +14,7 @@ pub(crate) use hook::{
 pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::read_limits;
 pub(crate) use models::{efforts, engine, models, quota_headroom};
+pub(crate) use sessions::has_session;
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN, signed_in};
 
 pub(crate) fn starting(
