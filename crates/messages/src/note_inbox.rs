@@ -68,7 +68,7 @@ pub trait NoteInbox: Send + Sync {
     async fn hand_over(&self, _agent: &str, _message: u32, _text: &str) -> Handover {
         Handover::Typed
     }
-    fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
+    async fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
     async fn take_preface(&self, _agent: &str) -> Option<&'static str> {
@@ -179,8 +179,8 @@ impl NoteInbox for agents::Agents {
         agents::Agents::hand_over(self, agent, message, text).await
     }
 
-    fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
-        agents::Agents::read_stop(self, agent, attempt, payload)
+    async fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
+        agents::Agents::read_stop(self, agent, attempt, payload).await
     }
 
     async fn take_preface(&self, agent: &str) -> Option<&'static str> {
