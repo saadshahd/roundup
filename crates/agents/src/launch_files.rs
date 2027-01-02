@@ -230,6 +230,9 @@ exec "$real" "$@"
 
 fn lower_shell(data: &Path) -> std::io::Result<PathBuf> {
     let dir = data.join("agents");
+    if is_symlink(data) || is_symlink(&dir) {
+        return Err(std::io::Error::other("the agents folder is a symlink"));
+    }
     let path = dir.join("lower-shell.sh");
     if std::fs::read_to_string(&path).is_ok_and(|have| have == LOWER_SHELL) {
         return Ok(path);
