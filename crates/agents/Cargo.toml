@@ -75,7 +75,7 @@ messages = { path = "../messages" }
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
-test-support = []
+test-support = ["storage/test-support"]
 
 [lints]
 workspace = true

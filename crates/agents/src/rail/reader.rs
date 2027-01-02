@@ -11,6 +11,8 @@ impl Rail {
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
+        #[cfg(feature = "test-support")]
+        storage::observe(&db);
         Ok(Self {
             db,
             tree_capacity: Default::default(),

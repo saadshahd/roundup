@@ -1,12 +1,12 @@
-const PIN: &str = "78fa4bb3d311186761d0373554e6a8c0519db88b";
-const EXPECTED_ASSETS: usize = 623;
+const PIN: &str = "9bccdc26ce6c3ca6e7dd5d23c78a24417cd71764";
+const EXPECTED_ASSETS: usize = 711;
 
 pub const PLUGINS: [(&str, &str); 7] = [
-    ("hope", "16.4.0"),
-    ("hunch", "0.53.0"),
-    ("hold", "6.0.0"),
-    ("sound", "0.15.2"),
-    ("structure", "0.2.0"),
-    ("craft", "0.8.0"),
-    ("design", "0.6.1"),
+    ("hope", "17.2.0"),
+    ("hunch", "0.56.0"),
+    ("hold", "6.1.0"),
+    ("sound", "0.16.0"),
+    ("structure", "0.2.1"),
+    ("craft", "0.8.1"),
+    ("design", "0.6.2"),
 ];

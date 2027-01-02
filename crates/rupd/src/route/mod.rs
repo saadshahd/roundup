@@ -190,6 +190,7 @@ impl Daemon {
         let agent_id_read = match (&outcome, read_terminal.as_deref()) {
             (Err(err), Some(id)) if err.code == code::NOT_FOUND => {
                 self.agents.names_agent_on_rail(id).await
+                    || (is_bare_number(id) && self.agents.names_removed_agent(id).await)
             }
             _ => false,
         };
