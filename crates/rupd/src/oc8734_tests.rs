@@ -273,7 +273,7 @@ pub(crate) fn allocated(run: impl Future<Output = ()>) -> u64 {
     allocation_counter::measure(|| runtime.block_on(run)).bytes_total
 }
 
-fn thread_cpu_nanos() -> u64 {
+pub(crate) fn thread_cpu_nanos() -> u64 {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
     u64::try_from(now.tv_sec)
         .unwrap_or_default()

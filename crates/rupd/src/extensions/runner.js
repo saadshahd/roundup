@@ -49,6 +49,8 @@ let newest = null;
 
 const seenClicks = new Set();
 
+let failedClick = false;
+
 function show(panel) {
   const ask = nextAsk++;
   const answered = new Promise((resolve, reject) => shows.set(ask, { resolve, reject }));
@@ -71,8 +73,18 @@ async function click(message) {
 
   seenClicks.add(message.id);
 
+  let failed;
+
   for (const hook of clickHooks) {
-    try { await hook($, message); } catch (error) { console.error(cause(error)); }
+    try { await hook($, message); } catch (error) { failed ??= cause(error); console.error(cause(error)); }
+  }
+
+  if (failed !== undefined) {
+    failedClick = true;
+    health(`That did not work: ${failed}`);
+  } else if (failedClick) {
+    failedClick = false;
+    health("");
   }
 }
 

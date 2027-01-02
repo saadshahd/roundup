@@ -43,6 +43,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0121-inbox-last-attempt.sql"),
             include_str!("../../storage/migrations/project/0107-message-urgent.sql"),
             include_str!("../../storage/migrations/project/0114-wait-ends.sql"),
+            include_str!("../../storage/migrations/project/0126-message-question-indexes.sql"),
         ]
     };
     for step in sql {
@@ -248,7 +249,8 @@ async fn n16_all_stores_share_one_project_database() {
     agents::schema::open(&mut retention, Path::new("agents")).unwrap();
     retention
         .execute_batch(
-            "ALTER TABLE instruction_deliveries DROP COLUMN cause;
+            "DROP INDEX instruction_deliveries_undelivered;
+             ALTER TABLE instruction_deliveries DROP COLUMN cause;
              ALTER TABLE instruction_deliveries DROP COLUMN started;
              ALTER TABLE instruction_deliveries DROP COLUMN tries;
              ALTER TABLE instruction_deliveries DROP COLUMN stored",

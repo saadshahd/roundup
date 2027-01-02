@@ -16,6 +16,7 @@ import { IconButton } from "../ui/IconButton";
 import { Listbox, ListboxItem } from "../ui/Listbox";
 import { choiceIcon, icons, stepState } from "./icons";
 import { EmptyState } from "../ink/EmptyState";
+import { Line } from "../ink/FailureLine";
 import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
@@ -689,6 +690,11 @@ const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined
   return undefined;
 };
 
+const HealthLines = (props: { down: boolean; drawn: boolean; caused: boolean; trouble: string | undefined; health: string | null | undefined }) => <>
+  <Show when={props.down && props.drawn}><p class="panel-health">{props.health}</p></Show>
+  <Show when={!props.down && props.trouble && (props.drawn || !props.caused)}><p class="panel-health panel-failed" role="status" dir="auto">{props.trouble}</p></Show>
+</>;
+
 const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined; trouble: string | undefined; cause: { state: "refused" | "restarting"; line: string | undefined } | undefined }) => {
   const { panels, app, rail, project } = useConnectedProject();
   const dir = () => dirOf(props.id);
@@ -875,14 +881,14 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
       if (id && (panels.choose(dir(), id), showMenu(id, { x: event.clientX, y: event.clientY }))) event.preventDefault();
     }}
     onFocusIn={() => setFocused(true)} onFocusOut={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
-    <Show when={props.down && drawing()}><p class="panel-health">{props.health}</p></Show>
-    <Show when={!props.down && props.trouble && (drawing() || !props.cause)}><p class="panel-health" dir="auto">{props.trouble}</p></Show>
+    <HealthLines down={props.down} drawn={drawing() !== undefined} caused={props.cause !== undefined} trouble={props.trouble} health={props.health} />
     <Show when={drawing()} keyed fallback={<Show when={props.cause} fallback={<Show when={props.down} fallback={<Show when={!props.trouble && panels.current(dir()) !== undefined}><p class="panel-empty">{copy.beforeShow}</p></Show>}><div class="panel-split" data-columns=""><div class="panel-list"><EmptyState art="sitting-reading" {...{ title: copy.off(extensionLabel(props.name), project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(extensionLabel(props.name))}</BusyButton>} /></div><div class="panel-detail" /></div></Show>}>{cause => <div class="panel-split" data-columns=""><div class="panel-list"><EmptyState art="sitting-reading" {...{ title: cause().state === "refused" ? copy.didNotStart(extensionLabel(props.name)) : copy.restarting(extensionLabel(props.name)), line: cause().line ?? "" }} /></div><div class="panel-detail" /></div>}</Show>}>
       {({ panel, render }) => draw(panel.root, contextOf({ panel, render }))}
     </Show>
     <PanelMenu controller={menu} items={items()} onChoose={choose} restore={() => section} />
     <Show when={sheet.sheet()}>{shown => <PanelSheet pane={paneOf()} sheet={shown()} state={sheet} busy={spent()} />}</Show>
   </section>
+  <p class="panel-strip" role="status" dir="auto"><Show when={!props.down && !props.trouble && drawing() && props.health}>{line => <Line label={line()} />}</Show></p>
   <Show when={peeked()}>{item => <PeekCard name={item().name} peek={item().peek} />}</Show>
   </>;
 };
