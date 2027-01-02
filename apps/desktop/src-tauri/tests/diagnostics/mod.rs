@@ -450,7 +450,7 @@ fn s5810c_fatal_startup_stages_report_before_exit() {
     ]) {
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command
-            .args(["--exact", NAME, "--nocapture"])
+            .args([NAME, "--exact", "--nocapture"])
             .env("S5810_STAGE", stage)
             .env_remove("ROUNDUP_DATA_DIR")
             .env_remove("ROUNDUP_ALLOW_WINDOW")
