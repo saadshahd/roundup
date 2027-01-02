@@ -98,12 +98,15 @@ it("u4459_a_taller_bar_reclamps_open_bubbles", async () => {
   await mountBubbles("a");
   barHeight = 56;
   resized(document.querySelector(".resource-agent")!);
+  flush();
 
-  for (const place of Object.values(placesStorage("/p").read())) expect(place.y + place.h).toBeLessThanOrEqual(544);
+  expect(bottom()).toBeLessThanOrEqual(544);
   height = 500;
   window.dispatchEvent(new Event("resize"));
 
-  for (const place of Object.values(placesStorage("/p").read())) expect(place.y + place.h).toBeLessThanOrEqual(444);
+  flush();
+  expect(bottom()).toBeLessThanOrEqual(444);
+  expect(placesStorage("/p").read()).toMatchObject({ "2": saved, "1": { ...saved, min: true } });
 });
 
 it("u4459_a_saved_place_over_the_bar_reclamps_on_load", async () => {
@@ -113,7 +116,9 @@ it("u4459_a_saved_place_over_the_bar_reclamps_on_load", async () => {
   expect(stored()).toMatchObject(saved);
   layout = true;
   resized(document.querySelector(".centre-stack")!);
-  expect(stored().y + stored().h).toBe(560);
+  flush();
+  expect(bottom()).toBe(560);
+  expect(stored()).toMatchObject(saved);
   const restored = toggledFill({ x: 16, y: 16, w: 768, h: 528, min: false, restore: { x: 200, y: 400, w: 300, h: 300 } }, { width: 800, height: 560 });
   expect(restored).toMatchObject({ y: 260, h: 300 });
   expect(restored.restore).toBeUndefined();
