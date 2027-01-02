@@ -88,7 +88,7 @@ async fn ay8_the_first_pre_invocation_submits_the_opening_prompt_without_a_write
 }
 
 #[tokio::test]
-async fn a8473s_the_first_signal_of_a_launch_prompt_saves_the_status() {
+async fn a8473t_the_first_signal_of_a_launch_prompt_saves_the_status() {
     let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
     let (id, attempt, _) = start_agy_with_order(&shared, "build it");
     let owners = shared.rail_view.data_dir.join("owners");
