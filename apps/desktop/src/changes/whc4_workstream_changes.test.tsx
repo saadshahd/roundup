@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { VirtualizedFileDiff } from "@pierre/diffs";
+import { copy } from "./copy";
 import type { OwnedChanges } from "@contracts/agent/OwnedChanges";
 import { agent, event, mode, node, NOW, workstream } from "../testing/nodes";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
@@ -9,9 +11,12 @@ import { ChangesView } from "./ChangesView";
 import { WorktreeControl } from "./WorktreeControl";
 import { mountRail, rowOf, settled } from "../rail/railFixture";
 import { captureActions } from "../keys/registry";
-import { COMPARISON, treeRow } from "./noteHarness";
+import { COMPARISON, openBatch, treeRow } from "./noteHarness";
 
-afterEach(cleanup);
+// eslint-disable-next-line anti-slop/no-module-mocking
+vi.mock("@pierre/diffs", { spy: true });
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
 
 const file = (path: string, parts: { checkout: string; agents: string[]; before: string; after: string }[]) => ({ path, status: "modified" as const, line: 1, counts: { added: 22, removed: 0 }, blob: null, parts: parts.map(part => ({ ...part, counts: null })) });
 
@@ -125,4 +130,27 @@ it("whc4c_the_record_reads_once_on_first_draw_and_again_only_on_the_named_events
 
   app.emit(event({ name: "agent.toolCall", data: { id: "ws", call: { tool: "Write", arguments: "{}", state: "done", started: 0 } } }));
   await waitFor(() => expect(reads()).toBe(3));
+});
+
+it("whc4b_a_note_belongs_to_one_part_and_editing_it_opens_the_form_in_that_part_only", async () => {
+  const { app } = await mountWith(id => id === "ws" ? RECORD : { groups: [] });
+
+  app.handlers["agent.compareFile"] = ({ path, record }) => ({ ...COMPARISON, oldPath: path, newPath: path, old: { ...COMPARISON.old, revision: `${record?.before}` }, new: { ...COMPARISON.new, revision: `${record?.after}` } });
+  fireEvent.click(await within(rowOf("Release")).findByRole("button", { name: "1 changed file" }));
+  fireEvent.click(await treeRow("shared.ts"));
+  await screen.findByText("Bo in /w/b");
+  await waitFor(() => expect(vi.mocked(VirtualizedFileDiff).mock.calls.length).toBeGreaterThanOrEqual(2));
+  await settled();
+
+  const second = vi.mocked(VirtualizedFileDiff).mock.calls.find(call => call[0]?.onGutterUtilityClick && sent(app, "agent.compareFile").length > 1 && call !== vi.mocked(VirtualizedFileDiff).mock.calls[0]);
+
+  second?.[0]?.onGutterUtilityClick?.({ side: "additions", start: 2, end: 2 });
+  fireEvent.input(await screen.findByLabelText(copy.note), { target: { value: "for Bo" } });
+  fireEvent.click(within(screen.getByRole("form", { name: copy.lineNote })).getByRole("button", { name: "Save" }));
+  await openBatch();
+  fireEvent.click(await screen.findByRole("button", { name: copy.editNote(1) }));
+
+  await screen.findByRole("form", { name: copy.lineNote });
+  await settled();
+  expect(screen.getAllByRole("form", { name: copy.lineNote })).toHaveLength(1);
 });

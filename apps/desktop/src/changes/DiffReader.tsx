@@ -20,7 +20,7 @@ import type { ChangeStart, LineSelection, Places } from "./lines";
 import { isLine, notable } from "./notes";
 import type { LineNote, Notes } from "./notes";
 import type { CompareRecord } from "@contracts/agent/CompareRecord";
-import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead, unshownWhy } from "./fileState";
+import { compareParams, firstLine, hiddenKind, noticeFor, revisionOf, sameRead, sameRevisions, unshownWhy } from "./fileState";
 import { annotate, drawDiff, gatheredNotes, lineAnnotations, renderedApart } from "./diffDraw";
 import { outdated } from "./diffDraw";
 import { isMark } from "./diffDraw";
@@ -90,10 +90,18 @@ const createChangeCursor = () => {
 
 type Draft = { comparison: FileComparison; selection: LineSelection; editing?: LineNote };
 
-const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () => void }, read: () => FileComparison | undefined, refocus: () => void) => {
+const createNoteField = (props: { editing?: LineNote | undefined; record?: CompareRecord | undefined; onEdited: () => void }, read: () => FileComparison | undefined, refocus: () => void) => {
   const [form, setForm] = createSignal<Draft>();
 
-  const edit = (note: LineNote | undefined) => { if (note && note.sent === undefined) setForm({ comparison: note.comparison, selection: note, editing: note }); };
+  const ownNote = (note: LineNote) => {
+    if (!props.record) return true;
+
+    const value = untrack(read);
+
+    return value !== undefined && sameRevisions(note.comparison, value);
+  };
+
+  const edit = (note: LineNote | undefined) => { if (note && note.sent === undefined && ownNote(note)) setForm({ comparison: note.comparison, selection: note, editing: note }); };
 
   createEffect(() => props.editing, edit);
 
