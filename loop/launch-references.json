@@ -1,4 +1,39 @@
 {
+  "apps/desktop/src-tauri/src/config.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/src/daemon.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/src/fork.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/src/project_task.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/src/symbols.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the rupd symbol-file release asset; downloads it and launches no Daemon.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/tests/silent_daemon/mod.rs": {
+    "cleanup": "The App ends each wrapper script it starts; the test stops its own sleep process that stands in for a Lock holder.",
+    "data": "Fixture's wrapper scripts serve fake sockets and an App data folder inside the test's TempDir; starts no built rupd.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/tests/support/isolated_rupd.rs": {
+    "cleanup": "Writes only a wrapper script into the caller's temp dir; the caller's launch site owns cleanup.",
+    "data": "Wraps the built rupd so the App tests' Daemon runs with a scratch HOME, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
+    "kind": "reference"
+  },
   "apps/desktop/src/app/u3787f_real_daemon.test.tsx": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
@@ -39,6 +74,11 @@
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
   },
+  "apps/desktop/src/pads/pk_pick.test.tsx": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names a Daemon in a test title only; no built-Daemon launch.",
+    "kind": "reference"
+  },
   "apps/desktop/src/pads/u3732_real_daemon_agent_owner.test.tsx": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
@@ -49,47 +89,17 @@
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
   },
-  "apps/desktop/src-tauri/src/config.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "apps/desktop/src-tauri/src/daemon.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "apps/desktop/src-tauri/src/project_task.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "apps/desktop/src-tauri/tests/silent_daemon/mod.rs": {
-    "cleanup": "The App ends each wrapper script it starts; the test stops its own sleep process that stands in for a Lock holder.",
-    "data": "Fixture's wrapper scripts serve fake sockets and an App data folder inside the test's TempDir; starts no built rupd.",
-    "kind": "reference"
-  },
-  "apps/desktop/src-tauri/src/fork.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "apps/desktop/src-tauri/tests/support/isolated_rupd.rs": {
-    "cleanup": "Writes only a wrapper script into the caller's temp dir; the caller's launch site owns cleanup.",
-    "data": "Wraps the built rupd so the App tests' Daemon runs with a scratch HOME, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
-    "kind": "reference"
-  },
-  "apps/desktop/src-tauri/src/symbols.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Names the rupd symbol-file release asset; downloads it and launches no Daemon.",
-    "kind": "reference"
-  },
   "apps/desktop/src/rail/tg15_send_now.test.tsx": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
   },
   "apps/desktop/src/shelf/u460_real_daemon.test.tsx": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
+  "apps/desktop/src/state/rwe2_real_daemon.test.ts": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
@@ -204,37 +214,28 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rup/tests/common/waiting.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+  "bench/status/apps/roundup.py": {
+    "cleanup": "App.stop terminates the Daemon, waits 10 s, then kills and reaps it; play.py calls it in finally, kills every process whose HOME is the run's, then removes the run folder unless --keep is given.",
+    "data": "Starts the given `rupd` with ROUNDUP_DATA_DIR, RUPD_SOCKET, RUPQ_DIR and HOME inside the play's own absolute temporary folder, after dropping inherited ROUNDUP_ and RUPD_ variables.",
+    "issue": 8030,
+    "kind": "real"
+  },
+  "bench/status/own_sessions.py": {
+    "cleanup": "Launches no Daemon itself; sealed.py plays through apps/roundup.py, which stops its own.",
+    "data": "Looks for a `rupd` file to choose the folder of built binaries; opens no App data.",
     "kind": "reference"
   },
-  "crates/rup/tests/mcp/project_open.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/xm12.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/xm29.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "packages/contracts/generated/ci/CiPayload.ts": {
-    "cleanup": "Generated doc comment naming `rupd --ci`; it launches nothing.",
-    "data": "Generated type; starts no Daemon and resolves no data directory.",
-    "kind": "reference"
-  },
-  "packages/contracts/generated/extension_frame/StopReason.ts": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+  "bench/status/sealed.py": {
+    "cleanup": "Waits for each `--version` run and removes its temporary HOME; plays go through apps/roundup.py, which stops its own Daemon.",
+    "data": "Hashes `rup`, `rupd` and `herdr-core` and asks the first one present its version under a temporary HOME; no Daemon launch here.",
     "kind": "reference"
   },
   "crates/agents/src/claude_code/inbox.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/agents/src/claude_code/launch/lower.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -264,12 +265,22 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/agents/tests/lpc.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/agents/tests/scenarios/orders.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
   "crates/agents/tests/scenarios/steer.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/agents/tests/scenarios/typed_writes.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -309,24 +320,24 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/pads/src/pick.rs": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names a Daemon in a test title only; no built-Daemon launch.",
+    "kind": "reference"
+  },
   "crates/perf/src/idle_native.rs": {
     "cleanup": "Owns and reaps native sampling commands; App and Daemon cleanup belongs to app::run and launch::finish.",
     "data": "Connects to the App-owned Daemon socket; executable hashing and process inventory only reference rupd. Launch isolation belongs to app::run.",
     "kind": "reference"
   },
+  "crates/perf/src/launch.rs": {
+    "cleanup": "Its Scratch guard stops the herdr-core the Daemon started and removes the scratch HOME; finish stops the Daemon and removes its data dir.",
+    "data": "Starts each measured Daemon with a scratch HOME in /tmp, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
+    "kind": "reference"
+  },
   "crates/perf/src/main.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/perf/src/spawn.rs": {
-    "cleanup": "Finishes through launch::finish, which stops the Daemon and removes its data dir and cloned repo.",
-    "data": "Starts each Daemon on a fresh temporary data dir via ROUNDUP_DATA_DIR and spawns Agents in a local clone of the repo.",
-    "kind": "reference"
-  },
-  "crates/perf/tests/g2g.rs": {
-    "cleanup": "Finishes through launch::finish, which stops the Daemon and removes its data dir and cloned repo.",
-    "data": "Drives spawn::measure with a fake claude; each Daemon uses its own temporary data dir.",
     "kind": "reference"
   },
   "crates/perf/src/n7_fixture.rs": {
@@ -335,9 +346,19 @@
     "kind": "reference",
     "sha256": "5b15993007be72629c267f443ca6db5d0aa1d3531abf3171a33bcb24165d1716"
   },
+  "crates/perf/src/spawn.rs": {
+    "cleanup": "Finishes through launch::finish, which stops the Daemon and removes its data dir and cloned repo.",
+    "data": "Starts each Daemon on a fresh temporary data dir via ROUNDUP_DATA_DIR and spawns Agents in a local clone of the repo.",
+    "kind": "reference"
+  },
   "crates/perf/tests/cli.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/perf/tests/g2g.rs": {
+    "cleanup": "Finishes through launch::finish, which stops the Daemon and removes its data dir and cloned repo.",
+    "data": "Drives spawn::measure with a fake claude; each Daemon uses its own temporary data dir.",
     "kind": "reference"
   },
   "crates/perf/tests/large_project.rs": {
@@ -345,12 +366,17 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/perf/tests/r12298.rs": {
+  "crates/perf/tests/narrow.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
   "crates/perf/tests/panel_click.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/perf/tests/r12298.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -370,6 +396,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rpc/tests/hl8977.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rpc/tests/reply.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -378,6 +409,11 @@
   "crates/rpc/tests/sp8684c_spool.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rpc/tests/tp11049b.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon and core; the test asserts no process is left.",
+    "data": "Calls the audited support/rupd_harness.rs with a scratch data folder; no fallback data resolver.",
     "kind": "reference"
   },
   "crates/rup/src/ci_setup/tests.rs": {
@@ -420,12 +456,12 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rup/tests/af26_reports_off.rs": {
+  "crates/rup/tests/af13_held_calls.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rup/tests/af13_held_calls.rs": {
+  "crates/rup/tests/af26_reports_off.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -450,57 +486,7 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rup/tests/i16.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/sh13_share_pipe.rs": {
-    "cleanup": "Launches only the rup binary against a fake socket in its own TempDir, removed with the test.",
-    "data": "A TempDir socket served by an in-test listener; no Daemon launch and no fallback data resolver.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/i20.rs": {
-    "cleanup": "Serves the Daemon in process on a TempDir socket; the rup binary it starts is killed on drop.",
-    "data": "Daemon::open receives an explicit .roundup path inside the test's TempDir; HOME is the same TempDir.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/wl10755f.rs": {
-    "cleanup": "Serves the Daemon in process on a TempDir socket; the rup binary it starts is killed on drop.",
-    "data": "Daemon::open receives an explicit path inside the test's TempDir; the sibling Project lives in the same TempDir.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/e2e.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/e2e/notes.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/e2e/wake.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/lk.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/m12.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/machine.rs": {
-    "cleanup": "Serves the test Daemon in process and kills the relay it starts.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/models.rs": {
+  "crates/rup/tests/common/waiting.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -520,12 +506,67 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rup/tests/e2e.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/e2e/notes.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/e2e/wake.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rup/tests/e6_shim.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rup/tests/i16.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/i20.rs": {
+    "cleanup": "Serves the Daemon in process on a TempDir socket; the rup binary it starts is killed on drop.",
+    "data": "Daemon::open receives an explicit .roundup path inside the test's TempDir; HOME is the same TempDir.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/lk.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/m12.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/machine.rs": {
+    "cleanup": "Serves the test Daemon in process and kills the relay it starts.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/mcp/project_open.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/models.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rup/tests/naming.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/o12.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -545,24 +586,14 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rup/tests/u2694c_linked_content.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/yolo_modes.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rup/tests/o12.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
   "crates/rup/tests/resume_work.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/sh13_share_pipe.rs": {
+    "cleanup": "Launches only the rup binary against a fake socket in its own TempDir, removed with the test.",
+    "data": "A TempDir socket served by an in-test listener; no Daemon launch and no fallback data resolver.",
     "kind": "reference"
   },
   "crates/rup/tests/signal.rs": {
@@ -575,87 +606,37 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "tools/contracts/test_addition.py": {
-    "cleanup": "Temporary checkout is removed on success and failure; no Daemon launch.",
-    "data": "Edits copied sources in a temporary directory; names rupd files only.",
-    "kind": "reference"
-  },
-  "tools/method-policy/guard.sh": {
-    "cleanup": "Reads source files only; starts no process.",
-    "data": "Greps committed rupd sources for method-name comparisons; no Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/order-count/count.py": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Names the Daemon's actor id only and reads databases read-only; no built-Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/order-count/count_test.py": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Names the Daemon's actor id only and reads databases read-only; no built-Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/release/promote.py": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/release/promote.test.py": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/release/soak.py": {
-    "cleanup": "Reads ps output only; starts no executable.",
-    "data": "Reads process CPU time; no separate built-Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/release/symbolize.py": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/retired-words.sh": {
-    "cleanup": "Reads source files only; starts no process.",
-    "data": "Names committed rupd source paths as retired-word allowances; no Daemon launch.",
-    "kind": "reference"
-  },
-  "tools/typed-calls/guard.sh": {
-    "cleanup": "Reads source files only; starts no process.",
-    "data": "Greps committed rupd sources for method-name calls; no Daemon launch.",
-    "kind": "reference"
-  },
-  "crates/rpc/tests/hl8977.rs": {
+  "crates/rup/tests/u2694c_linked_content.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/wl10755f.rs": {
+    "cleanup": "Serves the Daemon in process on a TempDir socket; the rup binary it starts is killed on drop.",
+    "data": "Daemon::open receives an explicit path inside the test's TempDir; the sibling Project lives in the same TempDir.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/xm12.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/xm29.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/yolo_modes.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/af30_numeric_pad_name.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
   "crates/rupd/tests/hm8660b_hot_reads.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/storage/src/migration_additive_tests.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "The name is the sender id of an invented notice row in a temporary database.",
-    "kind": "reference"
-  },
-  "crates/perf/src/launch.rs": {
-    "cleanup": "Its Scratch guard stops the herdr-core the Daemon started and removes the scratch HOME; finish stops the Daemon and removes its data dir.",
-    "data": "Starts each measured Daemon with a scratch HOME in /tmp, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
-    "kind": "reference"
-  },
-  "crates/perf/tests/narrow.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rpc/tests/tp11049b.rs": {
-    "cleanup": "The shared rupd_harness kills and reaps its Daemon and core; the test asserts no process is left.",
-    "data": "Calls the audited support/rupd_harness.rs with a scratch data folder; no fallback data resolver.",
-    "kind": "reference"
-  },
-  "crates/agents/tests/scenarios/typed_writes.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -705,6 +686,46 @@
     "data": "The Daemon runs only inside a simulated world: HOME, its data folder and its socket are in that world's tmpfs, with a pretend claude; no fallback data resolver.",
     "kind": "fake"
   },
+  "crates/storage/src/migration_additive_tests.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "The name is the sender id of an invented notice row in a temporary database.",
+    "kind": "reference"
+  },
+  "extensions/hum/test/hu228.test.ts": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
+  "packages/contracts/generated/ci/CiPayload.ts": {
+    "cleanup": "Generated doc comment naming `rupd --ci`; it launches nothing.",
+    "data": "Generated type; starts no Daemon and resolves no data directory.",
+    "kind": "reference"
+  },
+  "packages/contracts/generated/extension_frame/StopReason.ts": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "tools/contracts/test_addition.py": {
+    "cleanup": "Temporary checkout is removed on success and failure; no Daemon launch.",
+    "data": "Edits copied sources in a temporary directory; names rupd files only.",
+    "kind": "reference"
+  },
+  "tools/method-policy/guard.sh": {
+    "cleanup": "Reads source files only; starts no process.",
+    "data": "Greps committed rupd sources for method-name comparisons; no Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/order-count/count.py": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names the Daemon's actor id only and reads databases read-only; no built-Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/order-count/count_test.py": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Names the Daemon's actor id only and reads databases read-only; no built-Daemon launch.",
+    "kind": "reference"
+  },
   "tools/release/check.test.py": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Names rupd symbol-file assets; runs the release scripts against a fake gh, with no Daemon launch.",
@@ -715,45 +736,34 @@
     "data": "Uploads the rupd symbol-file release asset through gh; launches no Daemon.",
     "kind": "reference"
   },
-  "apps/desktop/src/state/rwe2_real_daemon.test.ts": {
+  "tools/release/promote.py": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
   },
-  "bench/status/apps/roundup.py": {
-    "cleanup": "App.stop terminates the Daemon, waits 10 s, then kills and reaps it; play.py calls it in finally, kills every process whose HOME is the run's, then removes the run folder unless --keep is given.",
-    "data": "Starts the given `rupd` with ROUNDUP_DATA_DIR, RUPD_SOCKET, RUPQ_DIR and HOME inside the play's own absolute temporary folder, after dropping inherited ROUNDUP_ and RUPD_ variables.",
-    "issue": 8030,
-    "kind": "real"
-  },
-  "bench/status/own_sessions.py": {
-    "cleanup": "Launches no Daemon itself; sealed.py plays through apps/roundup.py, which stops its own.",
-    "data": "Looks for a `rupd` file to choose the folder of built binaries; opens no App data.",
-    "kind": "reference"
-  },
-  "bench/status/sealed.py": {
-    "cleanup": "Waits for each `--version` run and removes its temporary HOME; plays go through apps/roundup.py, which stops its own Daemon.",
-    "data": "Hashes `rup`, `rupd` and `herdr-core` and asks the first one present its version under a temporary HOME; no Daemon launch here.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/af30_numeric_pad_name.rs": {
-    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
-    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
-    "kind": "reference"
-  },
-  "apps/desktop/src/pads/pk_pick.test.tsx": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Names a Daemon in a test title only; no built-Daemon launch.",
-    "kind": "reference"
-  },
-  "crates/pads/src/pick.rs": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Names a Daemon in a test title only; no built-Daemon launch.",
-    "kind": "reference"
-  },
-  "extensions/hum/test/hu228.test.ts": {
+  "tools/release/promote.test.py": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/release/soak.py": {
+    "cleanup": "Reads ps output only; starts no executable.",
+    "data": "Reads process CPU time; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/release/symbolize.py": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/retired-words.sh": {
+    "cleanup": "Reads source files only; starts no process.",
+    "data": "Names committed rupd source paths as retired-word allowances; no Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/typed-calls/guard.sh": {
+    "cleanup": "Reads source files only; starts no process.",
+    "data": "Greps committed rupd sources for method-name calls; no Daemon launch.",
     "kind": "reference"
   }
 }
