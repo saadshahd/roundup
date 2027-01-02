@@ -71,7 +71,7 @@ pub fn payload(payload: &Value) -> Value {
         source
             .get("last_assistant_message")
             .and_then(Value::as_str)
-            .map(|text| Value::from(crate::stop_judge::model_input(text))),
+            .map(|text| Value::from(crate::closing::model_input(text))),
     );
     keep(
         "duration_ms",

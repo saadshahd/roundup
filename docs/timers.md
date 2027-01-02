@@ -4,7 +4,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 
 | File | Period | Wake instead |
 |---|---|---|
-| `crates/rupd/src/drain.rs` | 30 s repair; 1 s for a minute after an item (and after start); 100 ms while a worker runs; 2 s retry | filesystem event in the queue folder |
+| `crates/rupd/src/drain.rs` | 30 s repair; 1 s for a minute after an item (and after start); 100 ms while a worker runs; 2 s retry | the queue's Doorbell (A8473s), else a filesystem event in the queue folder |
 | `crates/rupd/src/phone/mod.rs` | 2 s view, 500 ms recheck, while a phone is paired | not yet: `rail.changed` (#8881) |
 | `crates/rupd/src/ci.rs` | 500 ms while a CI step runs | not yet: the step's output change, repair 5 s |
 | `crates/rupd/src/start.rs` | 5 s sweep of the helper registry | none: a helper's death has no event |
@@ -21,7 +21,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/bridge.rs` | reconnect wait 300 ms doubling to 30 s; 500 ms settle | none: the back-off is the delay |
 | `crates/rupd/src/github_channel.rs` | 5 s while a CI hold is unfinished | none: `gh` sends no event |
 | `crates/rupd/src/pr_watch.rs` | 60 s only while a watched PR has a pending check or armed auto-merge | a held Worktree's `agent.worktreeState`, a new watch, an Agent ending or a Rail change; each read is conditional (`If-None-Match`); none once every PR is settled |
-| `crates/agents/src/events.rs` | one wait to the time the adapter asks | a Terminal title or exit event |
+| `crates/agents/src/events/watch.rs` | one wait to the time the adapter asks | a Terminal title or exit event |
 | `crates/agents/src/steer_wait.rs` | `INTERRUPT_POLL` (at most a tenth of the interrupt bound) while an Agent works after an unacknowledged Interrupt | none: the screen has no event for a prompt that stays quiet |
 | `crates/agents/src/ending.rs` | 600 s low-disk Worktree sweep | none: free disk has no event |
 | `crates/rupd/src/program_status.rs` | one wait to the next due time | the next due time; a Message wakes it first |
@@ -36,6 +36,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/door.rs` | scan interval | none: a scan of the machine has no event |
 | `crates/agents/src/ending.rs` | one press gap; 10 to 20 ms checks | none: the gap is the delay |
 | `crates/agents/src/events.rs` | one `channel_deadline` per Attempt | none: the deadline is the signal |
+| `crates/agents/src/events/poll.rs` | the reads `events.rs` asks for: 500 ms while an Agent shows its start screen, 2 s while a Codex subagent is open, 500 ms while a Codex command is open | none: a screen and a log that another program writes give no event |
 | `crates/agents/src/owners.rs` | one `channel_deadline` per owner | none: the deadline is the signal |
 | `crates/agents/src/order_retry.rs` | one `order_pause` between tries of a first prompt's inbox write | none: the pause is the back-off |
 | `crates/agents/src/first_prompt.rs` | one first-prompt bound per Attempt; 1 s Daemon-clock read while it runs | none: the bound is the signal, and a clock jump (a sleeping Mac) has no event |

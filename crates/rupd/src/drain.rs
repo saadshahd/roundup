@@ -75,6 +75,11 @@ async fn drain_agent(
         let Ok(text) = entry.line() else {
             return (done, false);
         };
+        if text.is_empty() {
+            log::warn!("spool: {} is empty, cut off by a power loss", entry.id);
+            let _ = rpc::spool::remove(queue, &entry.id);
+            continue;
+        }
         let Ok(line) = serde_json::from_str::<Value>(&text) else {
             continue;
         };
@@ -154,7 +159,11 @@ async fn drain_queue(queue: &Path, socket: &Path) -> usize {
 }
 
 pub async fn run(root: PathBuf, socket: PathBuf) {
-    run_on(root, socket, true).await;
+    run_on(root, socket, true, true).await;
+}
+
+pub async fn run_unwatched(root: PathBuf, socket: PathBuf) {
+    run_on(root, socket, false, true).await;
 }
 
 pub async fn run_after(root: PathBuf, socket: PathBuf, former: Vec<PathBuf>) {
@@ -165,11 +174,11 @@ pub async fn run_after(root: PathBuf, socket: PathBuf, former: Vec<PathBuf>) {
 }
 
 pub async fn run_repair_only(root: PathBuf, socket: PathBuf) {
-    run_on(root, socket, false).await;
+    run_on(root, socket, false, false).await;
 }
 
 #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
-async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
+async fn run_on(root: PathBuf, socket: PathBuf, watch: bool, doorbell: bool) {
     const EXPIRY_PASS: std::time::Duration = std::time::Duration::from_secs(60 * 60);
     let queue = rpc::spool::queue(&root, &socket);
     let (events, mut changed) = crate::bell::bell(1);
@@ -181,6 +190,16 @@ async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
             }
         })
     });
+    let doorbell = doorbell
+        .then(|| rpc::spool::Doorbell::hang(&queue))
+        .and_then(|hung| {
+            hung.inspect_err(|err| {
+                log::warn!(
+                    "spool: no doorbell, so a Status waits for a file watch or a timer: {err}"
+                );
+            })
+            .ok()
+        });
     let mut workers: HashMap<String, DrainRun> = HashMap::new();
     let mut backoff = Backoff::default();
     let mut last_expiry: Option<Instant> = None;
@@ -214,8 +233,16 @@ async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
         };
         tokio::select! {
             _ = changed.recv() => while changed.try_recv().is_ok() {},
+            () = rung(doorbell.as_ref()) => {}
             () = tokio::time::sleep(wait) => {}
         }
+    }
+}
+
+async fn rung(doorbell: Option<&rpc::spool::Doorbell>) {
+    match doorbell {
+        Some(doorbell) => doorbell.rung().await,
+        None => std::future::pending().await,
     }
 }
 

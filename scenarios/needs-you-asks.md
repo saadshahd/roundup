@@ -1,6 +1,6 @@
 # `needs-you` always carries a question the user can read (NY1–NY5)
 
-Modules: `crates/agents` (`stop_judge.rs`, `claude_code/`, `steer.rs`). Ids: NY1–NY5. Work order: [#8855](https://github.com/saadshahd/roundup/issues/8855). Refines A7180a to A7180e (`scenarios/stop-needs-you.md`); the reverse of RQ1–RQ5 (`scenarios/repl-questions.md`), where a waiting question showed as working. Principles served: P3, P11 (`PRINCIPLES.md`).
+Modules: `crates/agents` (`closing/`, `stop_judge.rs`, `claude_code/`, `steer.rs`). Ids: NY1–NY5. Work order: [#8855](https://github.com/saadshahd/roundup/issues/8855). Refines A7180a to A7180e (`scenarios/stop-needs-you.md`); the reverse of RQ1–RQ5 (`scenarios/repl-questions.md`), where a waiting question showed as working. Principles served: P3, P11 (`PRINCIPLES.md`).
 
 Source: the user, 2026-12-06, Stable 0.1.0-alpha.27805: the Rail row "Rows Resume And Remove In Any Folder State" showed `needs-you` with the label `asks: {}`. Its last message read "Waiting for the check run to finish so its log can be read."; four of its own background shells ran, its Terminal showed an empty prompt, and `agent.prompt` from its parent failed with "is NeedsYou, not idle". Policy: no new Kind, RPC, Message kind or contract; A7180's stop that asks in text still shows `needs-you` with its question.
 

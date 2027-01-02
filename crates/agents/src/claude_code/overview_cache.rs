@@ -138,7 +138,7 @@ impl Stored {
         }) else {
             return;
         };
-        let _ = crate::launch_files::replace_file(&path, &value);
+        let _ = crate::launch_files::replace_cache(&path, &value);
     }
 }
 

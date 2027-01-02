@@ -19,7 +19,7 @@ fn qc1_every_engine_marks_a_stop_and_an_ask_apart() {
     signal(
         &mut stop,
         json!({"hook_event_name": "Stop", "prompt_id": "p1",
-               "last_assistant_message": "Let me know if anything else breaks."}),
+               "last_assistant_message": "Take a look and let me know."}),
     );
     let asked = stop
         .observe(Observation::Judged {

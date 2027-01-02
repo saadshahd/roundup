@@ -133,7 +133,7 @@ impl Waker {
         if let Some(repeated) = ids.iter().find(|id| !seen.insert(id.as_str())) {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
-                format!("{} is named twice", self.agents.rail_name(repeated)?),
+                format!("{} is named twice", self.agents.rail_name(repeated).await?),
             ));
         }
         if ids.contains(&caller.id) {
@@ -259,9 +259,18 @@ impl Waker {
                 return None;
             }
         };
-        let entries: Result<Vec<DigestEntry>, _> =
-            wake.ids.iter().map(|id| self.entry(id, &state)).collect();
-        let entries = match entries {
+        let mut entries = Vec::new();
+        let mut failed = None;
+        for id in &wake.ids {
+            match self.entry(id, &state).await {
+                Ok(entry) => entries.push(entry),
+                Err(err) => {
+                    failed = Some(err);
+                    break;
+                }
+            }
+        }
+        let entries = match failed.map_or(Ok(entries), Err) {
             Ok(entries) => entries,
             Err(err) => {
                 log::warn!("rupd: wake: not fired: {err}");
@@ -289,7 +298,7 @@ impl Waker {
         }
     }
 
-    fn entry(
+    async fn entry(
         &self,
         id: &str,
         state: &messages::digest::DigestState,
@@ -298,7 +307,7 @@ impl Waker {
             return Ok(entry);
         }
         Ok(DigestEntry {
-            name: self.agents.rail_name(id)?,
+            name: self.agents.rail_name(id).await?,
             kind: Kind::Done,
             earlier: Vec::new(),
             answered: false,
@@ -333,12 +342,18 @@ impl Waker {
                 return false;
             }
         };
-        let entries: Result<Vec<(DigestEntry, u64)>, RpcError> = wake
-            .ids
-            .iter()
-            .map(|id| Ok((self.entry(id, &state)?, minutes_in_kind(nodes, id, now))))
-            .collect();
-        let entries = match entries {
+        let mut entries = Vec::new();
+        let mut failed = None;
+        for id in &wake.ids {
+            match self.entry(id, &state).await {
+                Ok(entry) => entries.push((entry, minutes_in_kind(nodes, id, now))),
+                Err(err) => {
+                    failed = Some(err);
+                    break;
+                }
+            }
+        }
+        let entries = match failed.map_or(Ok(entries), Err) {
             Ok(entries) => entries,
             Err(err) => {
                 log::warn!("rupd: wake: deadline not fired: {err}");

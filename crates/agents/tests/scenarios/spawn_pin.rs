@@ -39,11 +39,11 @@ async fn a8645e_a_spawned_child_holds_the_pin_byte_for_byte() {
         Some("https://x/y z"),
     );
     let child = child_with(&f, Some(&given)).await;
-    assert_eq!(f.agents.pin(&child).unwrap(), Some(given));
+    assert_eq!(f.agents.pin(&child).await.unwrap(), Some(given));
 
     let empty = pin(&[], None);
     let other = child_with(&f, Some(&empty)).await;
-    assert_eq!(f.agents.pin(&other).unwrap(), Some(empty));
+    assert_eq!(f.agents.pin(&other).await.unwrap(), Some(empty));
 }
 
 #[tokio::test]
@@ -52,16 +52,16 @@ async fn a8645e_the_pin_survives_reopen() {
     let given = pin(&["a", "b"], Some("link"));
     let child = child_with(&f, Some(&given)).await;
     let f = f.reopen();
-    assert_eq!(f.agents.pin(&child).unwrap(), Some(given));
+    assert_eq!(f.agents.pin(&child).await.unwrap(), Some(given));
 }
 
 #[tokio::test]
 async fn a8645e_a_user_started_agent_has_no_pin() {
     let f = Fixture::running("sleep 30");
     let user = f.spawn(None, Some("do it")).await.unwrap();
-    assert_eq!(f.agents.pin(&user.id).unwrap(), None);
+    assert_eq!(f.agents.pin(&user.id).await.unwrap(), None);
     let child = child_with(&f, None).await;
-    assert_eq!(f.agents.pin(&child).unwrap(), None);
+    assert_eq!(f.agents.pin(&child).await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -161,9 +161,9 @@ async fn a8645g_the_pin_stays_after_set_order_and_resume() {
     )
     .await
     .unwrap();
-    assert_eq!(f.agents.pin(&child).unwrap(), Some(given.clone()));
+    assert_eq!(f.agents.pin(&child).await.unwrap(), Some(given.clone()));
     let f = f.reopen();
-    assert_eq!(f.agents.pin(&child).unwrap(), Some(given));
+    assert_eq!(f.agents.pin(&child).await.unwrap(), Some(given));
 }
 
 async fn spawn_with_chars(
@@ -190,7 +190,7 @@ async fn a8645h_8000_characters_pass() {
     let child = spawn_with_chars(&f, &[4000, 3000], Some(1000))
         .await
         .unwrap();
-    assert_eq!(f.agents.pin(&child).unwrap().unwrap().chars(), 8000);
+    assert_eq!(f.agents.pin(&child).await.unwrap().unwrap().chars(), 8000);
 }
 
 #[tokio::test]
@@ -207,7 +207,7 @@ async fn a8645h_8001_characters_fail_naming_the_size() {
 async fn a8645h_a_long_pin_is_no_order_error() {
     let f = Fixture::running("sleep 30");
     let child = spawn_with_chars(&f, &[8000], None).await.unwrap();
-    assert!(f.agents.pin(&child).unwrap().is_some());
+    assert!(f.agents.pin(&child).await.unwrap().is_some());
 }
 
 async fn check(

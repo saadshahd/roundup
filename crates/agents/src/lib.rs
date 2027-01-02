@@ -43,6 +43,7 @@ mod auto;
 mod auto_route;
 mod ci_agent;
 pub mod claude_code;
+mod closing;
 mod continue_ci;
 pub mod lane;
 pub mod waits;
@@ -71,6 +72,7 @@ mod launch_files;
 pub use launch_files::set_write_hook;
 mod limits;
 mod locks;
+mod log_tail;
 pub use locks::{LockUse, Locks};
 mod auto_candidates;
 pub mod github_wait;
@@ -86,6 +88,7 @@ pub use pr_checks::split_response;
 mod already_ended;
 mod core;
 mod program_fold;
+mod program_turn;
 mod reach;
 mod screen_ask;
 mod unacked;
@@ -136,6 +139,13 @@ pub(crate) struct Seen<'a> {
     pub(crate) transcript: Option<std::path::PathBuf>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Retained {
+    Claude(claude_code::background::Retained),
+    Turn(program_turn::TurnWork),
+}
+
 pub enum Observation {
     Signal(Value),
     Title(String),
@@ -153,7 +163,7 @@ pub enum Observation {
         blocked: Option<terminal::BlockedKind>,
     },
     Finished(u64),
-    Resumed(claude_code::background::Retained),
+    Resumed(Retained),
     Restored(Status),
     Delivered,
     Silent,
@@ -183,21 +193,17 @@ pub struct Folded {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StatusSource {
-    Hooks,
     HooksAndProgram,
     HooksUntilPrompt,
+    HooksAndAnswers,
     Program,
 }
 
 impl StatusSource {
-    pub(crate) fn from_hooked(hooked: bool) -> Self {
-        if hooked { Self::Hooks } else { Self::Program }
-    }
-
     pub(crate) fn reads_program(self) -> bool {
         matches!(
             self,
-            Self::HooksAndProgram | Self::HooksUntilPrompt | Self::Program
+            Self::HooksAndProgram | Self::HooksUntilPrompt | Self::HooksAndAnswers | Self::Program
         )
     }
 
@@ -205,7 +211,7 @@ impl StatusSource {
     pub(crate) fn is_hooked(self) -> bool {
         matches!(
             self,
-            Self::Hooks | Self::HooksAndProgram | Self::HooksUntilPrompt
+            Self::HooksAndProgram | Self::HooksUntilPrompt | Self::HooksAndAnswers
         )
     }
 }
@@ -219,7 +225,7 @@ pub struct View {
     pub(crate) completed_turn: Option<Box<str>>,
     pub(crate) completed: Option<Arc<(String, i64, i64, String)>>,
     pub(crate) compactions: u64,
-    pub(crate) retained: Option<claude_code::background::Retained>,
+    pub(crate) retained: Option<Retained>,
     pub(crate) ended: bool,
     pub(crate) status_source: StatusSource,
     pub(crate) next_due: Option<i64>,
@@ -231,6 +237,8 @@ pub struct View {
     pub(crate) commands_asked: bool,
     pub(crate) reads_screen: bool,
     pub(crate) waits: Vec<contracts::agent::Wait>,
+    pub(crate) open_agents: Vec<program_turn::Subagent>,
+    pub(crate) open_commands: Vec<program_turn::LoggedCommand>,
 }
 
 pub trait AgentAdapter {
@@ -575,8 +583,9 @@ mod github_fold;
 
 use door::{Scan, scan_interval_from_env};
 use ending::{Ending, RailPublication};
+use events::watch::watch;
 pub use events::{InboxObserver, PromptObserver};
-use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
+use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env};
 pub use first_prompt::StallObserver;
 use rail_view::{agent_lock, cut_title, valid_explicit_order};
 use registration::{hold, save_late_conversation, save_signal_conversation};

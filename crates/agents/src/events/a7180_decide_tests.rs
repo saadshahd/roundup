@@ -1,6 +1,7 @@
 use super::a7180_tests::{Fixture, fixture};
 use crate::Observation;
 use crate::claude_code::{Point, Provider, Toggles};
+use crate::closing::tests::{UNSURE, unsure};
 use crate::tests::*;
 use async_trait::async_trait;
 use contracts::Actor;
@@ -172,9 +173,10 @@ async fn a7180f_an_unclear_stop_sends_one_decide_request_with_state_and_choice()
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn(
-        "Updated /secret/worktree/file.rs with an earlier question?\n\nDid you want dark mode? Or light mode? Let me know.",
-    );
+    let asked = unsure("Did you want dark mode? Or light mode?");
+    fixture.turn(&format!(
+        "Updated /secret/worktree/file.rs with an earlier question?\n\n{asked}"
+    ));
     fixture.until("needs-you").await;
     assert_eq!(fixture.calls.load(Ordering::SeqCst), 0);
     let requests = provider.recorded();
@@ -196,25 +198,22 @@ async fn a7180f_an_unclear_stop_sends_one_decide_request_with_state_and_choice()
         other => panic!("expected Choice, got {other:?}"),
     }
     let serialized = serde_json::to_string(&req.questions).unwrap();
-    assert!(!serialized.contains("Let me know"));
+    assert!(!serialized.contains("Ready when"));
     assert!(!serialized.contains("earlier question"));
     assert!(!serialized.contains("/secret/worktree/file.rs"));
     let state: Value = serde_json::from_str(&req.state).unwrap();
     assert_eq!(state["hookEvent"], "Stop");
     assert_eq!(state["backgroundWork"], false);
-    assert_eq!(
-        state["closing"],
-        "Did you want dark mode? Or light mode? Let me know."
-    );
+    assert_eq!(state["closing"], asked);
     assert!(!req.state.contains("/secret/worktree/file.rs"));
 }
 
 #[tokio::test]
 async fn a7180f_a_stop_with_no_question_sentence_sends_no_choice() {
     for text in [
-        "Here is what you asked for.",
-        "See https://example.com/run?id=42 for your preview. Let me know.",
-        "Check `a ? b : c` if you want. Let me know.",
+        UNSURE,
+        "See https://example.com/run?id=42 for your preview. Ready when you are.",
+        "Check `a ? b : c` if you want. Ready when you are.",
     ] {
         let fixture = fixture(Err("built-in must not run"), None);
         let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
@@ -230,7 +229,7 @@ async fn a7180f_a_stop_with_no_question_sentence_sends_no_choice() {
         let state: Value = serde_json::from_str(&requests[0].state).unwrap();
         assert_eq!(state["closing"], text);
         assert_eq!(fixture.calls.load(Ordering::SeqCst), 0, "{text}");
-        if text == "Here is what you asked for." {
+        if text == UNSURE {
             let frame = json!({
                 "id": "d1",
                 "point": "stopJudge",
@@ -270,7 +269,7 @@ async fn a7180f_the_state_holds_the_hook_event_the_tool_and_background_work() {
     fixture.signal(json!({"hook_event_name": "SubagentStart", "agent_id": "bg-1"}));
     fixture.signal(json!({
         "hook_event_name": "Stop",
-        "last_assistant_message": "Here is what you asked for."
+        "last_assistant_message": UNSURE
     }));
     provider.wait_requests(1).await;
     let first: Value = serde_json::from_str(&provider.recorded()[0].state).unwrap();
@@ -281,13 +280,13 @@ async fn a7180f_the_state_holds_the_hook_event_the_tool_and_background_work() {
 
     fixture.signal(json!({"hook_event_name": "SubagentStop", "agent_id": "bg-1"}));
     fixture.signal(json!({"hook_event_name": "PostToolUse", "tool_use_id": "t1"}));
-    fixture.turn("Let me know if anything else breaks.");
+    fixture.turn(UNSURE);
     provider.wait_requests(2).await;
     let second: Value = serde_json::from_str(&provider.recorded()[1].state).unwrap();
     assert_eq!(second["hookEvent"], "Stop");
     assert_eq!(second["tool"], Value::Null);
     assert_eq!(second["backgroundWork"], false);
-    assert_eq!(second["closing"], "Let me know if anything else breaks.");
+    assert_eq!(second["closing"], UNSURE);
 }
 
 #[tokio::test]
@@ -296,7 +295,7 @@ async fn a7180f_the_closing_paragraph_is_read_from_the_last_4000_bytes() {
     let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    let tail = format!("{}Ok, which one now.", "é".repeat(1991));
+    let tail = format!("{}s. {UNSURE}", "é".repeat(1989));
     fixture.turn(&format!("The first line is too old.\n{tail}"));
     provider.wait_requests(1).await;
     let state: Value = serde_json::from_str(&provider.recorded()[0].state).unwrap();
@@ -335,11 +334,11 @@ async fn a7180g_a_confident_yes_shows_needs_you_with_the_picked_sentence() {
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("First choice? Second choice? Let me know.");
+    fixture.turn(&unsure("First choice? Second choice?"));
     fixture.until("needs-you").await;
     assert_eq!(fixture.status()["label"], "asks: Second choice?");
 
-    fixture.turn(&format!("Short? {long_second} Let me know."));
+    fixture.turn(&unsure(&format!("Short? {long_second}")));
     fixture.until("needs-you").await;
     let label = fixture.status()["label"].as_str().unwrap().to_owned();
     let body = label.strip_prefix("asks: ").unwrap();
@@ -371,7 +370,7 @@ async fn disagreeing(answer: Answer) {
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("Did you want dark mode? Let me know.");
+    fixture.turn(&unsure("Did you want dark mode?"));
     let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
     assert_eq!(fixture.status()["kind"], "idle");
     assert!(log.contains(&fixture.id), "{log}");
@@ -407,7 +406,7 @@ async fn ed11b_an_unsure_stop_shows_the_question_the_built_in_finds() {
     let fixture = unsure_stop(
         Ok(Some("Keep the old cache?")),
         None,
-        "The cache is old. Let me know.",
+        &unsure("The cache is old."),
     );
     fixture.until("needs-you").await;
     assert_eq!(fixture.status()["label"], "asks: Keep the old cache?");
@@ -421,7 +420,7 @@ async fn ed11b_an_unsure_stop_shows_the_question_the_built_in_finds() {
 
 #[tokio::test]
 async fn ed11b_an_unsure_stop_the_built_in_reads_as_a_report_stays_idle() {
-    let fixture = unsure_stop(Ok(None), None, "Keep the cache? Let me know.");
+    let fixture = unsure_stop(Ok(None), None, &unsure("Keep the cache?"));
     assert_eq!(
         unsure_line(&fixture).await,
         "stopJudge rules=reports provider=middle confidence=0.45"
@@ -436,17 +435,17 @@ async fn ed11b_an_unsure_stop_the_built_in_cannot_read_shows_needs_you() {
     for (built_in, text, label) in [
         (
             Err("no network"),
-            "Keep the cache? Let me know.",
+            &unsure("Keep the cache?"),
             "asks: Keep the cache?",
         ),
         (
             Err("no network"),
-            "The cache is old. Let me know.",
-            "asks: Let me know.",
+            &unsure("The cache is old."),
+            "asks: Ready when you are.",
         ),
         (
             Ok(Some("{}")),
-            "Keep the cache? Let me know.",
+            &unsure("Keep the cache?"),
             "asks: Keep the cache?",
         ),
     ] {
@@ -467,7 +466,7 @@ async fn ed11b_an_unsure_stop_the_built_in_cannot_read_shows_needs_you() {
 #[tokio::test(start_paused = true)]
 async fn ed11b_an_unsure_stop_the_built_in_answers_late_shows_needs_you() {
     let gate = Arc::new(Notify::new());
-    let fixture = unsure_stop(Ok(None), Some(&gate), "Keep the cache? Let me know.");
+    let fixture = unsure_stop(Ok(None), Some(&gate), &unsure("Keep the cache?"));
     for call in 1..=2 {
         fixture.settle(call).await;
         assert_eq!(fixture.status()["kind"], "idle", "{call}");
@@ -487,7 +486,7 @@ async fn ed11b_an_unsure_stop_the_agent_left_is_dropped() {
     let fixture = unsure_stop(
         Ok(Some("Keep the cache?")),
         Some(&gate),
-        "Keep the cache? Let me know.",
+        &unsure("Keep the cache?"),
     );
     fixture.settle(1).await;
     fixture.signal(json!({"hook_event_name": "UserPromptSubmit"}));
@@ -517,7 +516,7 @@ async fn a7180i_an_agreeing_answer_acts_as_a7180g_says() {
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("Did you want dark mode? Let me know.");
+    fixture.turn(&unsure("Did you want dark mode?"));
     fixture.until("needs-you").await;
     assert_eq!(fixture.status()["label"], "asks: Did you want dark mode?");
 }
@@ -532,7 +531,7 @@ async fn a7180g_a_confident_no_leaves_the_agent_idle() {
         );
         fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
-        fixture.turn("Did you want dark mode? Let me know.");
+        fixture.turn(&unsure("Did you want dark mode?"));
         provider.wait_requests(1).await;
         yield_settled().await;
         assert_eq!(fixture.status()["kind"], "idle", "{confidence}");
@@ -554,7 +553,7 @@ async fn a7180g_an_error_or_a_timeout_keeps_the_rules_verdict() {
         let provider = FakeProvider::new(stop_on(), vec![(None, reply)]);
         fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
-        fixture.turn("Did you want dark mode? Let me know.");
+        fixture.turn(&unsure("Did you want dark mode?"));
         let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
         assert_eq!(fixture.status()["kind"], "idle");
         assert!(log.contains(&fixture.id), "{log}");
@@ -576,7 +575,7 @@ async fn a7180g_an_error_or_a_timeout_keeps_the_rules_verdict() {
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("Did you want dark mode? Let me know.");
+    fixture.turn(&unsure("Did you want dark mode?"));
     provider.wait_requests(1).await;
     tokio::time::advance(Duration::from_secs(21)).await;
     let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
@@ -604,7 +603,7 @@ async fn a7180g_an_answer_outside_the_choice_labels_the_first_question_sentence(
         let provider = FakeProvider::new(stop_on(), vec![(None, Ok(answers))]);
         fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider);
-        fixture.turn("Keep the cache? Or drop it? Let me know.");
+        fixture.turn(&unsure("Keep the cache? Or drop it?"));
         fixture.until("needs-you").await;
         assert_eq!(fixture.status()["label"], "asks: Keep the cache?");
     }
@@ -626,7 +625,7 @@ async fn a7180g_an_answer_for_a_turn_the_agent_left_is_dropped() {
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("Keep the cache? Let me know.");
+    fixture.turn(&unsure("Keep the cache?"));
     provider.wait_requests(1).await;
     fixture.signal(json!({"hook_event_name": "UserPromptSubmit"}));
     let answered = fixture.shared.events.observed.notified();
@@ -672,7 +671,7 @@ async fn a7180h_stops_from_many_agents_go_out_in_parallel() {
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
 
-    fixture.turn("First agent question? Let me know.");
+    fixture.turn(&unsure("First agent question?"));
     fixture
         .shared
         .observe(
@@ -690,7 +689,7 @@ async fn a7180h_stops_from_many_agents_go_out_in_parallel() {
             "1",
             Observation::Signal(json!({
                 "hook_event_name": "Stop",
-                "last_assistant_message": "Second agent question? Let me know."
+                "last_assistant_message": unsure("Second agent question?")
             })),
         )
         .unwrap();
@@ -729,7 +728,7 @@ async fn a7180h_shadow_mode_logs_both_verdicts_and_changes_nothing() {
     );
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("Keep the cache? Let me know.");
+    fixture.turn(&unsure("Keep the cache?"));
     fixture.until("needs-you").await;
     let log = read_log(&fixture.shared.rail_view.data_dir.join("decide.log")).await;
     assert_eq!(provider.recorded().len(), 1);
@@ -748,7 +747,7 @@ async fn shadow_line(reply: Result<Vec<Answer>, String>) -> String {
     let provider = FakeProvider::new(stop_shadow(), vec![(None, reply)]);
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider);
-    fixture.turn("Keep the cache? Let me know.");
+    fixture.turn(&unsure("Keep the cache?"));
     read_log(&fixture.shared.rail_view.data_dir.join("decide.log")).await
 }
 
@@ -785,7 +784,7 @@ async fn ed14_a_shadow_line_holds_no_message_text() {
     ]))
     .await;
     assert!(!log.contains("cache"), "{log}");
-    assert!(!log.contains("Let me know"), "{log}");
+    assert!(!log.contains("Ready when"), "{log}");
 }
 
 #[tokio::test]
@@ -794,7 +793,7 @@ async fn a7180h_a_toggle_off_leaves_a7180b_unchanged() {
     let provider = FakeProvider::new(Toggles::default(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
     fixture.shared.decide.publish(provider.toggles);
     fixture.shared.decide.bind(provider.clone());
-    fixture.turn("Here is what you asked for.");
+    fixture.turn(UNSURE);
     fixture.until("needs-you").await;
     assert_eq!(fixture.status()["label"], "asks: Built-in question?");
     assert_eq!(fixture.calls.load(Ordering::SeqCst), 1);

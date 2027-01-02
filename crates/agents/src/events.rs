@@ -1,7 +1,5 @@
 #![deny(clippy::too_many_lines)]
 
-use std::ops::ControlFlow;
-
 use super::*;
 use crate::agent::{self, fold};
 use crate::core::here;
@@ -842,80 +840,8 @@ pub(super) fn channel_deadline_from_env() -> Duration {
 
 const REFUSED_MODEL_WATCH_EVERY: Duration = Duration::from_secs(1);
 const REFUSED_MODEL_WATCH_TICKS: u32 = 60;
-const START_SCREEN_READ: Duration = Duration::from_millis(500);
-
 pub(super) fn interrupt_bound_from_env() -> Duration {
     bound_from_env("ROUNDUP_INTERRUPT_BOUND_MS", INTERRUPT_BOUND)
-}
-
-pub(super) async fn watch(
-    shared: Arc<Shared>,
-    id: String,
-    attempt: Ordinal,
-    mut events: Receiver<Arc<EventData>>,
-) {
-    let polled = shared
-        .poll_processes(&id, &attempt, None, Duration::ZERO)
-        .await;
-    let ControlFlow::Continue(mut tick) = next_look(&shared, polled) else {
-        return;
-    };
-    let mut exit = None;
-    let polled = shared.table_read_of(&id);
-    let mut screen_read = tokio::time::interval(START_SCREEN_READ);
-    screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut quiet_read = crate::screen_ask::interval();
-    let mut stretch = crate::screen_ask::Stretch::default();
-    loop {
-        let reading = shared.start_screen_on_core(&id).await.is_some();
-        let observation = tokio::select! {
-            _ = quiet_read.tick(), if shared.decide.screen_ask_wanted() => {
-                shared.screen_ask_step(&id, &attempt, &mut stretch).await;
-                continue;
-            }
-            _ = screen_read.tick(), if reading => match shared.start_screen_on_core(&id).await {
-                Some(lines) => Observation::Screen(lines),
-                None => continue,
-            },
-            () = polled.notified() => {
-                let polled = shared.poll_processes(&id, &attempt, None, Duration::ZERO).await;
-                let ControlFlow::Continue(next) = next_look(&shared, polled) else {
-                    return;
-                };
-                tick = next;
-                continue;
-            }
-            event = events.recv() => match event.map(Arc::unwrap_or_clone) {
-                Ok(EventData::TerminalTitle(title)) => Observation::Title(title.title),
-                Ok(EventData::TerminalExited(exited)) => {
-                    exit = Some(exited.code);
-                    Observation::Exit { code: exited.code }
-                }
-                Ok(_) | Err(RecvError::Lagged(_)) => continue,
-                Err(RecvError::Closed) => return,
-            },
-            () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => {
-                exit.map_or(Observation::Tick, |code| Observation::Exit { code })
-            }
-        };
-        let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
-            ps_table::MAX_AGE
-        } else {
-            Duration::ZERO
-        };
-        let looked = match shared
-            .observe_on_core(Actor::daemon(), &id, &attempt, observation)
-            .await
-        {
-            Ok(_) if exit.is_some() => return,
-            Ok(tick_at) => shared.poll_processes(&id, &attempt, tick_at, max_age).await,
-            Err(err) => Err(err),
-        };
-        let ControlFlow::Continue(next) = next_look(&shared, looked) else {
-            return;
-        };
-        tick = next;
-    }
 }
 
 fn slash_gate(gate: &Mutex<bool>) -> Result<bool, RpcError> {
@@ -944,28 +870,13 @@ mod ga11485b_tests;
 #[cfg(test)]
 mod ph12787_tests;
 mod poll;
-use poll::next_look;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod ts23_tests;
 #[cfg(test)]
 mod u177_tests;
-
-impl Shared {
-    fn table_read_of(&self, id: &str) -> Arc<tokio::sync::Notify> {
-        let mut polls = self
-            .events
-            .table_reads
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        Arc::clone(polls.entry(id.to_owned()).or_default())
-    }
-
-    pub(super) fn wake_table_read(&self, id: &str) {
-        self.table_read_of(id).notify_one();
-    }
-}
+pub(crate) mod watch;
 
 impl Agents {
     pub fn turn_identity(&self, maker: &str) -> Option<contracts::event::Completion> {

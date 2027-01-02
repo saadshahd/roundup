@@ -566,8 +566,8 @@ impl Agents {
                 observer(&id, prompt).await;
             }
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
-            let agy_stop = crate::agy::owns(&payload)
-                && payload.get("hookEventName").and_then(|e| e.as_str()) == Some("Stop");
+            let agent_event = crate::codex::agent_event(&payload);
+            let closing = crate::agy::closing_message(&payload).map(str::to_owned);
             shared
                 .observe_in_lane(
                     ctx.actor.clone(),
@@ -576,11 +576,11 @@ impl Agents {
                     Observation::Signal(payload),
                 )
                 .await?;
-            if stop {
+            if stop || agent_event {
                 shared.wake_table_read(&id);
             }
-            if agy_stop {
-                shared.ask_agy_stop(&id, &attempt);
+            if let Some(message) = closing {
+                shared.ask_for_waiting_pad(&id, &attempt, &message);
             }
             Ok(None::<SignalOutcome>)
         }

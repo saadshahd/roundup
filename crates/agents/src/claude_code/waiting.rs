@@ -94,7 +94,7 @@ impl Source {
         Some(Box::new(WaitingRecord {
             weight: self.declared.unwrap_or(default),
             stop,
-            ask: ask.and_then(|ask| stop_judge::readable(&ask)),
+            ask: ask.and_then(|ask| crate::closing::readable(&ask)),
             keys,
             was_doing: self
                 .order_title

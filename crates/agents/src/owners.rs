@@ -22,7 +22,7 @@ struct Stored {
     #[serde(default)]
     socket: Option<PathBuf>,
     #[serde(default)]
-    background: Option<claude_code::background::Retained>,
+    background: Option<crate::Retained>,
     #[serde(default)]
     status: Option<Status>,
     #[serde(default)]
@@ -651,7 +651,7 @@ impl Shared {
         &self,
         id: &str,
         attempt: &str,
-        background: Option<claude_code::background::Retained>,
+        background: Option<crate::Retained>,
     ) -> Result<(), RpcError> {
         self.update_owner(id, attempt, |stored| {
             stored.background != background && {

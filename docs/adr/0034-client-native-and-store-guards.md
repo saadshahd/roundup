@@ -22,6 +22,8 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 - `rup` runs on one thread, and `crates/rup/tests/signal.rs` fails if tokio starts a second.
 - Numbering and queueing a report happen under one lock, because the Daemon's Mark drops a report numbered below one it already applied.
 - A sequence number is fsynced before it is used, so a crash skips a number and never repeats one.
+- A Spool item is shown to the Daemon before it is fsynced, since an fsync on a busy disk outlasts a prompt Status; `rup signal` still exits only after it.
+- A named pipe rings the Daemon, since a hook never connects to it (A8473a), a file watch can be refused by the OS, and a pipe has no path limit; the Daemon keeps a write end open so the pipe never reads as closed.
 - The live socket connects as `you` and the Daemon refuses any other user claim, so a user with another id is refused before a call.
 - `rup share-pipe` only half-closes the socket when the peer closes, so the Daemon's last bytes still arrive.
 - The `rup ci setup` template is filled in one pass, so a value holding a marker is never substituted again.

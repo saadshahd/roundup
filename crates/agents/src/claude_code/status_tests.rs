@@ -286,6 +286,21 @@ fn u9571f_a_program_read_does_not_end_a_turn_opened_after_the_first_star() {
 }
 
 #[test]
+fn a7180c_a_delivered_message_moves_the_agent_on_from_its_closing_question() {
+    let mut a = Clocked::new();
+    let stop =
+        json!({"hook_event_name": "Stop", "last_assistant_message": "Which branch should I use?"});
+    a.at(
+        1,
+        Observation::Signal(json!({"hook_event_name": "UserPromptSubmit"})),
+    );
+    assert_eq!(a.at(2, Observation::Signal(stop)), Some(Kind::NeedsYou));
+    assert_eq!(a.at(3, Observation::Delivered), Some(Kind::Working));
+    let ends = json!({"hook_event_name": "Stop"});
+    assert_eq!(a.at(4, Observation::Signal(ends)), Some(Kind::Idle));
+}
+
+#[test]
 fn sw11629b_a_tool_run_with_no_post_event_keeps_a_star_working_until_it_ends() {
     let mut a = Clocked::new();
     let tool = |a: &mut Clocked, ms: i64, event: &str| {
@@ -333,6 +348,53 @@ fn na11639a_a_repainted_star_does_not_end_the_turn_a_prompt_opened_after_the_rea
 fn na11639a_a_repainted_star_with_no_signal_since_reads_idle() {
     let mut a = reattached(Kind::Working);
     assert_eq!(a.title(20, "✳ Ready"), Some(Kind::Idle));
+}
+
+fn hook(event: &str, helper: Option<&str>) -> Observation {
+    Observation::Signal(
+        json!({"hook_event_name": event, "tool_name": "Bash", "agent_id": helper,
+        "last_assistant_message": "Should I ship it?"}),
+    )
+}
+
+fn reopened(adapter: &ClaudeCode) -> ClaudeCode {
+    let kept = serde_json::to_string(&adapter.retained().unwrap()).unwrap();
+    let mut next = ClaudeCode::starting(|| 2000);
+    next.observe(Observation::Resumed(serde_json::from_str(&kept).unwrap()));
+    next.observe(Observation::Restored(adapter.status().unwrap().clone()));
+    next
+}
+
+fn kind(adapter: &ClaudeCode) -> Kind {
+    adapter.status().unwrap().kind
+}
+
+#[test]
+fn u8030i_a_reopened_daemon_keeps_the_open_waits() {
+    let mut before = ClaudeCode::new(|| 1000);
+    before.observe(hook("UserPromptSubmit", None));
+    before.observe(hook("PermissionRequest", None));
+    before.observe(hook("PermissionRequest", Some("h1")));
+    before.observe(Observation::Title("✳ work".into()));
+    let mut after = reopened(&before);
+    after.observe(hook("PreToolUse", Some("h2")));
+    assert_eq!(kind(&after), Kind::NeedsYou, "another thread's tool");
+    after.observe(Observation::Title("◐ work".into()));
+    assert_eq!(kind(&after), Kind::Working, "the last answer");
+
+    after.observe(hook("Stop", None));
+    let mut after = reopened(&after);
+    after.observe(hook("PreToolUse", Some("h2")));
+    assert_eq!(kind(&after), Kind::NeedsYou, "a closing question");
+}
+
+#[test]
+fn u8030i_a_file_without_waits_still_reopens() {
+    let old = json!({"agents": ["h1"], "stopped": false, "turn_started": 5});
+    let mut adapter = ClaudeCode::starting(|| 2000);
+    adapter.observe(Observation::Resumed(serde_json::from_value(old).unwrap()));
+    adapter.observe(hook("PreToolUse", None));
+    assert_eq!(kind(&adapter), Kind::Working);
 }
 
 #[test]

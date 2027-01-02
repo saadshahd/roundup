@@ -28,6 +28,17 @@ pub fn shell(index: usize, command: &str, started: i64) -> Wait {
     }
 }
 
+pub(crate) fn unnamed_shell(index: usize) -> Wait {
+    Wait {
+        id: format!("shell:{index}"),
+        kind: WaitKind::Shell,
+        name: "shell".into(),
+        command: None,
+        endable: false,
+        since: None,
+    }
+}
+
 #[must_use]
 pub fn kind_apart_from_wakes(node: &RailNode) -> Option<Kind> {
     let door = node.door()?;

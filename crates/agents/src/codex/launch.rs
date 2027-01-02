@@ -20,20 +20,14 @@ pub(crate) const BIN: Bin = Bin {
 const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
 const MARKETPLACE: &str = "moo-md";
 const MANIFEST: &str = ".codex-plugin/plugin.json";
-const HOOK_KEY: &str = "/<session-flags>/config.toml:user_prompt_submit:0:0";
-const STOP_KEY: &str = "/<session-flags>/config.toml:stop:0:0";
-const TOOL_HOOKS: [(&str, &str, &str); 2] = [
-    (
-        "PreToolUse",
-        "pre_tool_use",
-        "/<session-flags>/config.toml:pre_tool_use:0:0",
-    ),
-    (
-        "PostToolUse",
-        "post_tool_use",
-        "/<session-flags>/config.toml:post_tool_use:0:0",
-    ),
+const SIGNAL_HOOKS: [(&str, &str, u32); 5] = [
+    ("UserPromptSubmit", "user_prompt_submit", LIMIT),
+    ("PreToolUse", "pre_tool_use", LIMIT),
+    ("PostToolUse", "post_tool_use", LIMIT),
+    ("SubagentStart", "subagent_start", LIMIT),
+    ("SubagentStop", "subagent_stop", LIMIT),
 ];
+const STOP_HOOK: (&str, &str, u32) = ("Stop", "stop", TURN_END_LIMIT);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
@@ -140,55 +134,37 @@ pub(crate) fn launch_with(
     }
     set(format!("developer_instructions={}", text(&instructions)));
     let hook_command = format!("{rup_quoted} signal \"$ROUNDUP_AGENT_ID\"; echo '{{}}'");
-    hooks
-        .entry("UserPromptSubmit".to_owned())
-        .or_default()
-        .insert(
-            0,
-            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": LIMIT}]}),
-        );
-    for (event, _, _) in TOOL_HOOKS {
-        hooks.entry(event.to_owned()).or_default().insert(
-            0,
-            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": LIMIT}]}),
-        );
-    }
     let stop_command = format!(
         "p=$(cat); printf '%s' \"$p\" | {rup_quoted} signal \"$ROUNDUP_AGENT_ID\" >/dev/null 2>&1; \
          printf '%s' \"$p\" | {rup_quoted} stop-handover \"$ROUNDUP_AGENT_ID\""
     );
-    hooks.entry("Stop".to_owned()).or_default().insert(
-        0,
-        serde_json::json!({"hooks": [{"type": "command", "command": stop_command, "timeout": TURN_END_LIMIT}]}),
-    );
+    let own_hooks: Vec<_> = SIGNAL_HOOKS
+        .iter()
+        .map(|hook| (hook, &hook_command))
+        .chain(std::iter::once((&STOP_HOOK, &stop_command)))
+        .collect();
+    for ((event, _, limit), command) in &own_hooks {
+        hooks.entry((*event).to_owned()).or_default().insert(
+            0,
+            serde_json::json!({"hooks": [{"type": "command", "command": command, "timeout": limit}]}),
+        );
+    }
     for (event, groups) in hooks {
         set(format!(
             "hooks.{event}={}",
             toml_value(&Value::Array(groups))
         ));
     }
-    let (command_json, stop_json) = (text(&hook_command), text(&stop_command));
-    let trusted: Vec<String> =
-        std::iter::once(("user_prompt_submit", HOOK_KEY, &command_json, LIMIT))
-            .chain(
-                TOOL_HOOKS
-                    .iter()
-                    .map(|(_, event, key)| (*event, *key, &command_json, LIMIT)),
+    let trusted: Vec<String> = own_hooks
+        .iter()
+        .map(|((_, event, limit), command)| {
+            format!(
+                "{}={{trusted_hash={}}}",
+                text(&format!("/<session-flags>/config.toml:{event}:0:0")),
+                text(&hook_hash(event, &text(command), *limit))
             )
-            .chain(std::iter::once((
-                "stop",
-                STOP_KEY,
-                &stop_json,
-                TURN_END_LIMIT,
-            )))
-            .map(|(event, key, command, limit)| {
-                format!(
-                    "{}={{trusted_hash={}}}",
-                    text(key),
-                    text(&hook_hash(event, command, limit))
-                )
-            })
-            .collect();
+        })
+        .collect();
     set(format!("hooks.state={{{}}}", trusted.join(",")));
     if let Some(prompt) = request.prompt {
         argv.extend(["--".to_owned(), prompt.to_owned()]);

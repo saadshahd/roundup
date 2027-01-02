@@ -52,7 +52,7 @@ fn judged_ask(adapter: &mut ClaudeCode) -> Status {
     signal(
         adapter,
         json!({"hook_event_name": "Stop", "prompt_id": "p1",
-               "last_assistant_message": "Let me know if anything else breaks."}),
+               "last_assistant_message": "Take a look and let me know."}),
     );
     adapter
         .observe(Observation::Judged {
@@ -174,6 +174,10 @@ fn ww6_the_record_follows_its_status_revision() {
     )
     .unwrap();
     assert_eq!(record(&second).ask.as_deref(), Some("Edit: x"));
+    signal(
+        &mut agent,
+        json!({"hook_event_name": "PostToolUse", "tool_name": "Bash"}),
+    );
     let working = signal(
         &mut agent,
         json!({"hook_event_name": "PostToolUse", "tool_name": "Edit"}),
