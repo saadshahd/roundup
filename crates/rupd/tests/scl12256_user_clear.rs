@@ -36,7 +36,11 @@ async fn acts_told(run: &Run, scene: &Scene) {
                 rows.iter()
                     .any(|n| n["id"] == id.as_str() && n["can_call_it_a_day"] == true)
             };
-            if scene.go.iter().chain([&scene.owner]).all(may) && !may(&scene.asking) {
+            let owner_was_sent_its_todo = !run.node(&scene.owner).await["inbox"].is_null();
+            if scene.go.iter().chain([&scene.owner]).all(may)
+                && !may(&scene.asking)
+                && owner_was_sent_its_todo
+            {
                 return;
             }
             tokio::task::yield_now().await;
@@ -108,7 +112,6 @@ async fn scl12256a_another_agents_call_is_forbidden() {
 async fn scl12256b_a_preview_names_who_goes_and_who_stays_and_changes_nothing() {
     let run = Run::start().await;
     let s = scene(&run).await;
-    run.settle().await;
     acts_told(&run, &s).await;
     let before = run.call("rail.tree", Value::Null).await;
     let preview = user_call(&run, true, &names(&s)).await;
