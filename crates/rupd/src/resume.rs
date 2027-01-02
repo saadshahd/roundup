@@ -14,7 +14,7 @@ fn action_id(agent: &str, report: &ResultReport) -> String {
     let identity = json!([
         agent,
         report.order_revision,
-        report.instruction.revision,
+        report.instruction_revision,
         report.request.target.id,
         report.request.target.revision,
         report.request.output.as_ref().map(|o| &o.id),
@@ -44,6 +44,7 @@ impl Daemon {
         let params = ProgressParams {
             project: self.project.to_string_lossy().into_owned(),
             id: id.to_owned(),
+            order: None,
         };
         self.result_progress(conn, self.holder()?, &params).await
     }
@@ -140,7 +141,7 @@ impl Daemon {
                 .as_ref()
                 .map(|o| o.id.clone())
                 .unwrap_or_default(),
-            instruction: report.instruction.revision.clone(),
+            instruction: report.instruction_revision.clone(),
             next: report.request.next.to_string(),
             decision: covered.map(|c| c.decision),
             id,
@@ -192,6 +193,7 @@ impl Daemon {
         let progress = ProgressParams {
             project: p.project.clone(),
             id: p.id.clone(),
+            order: None,
         };
         if !self.names_project(&p.project) {
             return Err(RpcError::forbidden("work belongs to another Project"));

@@ -89,7 +89,11 @@ impl Evidence {
         daemon::poll_until("arrival observations", async || {
             let progress = self
                 .client
-                .request("message.progress", self.query())
+                .request("message.progress", {
+                    let mut query = self.query();
+                    query["order"] = true.into();
+                    query
+                })
                 .await
                 .unwrap();
             progress["results"]
@@ -104,6 +108,15 @@ impl Evidence {
 }
 
 impl Evidence {
+    pub fn instruction(&self, progress: &Value) -> Value {
+        progress["instructions"]["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["revision"] == self.report["instruction_revision"])
+            .unwrap()
+            .clone()
+    }
     pub async fn reconcile(&self) -> Value {
         self.client
             .request("message.reconcileWork", self.query())

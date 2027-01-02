@@ -275,6 +275,7 @@ pub(crate) struct Supervisor<R: Runtime> {
     retry: Option<Instant>,
     connecting: Option<Connecting>,
     ending: Option<oneshot::Receiver<()>>,
+    silenced: Option<(&'static str, &'static str)>,
 }
 
 impl<R: Runtime> Supervisor<R> {
@@ -301,6 +302,7 @@ impl<R: Runtime> Supervisor<R> {
             retry: None,
             connecting: None,
             ending: None,
+            silenced: None,
         }
     }
 
@@ -399,6 +401,7 @@ impl<R: Runtime> Supervisor<R> {
                     && open.run == run
                 {
                     open.kill().await;
+                    self.silenced = Some(("did not answer daemon.ping", "daemon.ping"));
                     self.fail_run(
                         run,
                         DaemonExited {
@@ -448,6 +451,19 @@ impl<R: Runtime> Supervisor<R> {
 
     fn started(&mut self, result: Result<(Started, u64), RpcError>) -> ControlFlow<()> {
         let first = std::mem::replace(&mut self.first, false);
+        if let Some((reason, step)) = self.silenced.take() {
+            match &result {
+                Ok((started, _)) => log::warn!(
+                    target: "roundup::shell",
+                    "ended a Daemon: {reason}; last step {step}; replacement pid {}",
+                    started.child.id().map_or_else(|| "unknown".to_owned(), |pid| pid.to_string())
+                ),
+                Err(_) => log::warn!(
+                    target: "roundup::shell",
+                    "ended a Daemon: {reason}; last step {step}; no replacement started"
+                ),
+            }
+        }
         match result {
             Ok((started, run)) => {
                 let recovering = self.waiters.is_empty();
@@ -559,12 +575,18 @@ impl<R: Runtime> Supervisor<R> {
     ) {
         match result {
             Ok(Ok(Ok(()))) => {}
-            Ok(Ok(Err(err))) => self.fail_run(run, because(err.message)),
+            Ok(Ok(Err(err))) => {
+                self.silenced = Some(("connection failed", "connect"));
+                self.fail_run(run, because(err.message))
+            }
             Ok(Err(_)) => {}
-            Err(_) => self.fail_run(
-                run,
-                because("Daemon connection did not become ready".to_owned()),
-            ),
+            Err(_) => {
+                self.silenced = Some(("connection did not become ready", "connect"));
+                self.fail_run(
+                    run,
+                    because("Daemon connection did not become ready".to_owned()),
+                )
+            }
         }
     }
 

@@ -22,6 +22,8 @@ use rpc::Client;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::{net::UnixListener, process::Child, sync::mpsc};
+#[path = "mcp/ax13312b_spawn_result.rs"]
+mod ax13312b_spawn_result;
 #[path = "mcp/byte_exact.rs"]
 mod byte_exact;
 #[path = "mcp/channel_up.rs"]

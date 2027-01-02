@@ -267,12 +267,13 @@ async fn m16_real_claude_runs_tests_with_bash_without_a_run() {
         .await
         .unwrap();
     let model = project.model.as_ref().unwrap();
-    let spawned: contracts::agent::RailNode = serde_json::from_str(
+    let spawned: Value = serde_json::from_str(
         model.tool_result("toolu_m16_spawn").await["content"]
             .as_str()
             .unwrap(),
     )
     .unwrap();
+    let spawned_id = spawned["id"].as_str().unwrap().to_owned();
     let owned = |terminals: &Value, owner: &str| {
         terminals
             .as_array()
@@ -283,13 +284,13 @@ async fn m16_real_claude_runs_tests_with_bash_without_a_run() {
     };
     let before = owned(
         &client.request("terminal.list", Value::Null).await.unwrap(),
-        &spawned.id,
+        &spawned_id,
     );
     let result = model.tool_result("toolu_m16_bash").await;
     assert_eq!(result["is_error"], json!(null), "{result}");
     let after = owned(
         &client.request("terminal.list", Value::Null).await.unwrap(),
-        &spawned.id,
+        &spawned_id,
     );
     assert_eq!(after, before, "the child's Bash started no Terminal");
     model.assert_matched();
