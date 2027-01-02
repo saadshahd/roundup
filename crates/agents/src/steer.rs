@@ -478,7 +478,7 @@ impl Agents {
     pub async fn take_preface(&self, id: &str) -> Option<&'static str> {
         let key = id.to_owned();
         self.shared
-            .on_state(here!(), move |state| state.shared().take_preface(&key))
+            .on_state(here!(), move |state| state.take_preface(&key))
             .await
             .map(Preface::text)
     }
@@ -665,16 +665,6 @@ impl Shared {
             .await
     }
 
-    pub(super) fn take_preface(&self, id: &str) -> Option<Preface> {
-        self.runs().agent_mut(id)?.facts.preface.take()
-    }
-
-    pub(super) fn owe_preface(&self, id: &str, preface: Preface) {
-        if let Some(agent) = self.runs().agent_mut(id) {
-            agent.facts.preface = Some(preface);
-        }
-    }
-
     pub(super) async fn drop_slept_line(self: &Arc<Self>, id: &str) {
         let id = id.to_owned();
         self.on_state(here!(), move |state| {
@@ -783,7 +773,7 @@ impl Shared {
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
         let preface = if first.is_none() && record.is_none() && !verbatim {
             let target = id.to_owned();
-            self.on_state(here!(), move |state| state.shared().take_preface(&target))
+            self.on_state(here!(), move |state| state.take_preface(&target))
                 .await
         } else {
             None
@@ -942,10 +932,8 @@ impl Shared {
         };
         if let (Some(preface), SteerError::Refused(_)) = (preface, &failure) {
             let target = id.to_owned();
-            self.on_state(here!(), move |state| {
-                state.shared().owe_preface(&target, preface)
-            })
-            .await;
+            self.on_state(here!(), move |state| state.owe_preface(&target, preface))
+                .await;
         }
         let name = self.name_of(id).await.unwrap_or(name);
         let ended = {
@@ -976,3 +964,15 @@ mod interrupt;
 
 #[cfg(test)]
 mod tests;
+
+impl crate::core::State<'_> {
+    pub(super) fn take_preface(&self, id: &str) -> Option<Preface> {
+        self.runs().agent_mut(id)?.facts.preface.take()
+    }
+
+    pub(super) fn owe_preface(&self, id: &str, preface: Preface) {
+        if let Some(agent) = self.runs().agent_mut(id) {
+            agent.facts.preface = Some(preface);
+        }
+    }
+}

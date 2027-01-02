@@ -51,9 +51,7 @@ impl Shared {
             if by_door {
                 let target = id.to_owned();
                 self.on_state(here!(), move |state| {
-                    state
-                        .shared()
-                        .owe_preface(&target, agent::Preface::DoorInterrupt);
+                    state.owe_preface(&target, agent::Preface::DoorInterrupt);
                 })
                 .await;
             }
