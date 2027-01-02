@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import type { ChangePart } from "@contracts/agent/ChangePart";
 import type { CompareTarget } from "@contracts/agent/CompareTarget";
@@ -119,6 +120,11 @@ type RecordReach = { repo: string; nameOf: (id: string) => string } | undefined;
 const sliceOf = (record: RecordReach, part: ChangePart | undefined) => part && record ? { repo: record.repo, before: part.before, after: part.after } : undefined;
 
 const slicesOf = (record: RecordReach, file: ChangedFile | undefined): readonly ChangePart[] => record ? file?.parts ?? [] : [];
+
+const Parts = (props: { record: NonNullable<RecordReach>; file: ChangedFile | undefined; reader: (part: ChangePart, at: () => number) => JSX.Element }) => <For each={slicesOf(props.record, props.file)}>{(part, at) => <>
+  <Show when={slicesOf(props.record, props.file).length > 1 ? part : undefined}>{each => <h3 class="module-part">{copy.partOf(each().agents.map((id: string) => props.record.nameOf(id)), each().checkout)}</h3>}</Show>
+  {props.reader(part, at)}
+</>}</For>;
 
 const expectedLines = (file: ChangedFile | undefined) => Math.min(40, 4 + (file?.counts ? file.counts.added + file.counts.removed : 8));
 
@@ -318,12 +324,7 @@ export const ModuleScroll = (props: { onCurrent: (path: string) => void; id: str
       return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() || drawn() ? undefined : { "min-block-size": `calc(var(--space-5) * ${expectedLines(fileOf(path))})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
         <Show when={fileOf(path)}>{file => <FileLine file={file()} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>
         <Show when={!folded()}>
-          <Show when={props.record} fallback={reader(undefined, () => 0)}>
-            <For each={slicesOf(props.record, fileOf(path))}>{(part, at) => <>
-              <Show when={slicesOf(props.record, fileOf(path)).length > 1 ? part : undefined}>{each => <h3 class="module-part">{copy.partOf(each().agents.map((id: string) => props.record?.nameOf(id) ?? id), each().checkout)}</h3>}</Show>
-              {reader(part, at)}
-            </>}</For>
-          </Show>
+          <Show when={props.record} fallback={reader(undefined, () => 0)}>{record => <Parts record={record()} file={fileOf(path)} reader={reader} />}</Show>
         </Show>
       </section>;
     }}</For>
