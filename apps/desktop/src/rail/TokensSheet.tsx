@@ -8,13 +8,9 @@ import { Dialog } from "../ui/Dialog";
 import { copy } from "./copy";
 import "../share/KnockSheet.css";
 
-export const countOf = (tokens: number): string => {
-  if (tokens >= 1_000_000) return `${+(tokens / 1_000_000).toFixed(1)}M`;
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
-  if (tokens >= 1_000) return `${+(tokens / 1_000).toFixed(tokens < 10_000 ? 1 : 0)}k`;
-
-  return String(tokens);
-};
+export const countOf = (tokens: number): string => compact.format(tokens);
 
 const amount = (tokens: number | null, atLeast = false): string =>
   tokens === null ? copy.tokensUnknown : atLeast ? copy.tokensAtLeast(countOf(tokens)) : countOf(tokens);
