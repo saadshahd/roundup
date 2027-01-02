@@ -36,3 +36,9 @@ pub(super) enum SideChannel {
     Open,
     Tripped,
 }
+
+#[derive(PartialEq, Eq)]
+pub(super) enum Turns {
+    Unprompted,
+    Prompted,
+}

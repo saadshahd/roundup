@@ -244,6 +244,48 @@ async fn tg18_a_prompt_cut_off_mid_typing_is_submitted_and_its_retry_types_nothi
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn tg18_the_same_words_a_minute_after_the_restart_are_a_new_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = Actor::user();
+    let (messages, ..) = open(dir.path());
+    messages
+        .record_typed_prompt(&user, "m", "go on")
+        .await
+        .unwrap();
+    drop(messages);
+    let (messages, ..) = open(dir.path());
+    tokio::time::advance(crate::submitted::RETRY).await;
+    assert!(
+        messages
+            .recovered_prompt(&user, "m", "go on")
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn tg19_a_sent_message_is_not_refused_when_its_touch_cannot_be_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, ..) = open(dir.path());
+    let touches = provenance::Touches::open(dir.path()).unwrap();
+    storage::connect(dir.path())
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER full BEFORE INSERT ON touches
+             BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END",
+        )
+        .unwrap();
+    let ctx = Ctx {
+        actor: Actor::user(),
+        bus: Bus::new(),
+        touches: Arc::new(touches),
+    };
+    let sent = json!({"to": "m", "kind": "note", "body": "go on"});
+    messages.call(&ctx, "message.send", sent).await.unwrap();
+    assert_eq!(messages.thread("m").unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn eo1d_a_receipt_read_after_the_attempt_ended_stops_the_next_write() {
     let dir = tempfile::tempdir().unwrap();

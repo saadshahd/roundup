@@ -6,6 +6,8 @@ fn entry() -> DigestEntry {
     DigestEntry {
         name: "child".into(),
         kind: contracts::Kind::Working,
+        earlier: Vec::new(),
+        answered: false,
         last: "change".into(),
         todos: 2,
         link: None,
@@ -244,28 +246,120 @@ async fn b5640d_flush_preserves_lifecycle_and_retries() {
     );
 }
 
+fn answer(last: &str) -> DigestEntry {
+    DigestEntry {
+        last: last.into(),
+        answered: true,
+        ..entry()
+    }
+}
+
 #[tokio::test(start_paused = true)]
-async fn dtc2a_a_quiet_note_keeps_what_the_child_said_in_the_ones_it_replaces() {
+async fn dtc2a_waiting_quiet_notes_keep_every_answer_oldest_first() {
     let dir = tempfile::tempdir().unwrap();
     let (messages, _, _) = setup(dir.path());
-    for last in [
-        "The outer part is ready.",
-        "working",
-        "Done.",
-        "ended with no finding",
+    let told_again = DigestEntry {
+        answered: false,
+        ..answer("Half of it is ready.")
+    };
+    for entry in [
+        answer("The outer part is ready."),
+        entry(),
+        answer("Half of it is ready."),
+        told_again,
+        answer("Done."),
     ] {
-        let entry = DigestEntry {
-            last: last.into(),
-            ..entry()
-        };
         push(&messages.inner, "stopped", "child-id", &entry, false).await;
     }
     let ledger = messages.inner.pushes.lock().await;
-    let (body, _) = rollup_body(&ledger.metas["stopped"].waiting);
-    assert!(
-        body.contains(
-            "last: ended with no finding | before: Done. | before: The outer part is ready."
-        ),
-        "{body}"
+    let (body, _, full) = rollup_body(&ledger.metas["stopped"].waiting);
+    assert_eq!(
+        body,
+        "[digest] [5 updates kept back]\nchild is working\n  answer: The outer part is ready.\n  \
+         answer: Half of it is ready.\n  last: Done.\n  open todos: 2"
     );
+    assert_eq!(full, None);
+}
+
+fn stored(id: u32, entry: &DigestEntry) -> (Message, Payload) {
+    let message = Message {
+        id,
+        from: Actor::daemon(),
+        to: "m".into(),
+        kind: MessageKind::Note,
+        body: push_body(entry),
+        reply_to: None,
+        status: MessageStatus::Pending,
+        reason: None,
+        waiting: None,
+        resent: false,
+        at: 0,
+    };
+    let payload = Payload::Digest {
+        entries: vec![entry.clone()],
+        stands_for: 1,
+        as_of: Vec::new(),
+    };
+    (message, payload)
+}
+
+#[test]
+fn dtc2a_no_fold_of_stored_notes_loses_an_answer() {
+    let older = stored(1, &answer("The outer part is ready."));
+    let newer = stored(2, &answer("Done."));
+    let lines = "\n  answer: The outer part is ready.\n  last: Done.\n";
+
+    let (body, payload) = folded(&answer("Done."), 2, std::slice::from_ref(&older));
+    assert!(body.contains(lines), "{body}");
+    assert!(payload.is_plain_push(&body));
+    let (body, _) = merged((&older.0, &older.1), (&newer.0, &newer.1));
+    assert!(body.contains(lines), "{body}");
+
+    let payloads = Payloads(HashMap::from([(1, older.1), (2, newer.1)]));
+    assert_eq!(
+        bodies_of(&[older.0, newer.0.clone()], &payloads),
+        [
+            "[digest] child\n  answer: The outer part is ready.".to_owned(),
+            newer.0.body
+        ]
+    );
+}
+
+#[test]
+fn dtc2a_a_long_plain_push_names_the_notes_it_was_cut_from() {
+    let mut long = answer("Done.");
+    long.earlier = (0..60)
+        .map(|n| format!("{n:03} {}", "x".repeat(100)))
+        .collect();
+    let (body, payload) = folded(&answer("New."), 61, &[stored(7, &long)]);
+    assert!(body.len() <= ROLLUP_BYTES, "{}", body.len());
+    assert!(body.starts_with("[digest] [61 earlier updates: #7]\nchild is working\n  answer: 0"));
+    assert!(body.contains("\n  answer: Done.\n  last: New.\n"), "{body}");
+    assert_eq!(payload.weight(), 61);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dtc2a_what_a_rollup_cuts_can_be_read_in_full() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, rail, _) = setup(dir.path());
+    lock(&rail.nodes).extend([live("door"), live("child-id")]);
+    for n in 0..60 {
+        let entry = answer(&format!("{n:03} {}", "x".repeat(100)));
+        push(&messages.inner, "door", "child-id", &entry, false).await;
+    }
+    push(&messages.inner, "door", "child-id", &answer("Done."), true).await;
+    let store = lock(&messages.inner.store);
+    let all = store.list().unwrap();
+    let [full, sent] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+    assert!(sent.body.len() <= ROLLUP_BYTES, "{}", sent.body.len());
+    assert!(!sent.body.contains("answer: 000 "));
+    assert!(sent.body.contains("\n  last: Done.\n"));
+    assert!(
+        sent.body
+            .ends_with(&format!("\n[in full: message_get #{}]", full.id))
+    );
+    assert!(full.body.contains("\n  answer: 000 "));
+    assert_eq!((full.status, &full.to), (MessageStatus::Dropped, &sent.to));
 }

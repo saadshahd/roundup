@@ -22,6 +22,8 @@ pub(super) fn entry(name: &str, todos: u32) -> DigestEntry {
     DigestEntry {
         name: name.into(),
         kind: Kind::Working,
+        earlier: Vec::new(),
+        answered: false,
         last: "x".into(),
         todos,
         link: None,
@@ -193,7 +195,7 @@ async fn b22_a_rollup_names_eight_children_and_the_rest_in_one_line_cut_at_512_b
     let kept = h.pl(&sent).entries().to_vec();
     assert_eq!(kept.len(), 8);
     assert!(kept[0].name.starts_with("child-29-"));
-    let more = lines[lines.len() - 1];
+    let more = lines[lines.len() - 2];
     assert!(more.starts_with("[+22 more: child-21-"), "{more}");
     assert!(more.len() <= 512 && more.ends_with("[cut]"), "{more}");
 }
@@ -536,7 +538,7 @@ async fn b34_an_attention_note_takes_the_older_waiting_entry_of_its_child() {
     let h = Pushes::new(dir.path());
     h.push_digest("top", "c", &entry("c", 1), false).await;
     h.messages
-        .note_attention("top", &entry("c", 2))
+        .note_attention("top", "c", &entry("c", 2))
         .await
         .unwrap();
     h.at(60_000).await;
@@ -807,6 +809,8 @@ fn end_entry(name: &str) -> DigestEntry {
     DigestEntry {
         name: name.into(),
         kind: Kind::Done,
+        earlier: Vec::new(),
+        answered: false,
         last: format!("{}[cut]", "s".repeat(595)),
         todos: 0,
         link: None,
@@ -979,6 +983,7 @@ async fn rs9995a_a_full_receiver_refuses_with_its_name_and_status() {
     assert!(refused.message.contains("32 of 32 pending Messages"));
 }
 
+mod at_once_tests;
 mod hb1_tests;
 mod oap9_tests;
 

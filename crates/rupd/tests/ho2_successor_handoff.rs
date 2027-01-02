@@ -50,6 +50,18 @@ async fn pend(run: &Run, kind: &str, body: &str) -> u64 {
     sent["id"].as_u64().unwrap()
 }
 
+async fn first_order(run: &Run, agent: &str) -> Value {
+    let to = json!({"to": agent});
+    let mut look = tokio::time::interval(std::time::Duration::from_millis(20));
+    loop {
+        let listed = run.user.request("message.list", &to).await.unwrap();
+        if let Some(message) = listed.get(0) {
+            return message.clone();
+        }
+        look.tick().await;
+    }
+}
+
 async fn end_with_note(run: &Run) {
     run.user
         .request("agent.stop", json!({"id": run.child}))
@@ -112,6 +124,22 @@ async fn ho2_only_undelivered_messages_are_carried_once_in_id_order() {
         .request("agent.pickUp", json!({"id": run.child}))
         .await;
     assert!(again.is_err());
+}
+
+#[tokio::test]
+async fn ho2a_an_unread_first_order_is_the_successors_order_and_no_reply() {
+    let mut run = Run::start().await;
+    let delay = run.dir.path().join("session-start-delay");
+    std::fs::write(&delay, "60").unwrap();
+    worker(&mut run).await;
+    assert_eq!(first_order(&run, &run.child).await["status"], "pending");
+    pend(&run, "note", "Use the blue picker").await;
+    end_with_note(&run).await;
+    std::fs::remove_file(delay).unwrap();
+    let b = pick_up(&run).await;
+    let read = first_order(&run, &b).await["body"].to_string();
+    assert_eq!(read.matches("migrate the data").count(), 1, "{read}");
+    assert_eq!(read.matches("Use the blue picker").count(), 1, "{read}");
 }
 
 #[tokio::test]

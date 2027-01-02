@@ -539,7 +539,7 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
         .expect("hook trust override");
     assert!(trust.contains(&format!(
         "\"/<session-flags>/config.toml:user_prompt_submit:0:0\"={{trusted_hash=\"{}\"}}",
-        hook_hash("user_prompt_submit", &expected_value)
+        hook_hash("user_prompt_submit", &expected_value, 5)
     )));
 }
 
@@ -548,7 +548,7 @@ fn a9254b_the_trusted_hash_is_the_one_codex_computes() {
     let command =
         serde_json::to_string("/opt/roundup/rup signal \"$ROUNDUP_AGENT_ID\"; echo '{}'").unwrap();
     assert_eq!(
-        hook_hash("user_prompt_submit", &command),
+        hook_hash("user_prompt_submit", &command, 5),
         "sha256:c6f0ef996428489ee31065828e259adafe57dfea1c1d5b86b9753cf7cde2b8f6"
     );
 }
@@ -814,7 +814,7 @@ fn scw3_the_launch_hooks_pre_and_post_tool_use_and_trusts_them() {
         assert!(hook.contains(&format!("command={command}")));
         assert!(trust.contains(&format!(
             "\"/<session-flags>/config.toml:{name}:0:0\"={{trusted_hash=\"{}\"}}",
-            hook_hash(name, command)
+            hook_hash(name, command, 5)
         )));
     }
 }

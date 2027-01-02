@@ -484,6 +484,7 @@ impl Agents {
 
 mod dispatch;
 mod door;
+mod durable;
 mod later;
 mod project_settings;
 mod regenerate;
@@ -570,7 +571,7 @@ pub use events::{InboxObserver, PromptObserver};
 use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
 pub use first_prompt::StallObserver;
 use rail_view::{agent_lock, cut_title, valid_explicit_order};
-use registration::{hold, save_signal_conversation};
+use registration::{hold, save_late_conversation, save_signal_conversation};
 use resume::{Abandoned, Resumption};
 use spawn::{Attach, Launch, Origin};
 use worktree_wiring::report_undo;

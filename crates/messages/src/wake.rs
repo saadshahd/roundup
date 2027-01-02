@@ -286,28 +286,43 @@ impl Messages {
         lock(&self.inner.store).ended_asks()
     }
 
-    pub async fn note_attention(&self, parent: &str, entry: &DigestEntry) -> Result<(), Error> {
+    pub async fn note_attention(
+        &self,
+        parent: &str,
+        child: &str,
+        entry: &DigestEntry,
+    ) -> Result<(), Error> {
         let ctx = Ctx {
             actor: Actor::daemon(),
             bus: self.inner.bus.clone(),
             touches: std::sync::Arc::clone(&self.inner.touches),
         };
-        let stands_for = 1 + crate::pushes::take_waiting(&self.inner, parent, &entry.name).await;
-        let params = SendParams {
-            to: parent.to_owned(),
-            kind: MessageKind::Note,
-            body: crate::pushes::counted(&crate::digest::push_body(entry), stands_for),
-            reply_to: None,
-            urgent: None,
-        };
-        let payload = Payload::Digest {
+        let (entry, stands_for) = crate::pushes::take_waiting(&self.inner, parent, entry).await;
+        let mut body = crate::pushes::counted(&crate::digest::push_body(&entry), stands_for);
+        let mut payload = Payload::Digest {
             entries: vec![entry.clone()],
             stands_for,
             as_of: Vec::new(),
         };
-        self.send_message(&ctx, params, false, payload)
-            .await
-            .map(drop)
+        if body.len() > crate::pushes::ROLLUP_BYTES {
+            let alone = [(child.to_owned(), entry.clone(), stands_for)];
+            let rollup = crate::pushes::rollup_body(&alone);
+            (body, payload) = crate::pushes::kept_in_full(&self.inner, parent, rollup)?;
+        }
+        let params = SendParams {
+            to: parent.to_owned(),
+            kind: MessageKind::Note,
+            body,
+            reply_to: None,
+            urgent: None,
+        };
+        let sent = self.send_message(&ctx, params, false, payload).await;
+        if sent.is_err() {
+            for _ in 0..stands_for {
+                crate::pushes::push(&self.inner, parent, child, &entry, true).await;
+            }
+        }
+        sent.map(drop)
     }
 
     pub(crate) fn end_inside(
@@ -486,6 +501,8 @@ mod tests {
             DigestEntry {
                 name: "alpha".into(),
                 kind: Kind::Working,
+                earlier: Vec::new(),
+                answered: false,
                 last: "building".into(),
                 todos: 0,
                 link: None,

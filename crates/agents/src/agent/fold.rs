@@ -86,6 +86,7 @@ pub(crate) fn decide(
         effects.push(Effect::UserSubmitted);
     }
     if facts.prompt {
+        run.note_prompted();
         effects.push(Effect::SubmitSteer);
     } else if facts.over {
         run.finish_waits();

@@ -2,6 +2,7 @@ use super::user_moo;
 use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
+use crate::hooks::{LIMIT, TURN_END_LIMIT};
 use crate::id::AgentId;
 use crate::launch_files::{
     Bin, Start, discard_dir, is_symlink, replace_file, replace_text, version_output,
@@ -289,13 +290,13 @@ pub(super) fn plugin_script(
          let last;\n\
          let session;\n\
          let answered;\n\
-         const signal = (payload) => {{\n\
+         const signal = (payload, limit = {LIMIT}) => {{\n\
          \x20 try {{\n\
          \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
          \x20     input: JSON.stringify(payload),\n\
          \x20     env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
          \x20     stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
-         \x20     timeout: 5000,\n\
+         \x20     timeout: limit * 1000,\n\
          \x20   }});\n\
          \x20 }} catch {{}}\n\
          }};\n\
@@ -336,7 +337,7 @@ pub(super) fn plugin_script(
          \x20   const text = answer.parts.filter((part) => part.type === \"text\").map((part) => part.text).join(\"\\n\");\n\
          \x20   if (!text) return;\n\
          \x20   answered = answer.id;\n\
-         \x20   signal({{ type: \"session.idle\", sessionID, text }});\n\
+         \x20   signal({{ type: \"session.idle\", sessionID, text }}, {TURN_END_LIMIT});\n\
          \x20 }} catch {{}}\n\
          }};\n\
          const listen = (ctx) => {{\n\
