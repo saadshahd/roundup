@@ -1,6 +1,8 @@
 use sim_page::Page;
+use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::io::{self, Error};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, exit};
 use std::sync::atomic::Ordering::SeqCst;
@@ -15,6 +17,15 @@ const START: Duration = Duration::from_secs(30);
 pub(crate) const PLACE: &str = "/dev/shm";
 const WORLD_PRIORITY: i32 = 1;
 pub(crate) const PROGRAM_PRIORITY: i32 = 10;
+const MACHINE_FILES: [&str; 7] = [
+    "/usr/bin/git",
+    "/lib64/ld-linux-x86-64.so.2",
+    "/lib/x86_64-linux-gnu/libc.so.6",
+    "/lib/x86_64-linux-gnu/libgcc_s.so.1",
+    "/lib/x86_64-linux-gnu/libm.so.6",
+    "/lib/x86_64-linux-gnu/libpcre2-8.so.0",
+    "/lib/x86_64-linux-gnu/libz.so.1",
+];
 
 pub fn enter() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -117,14 +128,14 @@ fn set(path: &str, value: &str) -> io::Result<()> {
     std::fs::write(path, value)
 }
 
-fn mount(kind: &std::ffi::CStr, at: &std::ffi::CStr, flags: libc::c_ulong) -> io::Result<()> {
+fn mount(from: &CStr, at: &CStr, flags: libc::c_ulong, options: &CStr) -> io::Result<()> {
     check(unsafe {
         libc::mount(
-            kind.as_ptr(),
+            from.as_ptr(),
             at.as_ptr(),
-            kind.as_ptr(),
+            from.as_ptr(),
             flags,
-            std::ptr::null(),
+            options.as_ptr().cast(),
         )
     })
 }
@@ -137,7 +148,24 @@ pub(crate) fn begin() -> io::Result<()> {
 
 fn fresh_place() -> io::Result<()> {
     unsafe { libc::umount2(c"/dev/shm".as_ptr(), libc::MNT_DETACH) };
-    mount(c"tmpfs", c"/dev/shm", libc::MS_NOSUID | libc::MS_NODEV)
+    let flags = libc::MS_NOSUID | libc::MS_NODEV;
+    mount(c"tmpfs", c"/dev/shm", flags, c"noswap")
+}
+
+fn own_files() -> io::Result<()> {
+    for (index, file) in MACHINE_FILES.iter().enumerate() {
+        let Ok(file) = std::fs::canonicalize(file) else {
+            continue;
+        };
+        let copy = format!("/dev/shm/{index}");
+        std::fs::copy(&file, &copy)?;
+        let (copy, file) = (
+            CString::new(copy)?,
+            CString::new(file.into_os_string().into_vec())?,
+        );
+        mount(&copy, &file, libc::MS_BIND, c"")?;
+    }
+    Ok(())
 }
 
 fn between(mut command: Command) -> i32 {
@@ -152,7 +180,8 @@ fn between(mut command: Command) -> i32 {
     };
     check(private)
         .and_then(|()| fresh_place())
-        .and_then(|()| mount(c"tmpfs", c"/sys", libc::MS_RDONLY))
+        .and_then(|()| own_files())
+        .and_then(|()| mount(c"tmpfs", c"/sys", libc::MS_RDONLY, c""))
         .unwrap_or_else(|error| fail("cannot mount the world's place", &error));
     check(unsafe { libc::unshare(libc::CLONE_NEWPID) })
         .unwrap_or_else(|error| fail("cannot make a process namespace", &error));
@@ -270,7 +299,7 @@ fn priority(policy: i32, level: i32) -> io::Result<()> {
 
 fn settle_in() -> io::Result<()> {
     assert_eq!(std::process::id(), 1, "the world runs as process 1");
-    mount(c"proc", c"/proc", 0)?;
+    mount(c"proc", c"/proc", 0, c"")?;
     unsafe {
         let socket = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
         check(socket)?;

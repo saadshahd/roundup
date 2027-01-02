@@ -3,7 +3,7 @@
 use sim::{Action, Class, Config, Event, Plan, World, faults, isolate, when};
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::fs::FileExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{ExitStatus, Stdio};
@@ -374,6 +374,17 @@ fn sim12_the_kernel_leaves_the_memory_of_a_program_in_place() {
     let after = frames();
     let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert_eq!(moved, 0, "pages that the kernel moved");
+}
+
+#[test]
+fn sim12_a_world_shares_no_common_program_file_with_the_machine() {
+    if !isolate::enter_test("sim12_a_world_shares_no_common_program_file_with_the_machine") {
+        return;
+    }
+    let machine = fs::metadata("/usr").unwrap().dev();
+    for file in ["/usr/bin/git", "/lib/x86_64-linux-gnu/libc.so.6"] {
+        assert_ne!(fs::metadata(file).unwrap().dev(), machine, "{file}");
+    }
 }
 
 #[test]

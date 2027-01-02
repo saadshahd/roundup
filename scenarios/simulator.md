@@ -26,7 +26,7 @@ roundup's real programs run in a simulated world: its clock moves only when ever
 
 **SIM11 no program lives in real time.** Given a program that starts without the shim, the run ends and names it.
 
-**SIM12 an idle Daemon does the same twice.** Given the real `rupd` on an empty Project, two runs of 1 hour with one seed have the same hash and the same number of effects. A run that had to read from the machine's disk does not count and is made again, at most four times. The kernel moves no memory of a program in a world, and a program that crashes there waits for no core dump.
+**SIM12 an idle Daemon does the same twice.** Given the real `rupd` on an empty Project, two runs of 1 hour with one seed have the same hash and the same number of effects. A run that had to read from the machine's disk does not count and is made again, at most four times. The kernel moves no memory of a program in a world, a world has its own copies of `git` and the system libraries, and a program that crashes there waits for no core dump.
 
 **SIM13 a Daemon starts again after a fault in its start.** Given a kill before or half way through an effect, a power loss after one, or a full disk from one on, at places spread over the start of the real `rupd`, the next start answers a call within 2 minutes.
 
