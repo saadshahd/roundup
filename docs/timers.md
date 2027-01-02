@@ -36,6 +36,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/door.rs` | scan interval | none: a scan of the machine has no event |
 | `crates/agents/src/ending.rs` | one press gap; 10 to 20 ms checks | none: the gap is the delay |
 | `crates/agents/src/events.rs` | one `channel_deadline` per Attempt | none: the deadline is the signal |
+| `crates/agents/src/events/poll.rs` | the reads `events.rs` asks for: 500 ms while an Agent shows its start screen, 2 s while a Codex subagent is open, 500 ms while a Codex command is open | none: a screen and a log that another program writes give no event |
 | `crates/agents/src/owners.rs` | one `channel_deadline` per owner | none: the deadline is the signal |
 | `crates/agents/src/order_retry.rs` | one `order_pause` between tries of a first prompt's inbox write | none: the pause is the back-off |
 | `crates/agents/src/first_prompt.rs` | one first-prompt bound per Attempt; 1 s Daemon-clock read while it runs | none: the bound is the signal, and a clock jump (a sleeping Mac) has no event |
