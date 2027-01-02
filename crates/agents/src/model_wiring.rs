@@ -311,27 +311,37 @@ impl Agents {
         limits::global().refresh_all();
     }
 
-    pub fn working(&self) -> bool {
+    pub async fn working(&self) -> bool {
         self.shared
-            .runs()
-            .values()
-            .any(|agent| matches!(&agent.slot, Slot::Running(run) if !run.ended()))
+            .on_state(here!(), |state| {
+                state
+                    .runs()
+                    .values()
+                    .any(|agent| matches!(&agent.slot, Slot::Running(run) if !run.ended()))
+            })
+            .await
     }
 
-    pub fn note_spent(&self, id: &str, payload: &serde_json::Value) -> Option<i64> {
-        let node = self.shared.node(id).ok()?;
-        let (engine, model) = (node.engine()?, node.model()?);
-        if engine != opencode::engine().0 {
-            return None;
-        }
-        let spent = opencode::spent(payload, self.now())?;
-        let listed: Vec<String> = opencode::models().into_iter().map(|(id, _)| id).collect();
-        let (until, models) = opencode::marked(&spent, &model, &listed);
-        let mut rail = self.shared.rail();
-        for model in &models {
-            rail.mark_exhausted(&engine, model, until).ok()?;
-        }
-        Some(until)
+    pub async fn note_spent(&self, id: &str, payload: &serde_json::Value) -> Option<i64> {
+        let (id, payload, now) = (id.to_owned(), payload.clone(), self.now());
+        self.shared
+            .on_state(here!(), move |state| {
+                let node = state.shared().node(&id).ok()?;
+                let (engine, model) = (node.engine()?, node.model()?);
+                if engine != opencode::engine().0 {
+                    return None;
+                }
+                let spent = opencode::spent(&payload, now)?;
+                let listed: Vec<String> =
+                    opencode::models().into_iter().map(|(id, _)| id).collect();
+                let (until, models) = opencode::marked(&spent, &model, &listed);
+                let mut rail = state.rail();
+                for model in &models {
+                    rail.mark_exhausted(&engine, model, until).ok()?;
+                }
+                Some(until)
+            })
+            .await
     }
 }
 
