@@ -110,6 +110,7 @@ impl Messages {
             && !uses_inbox
             && node.terminal_id().is_none()
             && ended(node)
+            && !delivery::resumable(node)
         {
             return Err(Error::conflict(format!(
                 "{} cannot receive a Message: no Terminal is attached",

@@ -378,6 +378,10 @@ fn stopped(node: &RailNode) -> bool {
         })
 }
 
+pub(super) fn resumable(node: &RailNode) -> bool {
+    stopped(node) && node.can_resume() && node.kind() == contracts::agent::NodeKind::Agent
+}
+
 fn finished(node: &RailNode) -> bool {
     node.status().is_some_and(|s| s.kind == Kind::Done) || stopped(node)
 }

@@ -800,3 +800,106 @@ async fn b11558_a_message_to_an_agent_without_a_terminal_waits() {
     assert_eq!(gone, [(MessageStatus::Dropped, Some(Reason::ReceiverGone))]);
     assert_eq!(h.inbox.written().len(), 2);
 }
+
+fn stopped_node(id: &str, resumable: bool, kind: Kind) -> RailNode {
+    edit(at(agent_node(id, kind), "1", "1"), |door| {
+        door.terminal_id = None;
+        door.can_resume = resumable;
+        door.status.as_mut().unwrap().label = contracts::agent::STOPPED_LABEL.into();
+    })
+}
+
+fn without_inbox(dir: &std::path::Path, nodes: Vec<RailNode>) -> Messages {
+    let messages = Messages::open(dir, Bus::new(), FakeRail::new(nodes)).unwrap();
+    messages.set_inbox(Arc::new(NoInbox));
+    messages
+}
+
+async fn send_to(messages: &Messages, to: &str) -> Result<Value, RpcError> {
+    let ctx = Ctx {
+        actor: agent("a"),
+        bus: Bus::new(),
+        touches: Arc::new(Touches::in_memory().unwrap()),
+    };
+    let params = json!({"to": to, "kind": "note", "body": "nine fixes"});
+    messages.call(&ctx, "message.send", params).await
+}
+
+#[tokio::test]
+async fn b13608_a_message_to_a_stopped_resumable_agent_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let messages = without_inbox(dir.path(), vec![stopped_node("b", true, Kind::Idle)]);
+    let sent = send_to(&messages, "b").await.unwrap();
+    assert_eq!(sent["status"], "pending");
+    assert_eq!(sent["waiting"], crate::failure::RECEIVER_STOPPED);
+
+    let dir = tempfile::tempdir().unwrap();
+    let rail = FakeRail::new(vec![stopped_node("b", true, Kind::Idle)]);
+    let h = Harness::open(dir.path(), rail.clone(), true);
+    h.messages.listen();
+    let mut completed = h.messages.inner.completed.subscribe();
+    while completed.recv().await.unwrap() != "initial" {}
+    let sent = h
+        .call_as(
+            agent("a"),
+            "message.send",
+            json!({"to": "b", "kind": "note", "body": "nine fixes"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sent["status"], "pending");
+    assert_eq!(h.inbox.typed(), Vec::<(String, String)>::new());
+
+    *rail.0.lock().unwrap() = vec![edit(at(agent_node("b", Kind::Idle), "1", "2"), |door| {
+        door.terminal_id = Some("terminal-b".into());
+    })];
+    let mut completed = h.messages.inner.completed.subscribe();
+    h.bus.emit(
+        Actor::daemon(),
+        EventData::AgentStatus(Box::new(contracts::agent::StatusEvent {
+            end: None,
+            ended: false,
+            id: "b".into(),
+            attempt: contracts::agent::Ordinal::parse("1").unwrap(),
+            status_revision: contracts::agent::Ordinal::parse("2").unwrap(),
+            status: Status {
+                kind: Kind::Idle,
+                label: "test".into(),
+                since: 0,
+                finished: "0".into(),
+                waiting: None,
+            },
+        })),
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while completed.recv().await.unwrap() != "on_status" {}
+    })
+    .await
+    .expect("status reconciliation completed");
+    assert_eq!(h.inbox.typed(), [("b".to_owned(), "nine fixes".to_owned())]);
+}
+
+#[tokio::test]
+async fn b13608_a_message_to_an_agent_that_cannot_resume_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut unlabelled = stopped_node("d", true, Kind::Done);
+    unlabelled
+        .door_mut()
+        .unwrap()
+        .status
+        .as_mut()
+        .unwrap()
+        .label = "finished".into();
+    let messages = without_inbox(
+        dir.path(),
+        vec![stopped_node("c", false, Kind::Idle), unlabelled],
+    );
+    for to in ["c", "d"] {
+        let err = send_to(&messages, to).await.unwrap_err();
+        assert_eq!(
+            err.message,
+            format!("{to} cannot receive a Message: no Terminal is attached")
+        );
+        assert!(messages.thread(to).unwrap().is_empty());
+    }
+}

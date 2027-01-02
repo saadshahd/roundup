@@ -420,14 +420,20 @@ async fn ay9_a_message_to_an_idle_agy_agent_is_typed_and_delivered() {
         node["terminal_id"].is_null().then_some(())
     })
     .await;
-    let err = client
+    let held = client
         .request(
             "message.send",
             json!({"to": id, "kind": "note", "body": "after stop"}),
         )
         .await
-        .unwrap_err();
-    assert!(err.message.contains("Terminal"), "{err}");
+        .unwrap();
+    assert_eq!(held["status"], "pending", "{held}");
+    assert!(
+        held["waiting"]
+            .as_str()
+            .is_some_and(|w| w.contains("stopped")),
+        "{held}"
+    );
 }
 
 #[tokio::test]
