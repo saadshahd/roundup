@@ -1,10 +1,12 @@
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import type { Accessor, Setter } from "solid-js";
 import type { OwnedGroup } from "@contracts/agent/OwnedGroup";
 import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import type { AppSeam } from "../app/seam";
 import type { Events } from "../app/events";
 import { failureOf } from "../app/failureOf";
+import type { RailNode } from "@contracts/agent/RailNode";
+import { descendantsOf, isWorkstream } from "../state/railTopology";
 
 export type Reach = { to: "tree" | "branch" } | { group: OwnedGroupKey };
 
@@ -27,7 +29,7 @@ export const watchTurns = (events: Events, id: string, on: { wrote: () => void; 
   else if (event.name === "agent.status" && event.data.id === id && TURN_ENDS.includes(event.data.status.kind)) on.ended();
 });
 
-export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Accessor<unknown>) => {
+export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Accessor<unknown>, nodes: () => readonly RailNode[] = () => []) => {
   type Cell = [Accessor<OwnedRead | undefined>, Setter<OwnedRead | undefined>];
 
   const reads = new Map<string, Cell>();
@@ -62,11 +64,26 @@ export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Acc
   };
 
   const wanted = new Map<string, number>();
+  const lineages = new Map<string, string>();
+
+  const recordOf = (id: string) => { const node = nodes().find(each => each.id === id);
+
+    return node !== undefined && isWorkstream(node); };
+
+  const lineageOf = (id: string) => descendantsOf(nodes(), id).map(node => `${node.id}>${node.parent}`).sort().join("\0");
+
+  const endsBelow = (id: string, child: string) => descendantsOf(nodes(), id).some(node => node.id === child);
 
   const stop = events.subscribe(event => {
+    if (event.name === "agent.status" && TURN_ENDS.includes(event.data.status.kind)) {
+      const child = event.data.id;
+
+      for (const id of wanted.keys()) if (recordOf(id) && endsBelow(id, child)) void refresh(id);
+    }
+
     if (event.name === "agent.toolCall" && event.data.call.state !== "running" && movesCheckout(event.data.call)) { if (wanted.has(event.data.id) || reads.has(event.data.id)) void refresh(event.data.id); }
     else if (event.name === "agent.toolCall" && (WRITING.has(event.data.call.tool) || PATHLESS.has(event.data.call.tool)) && event.data.call.state !== "running") { if (wanted.has(event.data.id)) void refresh(event.data.id); }
-    else if (event.name === "agent.status" && ["done", "idle", "error"].includes(event.data.status.kind) && wanted.has(event.data.id)) void refresh(event.data.id);
+    else if (event.name === "agent.status" && TURN_ENDS.includes(event.data.status.kind) && wanted.has(event.data.id) && !recordOf(event.data.id)) void refresh(event.data.id);
   });
 
   onCleanup(stop);
@@ -76,6 +93,15 @@ export const createOwnedChanges = (app: AppSeam, events: Events, daemonExit: Acc
     refresh,
     watch: (id: string) => {
       wanted.set(id, (wanted.get(id) ?? 0) + 1);
+
+      createEffect(() => recordOf(id) ? lineageOf(id) : undefined, lineage => {
+        if (lineage === undefined) return;
+        const known = lineages.get(id);
+
+        lineages.set(id, lineage);
+
+        if (known !== undefined && known !== lineage) void refresh(id);
+      });
 
       if (wanted.get(id) === 1) untrack(() => { if (cell(id)[0]() === undefined) void refresh(id); });
       onCleanup(() => { const left = (wanted.get(id) ?? 1) - 1;

@@ -1,13 +1,16 @@
 import { copy } from "./copy";
 import type { FileComparison } from "@contracts/agent/FileComparison";
 import type { CompareFileParams } from "@contracts/agent/CompareFileParams";
+import type { CompareRecord } from "@contracts/agent/CompareRecord";
 import type { CompareTarget } from "@contracts/agent/CompareTarget";
 import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import type { LineSelection } from "./lines";
 import { fileReadWhy } from "../app/refusalCopy";
 import { drawsLines, imageHidden, imageSides, imageSizes } from "./images";
 
-export const compareParams = (id: string, path: string, to: CompareTarget, group: OwnedGroupKey | undefined, from?: string | undefined): CompareFileParams => {
+export const compareParams = (id: string, path: string, to: CompareTarget, group: OwnedGroupKey | undefined, from?: string | undefined, record?: CompareRecord | undefined): CompareFileParams => {
+  if (record) return from ? { id, path, record, from } : { id, path, record };
+
   if (!group) return { id, path, to };
   const params: CompareFileParams = { id, path, group };
 
