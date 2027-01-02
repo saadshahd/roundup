@@ -20,6 +20,7 @@ import { KindGlyph } from "../ink/KindGlyph";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
 import { CHORDS, type ActionValue } from "../keys/chords";
+import { tokensKey } from "./tokensKey";
 import { captureActions, registerKeys } from "../keys/registry";
 import { Sortable, type SortableMove } from "../ui/sortable";
 import { keyMove, type DropRules, type RowKey, type TreeRow } from "../ui/treeDrop";
@@ -181,7 +182,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
-        { when: node.kind === "workstream" && clearDone.offered(node.id), id: "clear-done", label: copy.clearDone, run: () => clearDone.request(node.id) }, { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
+        { when: node.kind === "workstream" && clearDone.offered(node.id), id: "clear-done", label: copy.clearDone, run: () => clearDone.request(node.id) }, { when: node.kind === "workstream", id: "tokens", label: copy.tokensMenu, run: () => { setDialog({ kind: "tokens", id: node.id }); } }, { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
         { id: "folder", label: copy.openFolder, run: actions.folder },
         { id: "editor", label: copy.openInEditor, run: actions.editor },
         { when: actions.kind === "workstream", id: "add", label: copy.addMenu, children: [
@@ -590,6 +591,8 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     { action: CHORDS["rail.remove"], capture: () => ({ available: () => (selectedNodes().length > 0 || rail.nodes.some((node) => node.id === rail.selected())) && daemonExit() === null, invoke: () => removeSelected(false) }) },
   ]);
 
+  registerKeys({ kind: "leader" }, [tokensKey(rail, id => setDialog({ kind: "tokens", id }))]);
+
   const rename = (when?: (press: KeyboardEvent) => boolean) => ({ action: CHORDS["rail.rename"], ...when && { when }, capture: (focus: Element | null) => {
     const id = rowIdAt(focus, rail.selected());
 
@@ -599,14 +602,11 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   for (const element of [container, modesMount, laterMount]) registerKeys({ kind: "region", element }, [rename()]);
   registerKeys({ kind: "app" }, [rename(strandedRow), ...strandedRowKeys({ nodes: () => rail.nodes, ids: nodeIds, selected: rail.selected, collapsed: rail.collapsed, active: () => daemonExit() === null, toggle: rail.toggleCollapsed, go: next => { setSelected([next]); rail.select(next); focusRow(next); } })]);
 
-  createEffect(
-    rail.selected,
-    (id) => {
-      if (id === null || untrack(rail.restored)) return;
+  createEffect(rail.selected, (id) => {
+    if (id === null || untrack(rail.restored)) return;
 
-      queueMicrotask(() => rowElement(id)?.scrollIntoView({ block: "nearest" }));
-    },
-  );
+    queueMicrotask(() => rowElement(id)?.scrollIntoView({ block: "nearest" }));
+  });
 
   createEffect(regions, elements => elements.forEach(element => watchRegion(element, settleItems, () => ({ rows: treeRows(), ...dropRules }), moveTo, setFocused)));
 

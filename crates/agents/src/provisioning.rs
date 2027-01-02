@@ -18,11 +18,7 @@ impl Agents {
                     .rail()
                     .closed_recovery_ready(Some(crate::rail::agent_id(&key)?))?;
                 let on = state.rail().get_worktrees()?.on;
-                let prepared = if on {
-                    state.shared().prepared_mode()?
-                } else {
-                    None
-                };
+                let prepared = if on { state.prepared_mode()? } else { None };
                 Ok((on, prepared))
             })
             .await?;

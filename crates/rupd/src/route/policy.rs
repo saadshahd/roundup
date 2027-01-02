@@ -409,6 +409,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("rail.setLater", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.setSettled", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.startDoor", Policy { observes: true, ..PLAIN }),
+    ("rail.tokens", PLAIN),
     ("rail.tree", Policy { entry: Entry::Rail, ..PLAIN }),
     ("search.find", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("search.removedAgent", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
