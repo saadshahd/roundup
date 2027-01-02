@@ -430,6 +430,36 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn questions_from(
+        &self,
+        agent: &str,
+        last_only: bool,
+    ) -> Result<Vec<Message>, Error> {
+        let sql = if last_only {
+            "SELECT id, from_actor, to_id, kind, body, reply_to, status, reason, at
+             FROM messages INDEXED BY messages_sender_kind
+             WHERE json_extract(from_actor, '$.id') = ?1 AND kind = 'question' ORDER BY id DESC LIMIT 1"
+        } else {
+            "SELECT id, from_actor, to_id, kind, body, reply_to, status, reason, at
+             FROM messages INDEXED BY messages_sender_kind
+             WHERE json_extract(from_actor, '$.id') = ?1 AND kind = 'question' AND reply_to IS NULL ORDER BY id"
+        };
+        self.db
+            .prepare_cached(sql)
+            .and_then(|mut stmt| stmt.query_map(params![agent], row_to_message)?.collect())
+            .map_err(Error::internal)
+    }
+
+    pub(crate) fn replies_to(&self, id: u32) -> Result<Vec<Message>, Error> {
+        self.db
+            .prepare_cached(
+                "SELECT id, from_actor, to_id, kind, body, reply_to, status, reason, at
+                 FROM messages INDEXED BY messages_reply_to WHERE reply_to = ?1 ORDER BY id",
+            )
+            .and_then(|mut stmt| stmt.query_map(params![id], row_to_message)?.collect())
+            .map_err(Error::internal)
+    }
+
     pub(crate) fn pending_queue(&self, to: &str, before: Binding) -> Result<Vec<Message>, Error> {
         self.db
             .prepare(

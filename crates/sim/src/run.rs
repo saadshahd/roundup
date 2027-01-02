@@ -5,10 +5,11 @@ use crate::flow::Scenario;
 use crate::judge::{Finding, Shown, Verdict, judge, stuck};
 use crate::ledger::Answer;
 use crate::stage::{Late, Stage};
-use crate::town::{self, Town};
+use crate::town::{self, Habits, Town};
 use crate::trace::{Trace, order_name, plain};
 use crate::{Config, FaultId, Plan, World};
 use futures::executor::LocalPool;
+use futures::future::try_join_all;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::os::unix::fs::symlink;
@@ -26,6 +27,7 @@ pub struct Request {
     pub seed: u64,
     pub faults: Vec<Fault>,
     pub bin: Option<PathBuf>,
+    pub habits: bool,
 }
 
 impl Request {
@@ -37,6 +39,9 @@ impl Request {
         );
         for fault in &self.faults {
             line += &format!(" --at {} --fault {}", fault.at, fault.harm.name());
+        }
+        if self.habits {
+            line += " --habits";
         }
         if let Some(bin) = &self.bin {
             line += &format!(" --bin {}", bin.display());
@@ -73,8 +78,8 @@ fn furnish(world: &World, bin: &Path) {
     std::fs::write(sidecar.join("list.mjs"), "").expect("the script of roundup's Node");
 }
 
-fn found(root: &Path) -> PathBuf {
-    let project = root.join("home/shop");
+fn found(root: &Path, name: &str) -> PathBuf {
+    let project = root.join("home").join(name);
     std::fs::create_dir(&project).expect("the project");
     for args in [
         &["init", "-q", "-b", "main"][..],
@@ -122,7 +127,11 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
         .clone()
         .unwrap_or_else(|| own.parent().expect("a folder").to_owned());
     furnish(&world, &bin);
-    let project = found(&world.root());
+    let names = &["shop", "farm"][..request.scenario.projects()];
+    let projects: Vec<PathBuf> = names
+        .iter()
+        .map(|name| found(&world.root(), name))
+        .collect();
     world.faults().target("rupd");
     let arm = |fault: &Fault| {
         let (action, when) = fault.harm.plan();
@@ -141,23 +150,50 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
     let mut pool = LocalPool::new();
     let stage = Stage::new(world, &pool, request.seed);
     let trace: Rc<RefCell<Trace>> = Rc::default();
-    let app = App::new(&stage, &trace, project);
-    let town = Rc::new(Town::new(&stage, trace, app));
-    let towns = [Rc::clone(&town)];
+    let habits = if request.habits {
+        Habits {
+            slow_start: 15,
+            late_hook: 2,
+            dies_in_turn: 2,
+            failed_turn: 3,
+            compacts: 4,
+            refuses_resume: 5,
+            notes_run_prompt_hook: stage.chance(50),
+        }
+    } else {
+        Habits::default()
+    };
+    let mut projects = projects.into_iter();
+    let app = |project| App::new(&stage, &trace, project);
+    let first = app(projects.next().expect("a Project"));
+    let first = Town::new(&stage, Rc::clone(&trace), first, habits);
+    let others = projects.zip(1..).map(|(folder, project)| Town {
+        app: app(folder),
+        project,
+        ..first.clone()
+    });
+    let mut towns: Vec<Rc<Town>> = others.map(Rc::new).collect();
+    towns.insert(0, Rc::new(first));
     town::open(&towns);
-    town.app.open();
-    stage.play(fate::resume_ended(Rc::clone(&town)));
-    stage.play(fate::open_again(Rc::clone(&town)));
-    stage.play(fate::befall(towns.to_vec(), armed.clone()));
+    for town in &towns {
+        town.app.open();
+        stage.play(fate::resume_ended(Rc::clone(town)));
+        stage.play(fate::open_again(Rc::clone(town)));
+    }
+    stage.play(fate::befall(towns.clone(), armed.clone()));
     let story = {
-        let (town, scenario) = (Rc::clone(&town), request.scenario);
+        let towns = towns.clone();
+        let scenario = request.scenario;
         async move {
-            scenario.play(Rc::clone(&town)).await;
-            town.stage.after(REST).await;
-            let tree = town.app.ask("rail.tree", json!({})).await?;
-            let messages = town.app.ask("message.list", json!({})).await?;
-            let asks = town.app.ask("ask.list", json!({})).await?;
-            Ok::<_, String>((tree, messages, asks))
+            scenario.play(towns.clone()).await;
+            towns[0].stage.after(REST).await;
+            let shows = towns.iter().map(|town| async {
+                let tree = town.app.ask("rail.tree", json!({})).await?;
+                let messages = town.app.ask("message.list", json!({})).await?;
+                let asks = town.app.ask("ask.list", json!({})).await?;
+                Ok::<_, String>((tree, messages, asks))
+            });
+            try_join_all(shows).await
         }
     };
     let ended = stage.run(&mut pool, LIMIT, story);
@@ -166,17 +202,24 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
         tree: json!([]),
         messages: json!([]),
         asks: json!([]),
-        wall: town.wall(),
+        wall: towns[0].wall(),
     };
     match ended {
-        Ok(Ok((tree, messages, asks))) => {
-            town.learn(&tree);
-            if logs.is_some() {
-                eprintln!("{tree:#}\n{messages:#}");
+        Ok(Ok(shows)) => {
+            for (town, (tree, mut messages, mut asks)) in towns.iter().zip(shows) {
+                town.learn(&tree);
+                if logs.is_some() {
+                    eprintln!("{tree:#}\n{messages:#}");
+                }
+                for message in messages.as_array_mut().expect("a list of Messages") {
+                    message["project"] = town.project.into();
+                    push(&mut shown.messages, message.take());
+                }
+                for ask in asks.as_array_mut().expect("a list of Asks") {
+                    push(&mut shown.asks, ask.take());
+                }
+                push(&mut shown.tree, tree);
             }
-            shown.messages = messages;
-            shown.asks = asks;
-            push(&mut shown.tree, tree);
         }
         Ok(Err(why)) => violations.push(format!("roundup is not there at the end: {why}")),
         Err(Late) => violations.push(format!(
@@ -184,6 +227,7 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
             LIMIT.as_secs() / 3600
         )),
     }
+    let town = &towns[0];
     let ledger = town.ledger.borrow();
     let findings = judge(&ledger, &town.names.borrow(), &shown);
     for (id, (order, finding)) in ledger.orders.iter().zip(&findings).enumerate() {
@@ -238,7 +282,7 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
         }
     }
     let effects = world.faults().count();
-    let trace = trace_of(request, &town, &findings, &violations, &struck, effects);
+    let trace = trace_of(request, town, &findings, &violations, &struck, effects);
     Outcome {
         orders: ledger.orders.len(),
         effects,
@@ -326,7 +370,8 @@ fn trace_of(
             Some(Answer::Waiting) | None => "still waiting for an answer".to_owned(),
         };
         json!({
-            "id": order_name(id), "from": order.from, "to": order.to, "text": order.text, "accepted": order.accepted(),
+            "id": order_name(id), "from": order.from, "to": order.to, "kind": format!("{:?}", order.kind),
+            "text": order.text, "accepted": order.accepted(),
             "answer": answer, "reached": order.reached.iter().map(|reach| reach.at.as_millis() as u64).collect::<Vec<_>>(),
             "verdict": finding.verdict.word(), "note": finding.note,
         })

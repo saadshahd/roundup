@@ -581,3 +581,212 @@ fn fc8936a_rows_cover_ninety_percent_of_process_cpu() {
     assert!(covers_ninety_percent(&rows, 1100.0));
     assert!(!covers_ninety_percent(&rows, 1200.0));
 }
+
+mod rail_event_reads {
+    use std::path::Path;
+
+    use contracts::{Actor, ActorKind};
+    use rusqlite::{Connection, StatementStatus};
+
+    use crate::oc8734_tests::thread_cpu_nanos;
+
+    fn project_db(dir: &Path) -> Connection {
+        let mut found = Vec::new();
+        let mut dirs = vec![dir.to_path_buf()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_some_and(|e| e == "db") {
+                    found.push(path);
+                }
+            }
+        }
+        let path = found
+            .into_iter()
+            .find(|path| {
+                Connection::open(path).is_ok_and(|db| {
+                    db.query_row(
+                        "SELECT 1 FROM sqlite_schema WHERE name='messages'",
+                        [],
+                        |_| Ok(()),
+                    )
+                    .is_ok()
+                })
+            })
+            .unwrap();
+        let db = Connection::open(path).unwrap();
+        db.busy_timeout(std::time::Duration::from_secs(10)).unwrap();
+        db
+    }
+
+    fn agent(id: &str) -> String {
+        serde_json::to_string(&Actor {
+            kind: ActorKind::Agent,
+            id: id.into(),
+            parent: None,
+        })
+        .unwrap()
+    }
+
+    fn seed_messages(db: &Connection, count: usize) {
+        let from = agent("7");
+        db.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?1)
+             INSERT INTO messages(from_actor,to_id,kind,body,status,at)
+             SELECT ?2,'0','note','note '||i,'delivered',i FROM n",
+            rusqlite::params![count as i64, agent("8")],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO messages(from_actor,to_id,kind,body,status,at) VALUES (?1,'0','question','q','delivered',1)",
+            [from],
+        )
+        .unwrap();
+        let asked = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO messages(from_actor,to_id,kind,body,reply_to,status,at) VALUES (?1,'7','note','a',?2,'delivered',2)",
+            rusqlite::params![agent("0"), asked],
+        )
+        .unwrap();
+    }
+
+    fn seed_deliveries(db: &Connection, agents: usize, each: usize) {
+        db.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?1)
+             INSERT INTO instruction_revisions(agent,message,text) SELECT CAST(i AS TEXT),i,'t' FROM n",
+            [agents as i64],
+        )
+        .unwrap();
+        db.execute(
+            "WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM k WHERE i<?1)
+             INSERT INTO instruction_deliveries(revision,attempt,text,state,cause)
+             SELECT r.revision,'1','t',
+                    CASE WHEN k.i=?1 AND r.revision<=30 THEN 'refused' ELSE 'submitted' END,
+                    CASE WHEN k.i=?1 AND r.revision<=30 THEN 'why' END
+             FROM k, instruction_revisions r ORDER BY k.i, r.revision",
+            [each as i64],
+        )
+        .unwrap();
+    }
+
+    fn cost(mut run: impl FnMut()) -> u64 {
+        (0..5)
+            .map(|_| {
+                let before = thread_cpu_nanos();
+                for _ in 0..100 {
+                    run();
+                }
+                (thread_cpu_nanos() - before) / 100
+            })
+            .min()
+            .unwrap()
+    }
+
+    fn same_within_a_tenth(name: &str, small: u64, big: u64) {
+        assert!(
+            big * 10 <= small * 11 + 50_000,
+            "{name} costs {small} at 1x and {big} at 100x"
+        );
+    }
+
+    fn undelivered(each: usize) -> (i32, Vec<(String, String)>) {
+        let dir = storage::fixture().unwrap();
+        let db = storage::connect(dir.path()).unwrap();
+        seed_deliveries(&db, 100, each);
+        let mut query = db.prepare(agents::UNDELIVERED_SQL).unwrap();
+        let rows = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        (query.get_status(StatementStatus::VmStep), rows)
+    }
+
+    #[test]
+    fn cb8787i_a_view_build_costs_the_same_at_100x_the_deliveries() {
+        let (small, shown) = undelivered(10);
+        let (big, shown_again) = undelivered(1_000);
+        assert_eq!(shown.len(), 30);
+        assert_eq!(shown, shown_again);
+        assert!(
+            i64::from(big) * 10 <= i64::from(small) * 11,
+            "{small} SQLite steps at 1x and {big} at 100x"
+        );
+    }
+
+    fn waiting(count: usize) -> (u64, Option<u32>, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let messages = ::messages::Messages::open(
+            dir.path(),
+            rpc::Bus::new(),
+            crate::oc8734_tests::fixture_of(2, 0, 0).rail_module(),
+        )
+        .unwrap();
+        seed_messages(&project_db(dir.path()), count);
+        let (mut last, mut replies) = (None, 0);
+        let spent = cost(|| {
+            last = messages.last_question_from("7").unwrap().map(|m| m.id);
+            replies = messages
+                .replies_to(last.unwrap())
+                .unwrap()
+                .iter()
+                .filter(|r| r.status != contracts::message::MessageStatus::Pending)
+                .count();
+        });
+        (spent, last, replies)
+    }
+
+    #[test]
+    fn cb8787j_a_job_wait_costs_the_same_at_100x_the_messages() {
+        let (small, asked, answers) = waiting(150);
+        let (big, asked_again, answers_again) = waiting(15_000);
+        assert_eq!((asked.is_some(), answers), (true, 1));
+        assert_eq!(answers, answers_again);
+        assert_eq!(asked.is_some(), asked_again.is_some());
+        same_within_a_tenth("a Job wait", small, big);
+    }
+
+    fn tell_pass(scale: usize) -> (u64, Vec<(String, bool, bool)>) {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = crate::auto_tests::running_daemon(dir.path());
+        runtime.block_on(async {
+            crate::auto_tests::call(
+                &daemon,
+                "rail.createWorkstream",
+                serde_json::json!({"name": "w"}),
+            )
+            .await;
+        });
+        let db = project_db(dir.path());
+        seed_messages(&db, 150 * scale);
+        seed_deliveries(&db, 100, 10 * scale);
+        let acts = crate::acts::Acts::new(&daemon);
+        runtime.block_on(acts.tell());
+        let spent = cost(|| runtime.block_on(acts.tell()));
+        let marks = runtime
+            .block_on(daemon.reader().rail())
+            .unwrap()
+            .iter()
+            .map(|node| {
+                let agent = node.agent();
+                (
+                    node.id.clone(),
+                    agent.is_some_and(|a| a.can_call_it_a_day),
+                    agent.is_some_and(|a| a.can_pick_up),
+                )
+            })
+            .collect();
+        (spent, marks)
+    }
+
+    #[test]
+    fn cb8787k_a_tell_pass_costs_the_same_at_100x_the_store() {
+        let (small, marks) = tell_pass(1);
+        let (big, marks_again) = tell_pass(100);
+        assert_eq!(marks, marks_again);
+        same_within_a_tenth("a tell pass", small, big);
+    }
+}

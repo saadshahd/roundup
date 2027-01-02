@@ -5,12 +5,13 @@ use crate::town::{Act, Town, YOU};
 use crate::trace::{Note, plain};
 use futures::channel::oneshot;
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
 
 const TOOL: Duration = Duration::from_secs(120);
+const BUSY: &str = "sleep 6; ";
 const UNKNOWN: [&str; 3] = [
     "may still finish",
     "may have been applied",
@@ -52,6 +53,8 @@ pub struct Model {
     pub agent: String,
     pub program: Program,
     report_form: RefCell<Option<Value>>,
+    asked: Cell<Option<u64>>,
+    called: Cell<u64>,
     mcp: RefCell<Option<Bytes>>,
     calls: RefCell<BTreeMap<u64, oneshot::Sender<Value>>>,
 }
@@ -63,9 +66,15 @@ impl Model {
             agent,
             program,
             report_form: RefCell::default(),
+            asked: Cell::default(),
+            called: Cell::default(),
             mcp: RefCell::default(),
             calls: RefCell::default(),
         }
+    }
+
+    pub fn chance(&self, percent: u64) -> bool {
+        self.program.stage.chance(percent)
     }
 
     pub async fn hook(
@@ -75,10 +84,25 @@ impl Model {
         env: &Value,
         payload: String,
     ) -> Option<Value> {
+        let late = format!("{BUSY}{command}");
+        let command = if self.chance(self.town.habits.late_hook) {
+            &late
+        } else {
+            command
+        };
         let argv = ["sh", "-c", command];
         let limit = Duration::from_secs(limit);
         let printed = self.program.ask(&argv, env, payload, limit).await?;
         serde_json::from_slice(&printed).ok()
+    }
+
+    pub async fn may_die(&self) {
+        if self.chance(self.town.habits.dies_in_turn) {
+            let name = self.town.name(&self.agent);
+            self.town
+                .tell(Note::new(&name, "crashes in the middle of its work"));
+            self.program.leave(1).await;
+        }
     }
 
     fn learn_form(&self, text: &str) {
@@ -96,6 +120,16 @@ impl Model {
 
     pub fn read(&self, way: &'static str, text: &str) -> Vec<Act> {
         self.learn_form(text);
+        const REPLY: &str = "answer with replyTo: ";
+        if let Some(at) = text.rfind(REPLY) {
+            let number = text[at + REPLY.len()..].split(']').next();
+            let number = number.and_then(|number| number.parse().ok());
+            self.asked
+                .set(Some(number.expect("the number of a question")));
+        }
+        const NOTE: &str = "create or rewrite Pad `";
+        let note = text.find(NOTE).map(|at| &text[at + NOTE.len()..]);
+        let note = note.and_then(|rest| rest.split('`').next());
         let quotes = ["from-name=\"rupd\"", "[from rupd"]
             .iter()
             .any(|sign| text.contains(sign));
@@ -103,6 +137,7 @@ impl Model {
         let (quoted, told): (Vec<&str>, Vec<&str>) = text.split_inclusive('\n').partition(is_quote);
         self.town.hear(&self.agent, way, &quoted.concat());
         let mut acts = self.town.reach(&self.agent, way, &told.concat());
+        acts.extend(note.map(|name| Act::WriteNote(name.to_owned())));
         let at_rest = ["[settled]", "[stopped]", "[wake]", " is idle ", " is done "];
         if quotes && at_rest.iter().any(|sign| text.contains(sign)) {
             acts.push(Act::ReadReports);
@@ -143,6 +178,27 @@ impl Model {
                 let call = json!({"prompt": text, "order": order, "role": "job", "name": name});
                 self.order(hands, &mut more, id, "agent_spawn", call).await;
             }
+            Act::HandOver { name, text, then } => {
+                let plan = json!({"name": format!("plan for {name}"), "text": "The plan."});
+                self.tool(hands, &mut more, "pad_create", plan.clone())
+                    .await;
+                let id = self.town.give(&me, &name, Kind::First, &text, then);
+                self.town.ledger.borrow_mut().orders[id].takes_place = true;
+                let order = json!({"kind": "work", "title": name, "ask": text, "done": "It is done.", "limits": []});
+                let call = json!({"order": order, "pad": plan["name"]});
+                self.order(hands, &mut more, id, "agent_handoff", call)
+                    .await;
+            }
+            Act::WriteNote(pad) => {
+                let text = "# Stopped at\nThe middle.\n# Next step\nThe rest.\n# Open questions\n# Decisions\n";
+                let note = json!({"name": pad, "text": text});
+                let answer = self
+                    .tool(hands, &mut more, "pad_create", note.clone())
+                    .await;
+                if let Answer::Refused(_) = answer {
+                    self.tool(hands, &mut more, "pad_write", note).await;
+                }
+            }
             Act::Tell {
                 to,
                 kind,
@@ -160,6 +216,19 @@ impl Model {
                     call["urgent"] = true.into();
                 }
                 self.order(hands, &mut more, id, "message_send", call).await;
+            }
+            Act::Answer { to, text } => {
+                let id = self.town.give(&me, &to, Kind::Answer, &text, Vec::new());
+                let asked = self.asked.get().expect("it read a question");
+                let call =
+                    json!({"to": address(&to), "kind": "note", "body": text, "replyTo": asked});
+                self.order(hands, &mut more, id, "message_send", call).await;
+            }
+            Act::Wake { wait, then } => {
+                let id = self.town.give(&me, &me, Kind::Wake, &wait.words(), then);
+                let call = json!({"ids": wait.names, "any": wait.any, "within": wait.minutes});
+                self.town.ledger.borrow_mut().orders[id].wait = Some(wait);
+                self.order(hands, &mut more, id, "agent_wake", call).await;
             }
             Act::Report(text) => {
                 if let Some(parent) = self.town.parent(&self.agent) {
@@ -255,6 +324,9 @@ impl Model {
                 arguments["delivery"] = number.into();
                 final_no = false;
             }
+            if let Some(wait) = &mut self.town.ledger.borrow_mut().orders[id].wait {
+                wait.asked = self.called.get();
+            }
             self.town.answer(id, answer);
             if sure || final_no {
                 return;
@@ -270,8 +342,9 @@ impl Model {
         arguments: &Value,
     ) -> Option<bool> {
         let (list, field, wanted) = match tool {
-            "message_report" => return Some(false),
+            "message_report" | "agent_wake" => return Some(false),
             "agent_spawn" => ("rail_tree", "name", &arguments["name"]),
+            "agent_handoff" => ("rail_tree", "title", &arguments["order"]["title"]),
             _ => ("message_list", "body", &arguments["body"]),
         };
         match self.tool(hands, more, list, json!({})).await {
@@ -296,6 +369,7 @@ impl Model {
         if self.mcp.borrow().is_none() {
             return Answer::Refused("its roundup tools did not start".to_owned());
         }
+        self.called.set(self.town.wall());
         let answer = match self
             .request("tools/call", json!({"name": name, "arguments": used.input}))
             .await

@@ -209,7 +209,7 @@ describe("hu207_audit_asked_for_nothing_calls_nothing", () => {
 		const models = { choose: async () => (calls.push("models"), { status: "no-engine" as const, calls: 0, answers: [] }) };
 		const { fakeDollar } = await import("./dollar.ts");
 
-		auditReads(fakeDollar({ history, models, daemon: { ping: async () => (calls.push("ping"), { project: "/p" }) } }));
+		auditReads(fakeDollar({ history, models, daemon: { ping: async () => (calls.push("ping"), { project: "/p" }) } }), history);
 
 		expect(calls).toEqual([]);
 	});

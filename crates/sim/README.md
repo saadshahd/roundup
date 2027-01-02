@@ -6,6 +6,8 @@ Test: `cargo build -p sim-shim -p rupd -p rup && cargo nextest run -p sim`. `SIM
 
 Play a story: `sim run --scenario send_restart --seed 1 --at 1500 --fault kill-before`. It harms the Daemon at that effect, rules on every order, and prints each broken one with the line that plays it again. `--trace <file>` keeps what the user saw, `--logs <folder>` what the programs printed, and `--bin <folder>` takes `rupd` and `rup` from another build.
 
+Search: `sim search --scenario mixed --habits --faults kill-before,quit --seeds 1..100 --out <folder>` plays one day for each seed with a harm that the seed chooses (`--count 3` for three), and `sim sweep --scenario wakes --seed 1 --every 30 --out <folder>` one for every thirtieth moment of a day. Each broken day is kept in the folder with its replay line.
+
 ```rust
 sim::isolate::enter();
 let mut world = sim::World::new(&sim::Config::default());
@@ -27,5 +29,15 @@ assert!(world.clock().now() >= std::time::Duration::from_hours(1));
 - **The pretend App and terminal core** (`app.rs`, `core.rs`). The App starts `rupd` as the real one does, with its lifeline, its secret and its waits before another start, and keeps a trace of what the user sees. The core speaks herdr-core's framed protocol: a Terminal is a real process, and its screen is the text that the story prints to it.
 - **The pretend Claude Code** (`claude.rs`, `model.rs`, `composer.rs`, `town.rs`). It takes text from its Terminal and notes from its inbox, runs the hooks of its `--settings` as real programs, writes its transcript with a lag, and repeats a turn's work from the plan that the story gave with the order. `CALIBRATION.md` says for each thing it does what backs it. Before you believe a failure, look its rows up there.
 - **A run** (`run.rs`). One seed plays one story (`flow/`) with the pretend user (`user.rs`), then waits 5 minutes for roundup to settle and asks it what it shows. Two runs of one seed have the same effects in the same order, so `--at` names the same moment in both; their times can differ by some microseconds, and then so does the log's hash. The harms are in `fate.rs`; after a stop the App opens roundup again, and after a power loss or a quit the user does.
-- **A new story**: write `pub async fn my_story(town: Rc<Town>)` in a file of `src/flow/`, act through `User`, and add it to `Scenario` in `src/flow.rs`. An Agent does the `Act`s listed in `then` of the order it receives. Take each order's sentence from `Town::deck`, so that no two are the same.
+- **Habits** (`Habits` in `town.rs`): with `--habits` a pretend Agent program now and then does what a busy or failing real one does: it starts slowly, holds back a hook, crashes in a turn, ends a turn with an API error, compacts, or refuses to resume.
+- **A new story**: write `pub async fn my_story(town: Rc<Town>)` in a file of `src/flow/`, act through `User`, and add it to `Scenario`, `STORIES` and `play` in `src/flow.rs`; `mixed` then plays it beside others. An Agent does the `Act`s listed in `then` of the order it receives. Take each order's sentence from `Town::deck`, so that no two are the same.
+- **Stories in CI** (`stories.sh`): the `sim` job plays 8 days of each story that `main` passes, and `sim-nightly` 60, with other seeds each night. Main still breaks these, so they are not in the list yet; add each one when its fix lands:
+  - `deep_tree --seed 2 --at 10777 --fault quit`: a part's report never reaches its lead, as the part's next answer takes its place
+  - `new_order --seed 3 --at 6839 --fault quit`: a prompt stays held by a restart that is over
+  - `next_day --seed 3 --at 8494 --fault quit`: the first order of a Workstream that goes on from yesterday's is lost
+  - `mixed --seed 1 --at 18795 --fault kill-before` and `mixed --seed 5 --at 5495 --fault quit`: a report and a wake are lost
+  - `send_restart --seed 1 --at 8603 --fault kill-before`: a note stays pending
+  - `ask_bar --seed 30 --at 5847 --fault quit`: a first order is given twice
+  - `todos --seed 21 --at 7530 --fault quit`: a first order is lost
+  - `two_projects --seed 3 --at 17841 --fault quit`: the day does not end
 - **A new harm**: add it to `Harm` in `src/fate.rs`. If the world has to act too, park the Daemon and act there, as `Quit` does.
