@@ -163,13 +163,13 @@ pub fn fold(workstream: &str, spent: &[Spent], engines: &[EngineFacts]) -> Works
 
     let engines_out = order
         .into_iter()
-        .map(|engine| {
-            let own = &per_engine[engine];
+        .filter_map(|engine| {
+            let own = per_engine.get(engine)?;
             let facts = engines.iter().find(|facts| facts.engine == engine);
             let everyone: Vec<&Spent> = spent.iter().filter(|s| s.engine == engine).collect();
             let (tokens, _) = sum(own);
             let all_missing = own.iter().all(|s| s.replies.is_none());
-            EngineTokens {
+            Some(EngineTokens {
                 engine: engine.to_owned(),
                 label: facts.map_or_else(|| engine.to_owned(), |f| f.label.clone()),
                 tokens: (!all_missing).then_some(tokens),
@@ -185,7 +185,7 @@ pub fn fold(workstream: &str, spent: &[Spent], engines: &[EngineFacts]) -> Works
                             .collect()
                     })
                     .unwrap_or_default(),
-            }
+            })
         })
         .collect();
 

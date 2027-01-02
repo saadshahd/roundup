@@ -10,6 +10,7 @@ import "../share/KnockSheet.css";
 
 export const countOf = (tokens: number): string => {
   if (tokens >= 1_000_000) return `${+(tokens / 1_000_000).toFixed(1)}M`;
+
   if (tokens >= 1_000) return `${+(tokens / 1_000).toFixed(tokens < 10_000 ? 1 : 0)}k`;
 
   return String(tokens);
@@ -45,10 +46,10 @@ export const TokensSheet = (props: { workstream: string; onClose: () => void; fi
 
   return <Dialog.Root finalFocusEl={props.finalFocus} open={open()} onOpenChange={({ open }) => { if (!open) close(); }}>
     <Dialog.Content class="app-dialog-form knock-sheet">
-      <Dialog.Title>{copy.tokensTitle}</Dialog.Title>
+      <Dialog.Title>{copy.tokensMenu}</Dialog.Title>
       <Show when={read()}>{tokens => <>
-        <dl class="tokens-sheet" aria-label={copy.tokensTitle}>
-          <dt>{copy.tokensTitle}</dt><dd>{amount(tokens().total, tokens().at_least)}</dd>
+        <dl class="tokens-sheet" aria-label={copy.tokensMenu}>
+          <dt>{copy.tokensMenu}</dt><dd>{amount(tokens().total, tokens().at_least)}</dd>
           <dt>{copy.tokensDoor}</dt><dd>{amount(tokens().door)}</dd>
           <dt>{copy.tokensAgents(tokens().agents.count)}</dt><dd>{amount(tokens().agents.tokens)}</dd>
         </dl>

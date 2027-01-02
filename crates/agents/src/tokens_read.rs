@@ -47,34 +47,35 @@ impl Agents {
             .collect();
         let shared = self.shared.clone();
         let workstream = p.workstream;
-        tokio::task::spawn_blocking(move || {
-            let default_engine = claude_code::engines()
-                .first()
-                .map_or("claude-code", |own| own.0);
-            let spent: Vec<Spent> = nodes
-                .iter()
-                .filter_map(|node| {
-                    let owner = match node.kind() {
-                        NodeKind::Workstream if node.is_agent() => node.id.clone(),
-                        NodeKind::Agent => node.parent.clone()?,
-                        _ => return None,
-                    };
-                    let engine = node
-                        .door()?
-                        .engine
-                        .clone()
-                        .unwrap_or_else(|| default_engine.to_owned());
-                    Some(Spent {
-                        workstream: owner,
-                        door: node.kind() == NodeKind::Workstream,
-                        replies: replies_of(&shared.rail_view.launcher, node, &engine),
-                        engine,
+        crate::lane::unlaned()
+            .joined(move || {
+                let default_engine = claude_code::engines()
+                    .first()
+                    .map_or("claude-code", |own| own.0);
+                let spent: Vec<Spent> = nodes
+                    .iter()
+                    .filter_map(|node| {
+                        let owner = match node.kind() {
+                            NodeKind::Workstream if node.is_agent() => node.id.clone(),
+                            NodeKind::Agent => node.parent.clone()?,
+                            _ => return None,
+                        };
+                        let engine = node
+                            .door()?
+                            .engine
+                            .clone()
+                            .unwrap_or_else(|| default_engine.to_owned());
+                        Some(Spent {
+                            workstream: owner,
+                            door: node.kind() == NodeKind::Workstream,
+                            replies: replies_of(&shared.rail_view.launcher, node, &engine),
+                            engine,
+                        })
                     })
-                })
-                .collect();
-            crate::tokens::fold(&workstream, &spent, &facts)
-        })
-        .await
-        .map_err(RpcError::internal)
+                    .collect();
+                crate::tokens::fold(&workstream, &spent, &facts)
+            })
+            .await
+            .map_err(RpcError::internal)
     }
 }

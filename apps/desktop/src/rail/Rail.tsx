@@ -592,6 +592,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   ]);
 
   registerKeys({ kind: "leader" }, [tokensKey(rail, id => setDialog({ kind: "tokens", id }))]);
+
   const rename = (when?: (press: KeyboardEvent) => boolean) => ({ action: CHORDS["rail.rename"], ...when && { when }, capture: (focus: Element | null) => {
     const id = rowIdAt(focus, rail.selected());
 
