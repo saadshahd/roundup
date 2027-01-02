@@ -68,10 +68,7 @@ impl Daemon {
         let sender = Arc::clone(&self.sender);
         self.pads
             .start_answer_clear(self.ctx(contracts::Actor::daemon()), move || {
-                match sender.get() {
-                    Some(messages) => messages.replies().map_err(|err| err.to_string()),
-                    None => Ok(Vec::new()),
-                }
+                lagged_replies(&sender)
             });
     }
 
@@ -89,6 +86,15 @@ impl Daemon {
                 daemon.sleep_quiet_agents(&mut watch).await;
             }
         });
+    }
+}
+
+pub(crate) fn lagged_replies(
+    sender: &std::sync::OnceLock<Arc<messages::Messages>>,
+) -> Result<Vec<contracts::message::Message>, String> {
+    match sender.get() {
+        Some(messages) => messages.replies().map_err(|err| err.to_string()),
+        None => Ok(Vec::new()),
     }
 }
 

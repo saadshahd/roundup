@@ -144,10 +144,11 @@ mod scaling {
             )
             .await;
         }
-        let messages = daemon.sender.get().unwrap().clone();
         let mut replies = 0;
         let bytes = allocation_counter::measure(|| {
-            replies = messages.replies().unwrap().len();
+            replies = crate::idle_end::lagged_replies(&daemon.sender)
+                .unwrap()
+                .len();
         })
         .bytes_total;
         daemon.start_pad_answer_clear();
