@@ -228,7 +228,17 @@ impl Daemon {
         conn: &mut Conn,
         p: ProgressParams,
     ) -> Result<Progress, RpcError> {
-        self.result_progress(conn, self.holder()?, &p).await
+        let order = p.order == Some(true);
+        let mut progress = self.result_progress(conn, self.holder()?, &p).await?;
+        if order {
+            for delivery in &mut progress.instructions.deliveries {
+                delivery.text.clear();
+            }
+        } else {
+            progress.instructions.revisions.clear();
+            progress.instructions.deliveries.clear();
+        }
+        Ok(progress)
     }
 
     pub(crate) async fn message_report(
@@ -284,7 +294,7 @@ impl Daemon {
                     && instructions
                         .revisions
                         .iter()
-                        .position(|r| r.revision == report.instruction.revision)
+                        .position(|r| r.revision == report.instruction_revision)
                         .is_some_and(|at| at >= substantive)
                     && !reports
                         .iter()
@@ -344,6 +354,7 @@ impl Daemon {
         let progress = ProgressParams {
             project: p.project.clone(),
             id: p.id.clone(),
+            order: None,
         };
         let instructions = self.result_instructions(conn, &progress).await?;
         let reports = messages.result_reports(&p.id)?;
@@ -360,11 +371,6 @@ impl Daemon {
             .revisions
             .iter()
             .position(|r| r.revision == delivery.revision)
-            .ok_or_else(|| RpcError::not_found("instruction revision is absent"))?;
-        let instruction = instructions
-            .revisions
-            .get(index)
-            .cloned()
             .ok_or_else(|| RpcError::not_found("instruction revision is absent"))?;
         let order_revision = instructions
             .revisions
@@ -384,7 +390,7 @@ impl Daemon {
             home: instructions.home,
             order_revision,
             request: p,
-            instruction,
+            instruction_revision: delivery.revision.clone(),
             publication,
         })?;
         Ok((report, true))

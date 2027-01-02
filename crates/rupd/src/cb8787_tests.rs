@@ -91,6 +91,7 @@ mod scaling {
         "pr_watch",
         "lease_tick",
         "machines_list",
+        "nearest_word_scan",
         "program_status_due",
         "resume_turn",
     ];
@@ -748,7 +749,7 @@ mod rail_event_reads {
         same_within_a_tenth("a Job wait", small, big);
     }
 
-    fn tell_pass(scale: usize) -> (u64, Vec<(String, bool, bool)>) {
+    fn tell_pass(scale: usize) -> (u64, i32, Vec<(String, bool, bool)>) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let daemon = crate::auto_tests::running_daemon(dir.path());
@@ -763,6 +764,11 @@ mod rail_event_reads {
         let db = project_db(dir.path());
         seed_messages(&db, 150 * scale);
         seed_deliveries(&db, 100, 10 * scale);
+        let mut undelivered = db.prepare(agents::UNDELIVERED_SQL).unwrap();
+        let shown = undelivered.query_map([], |_| Ok(())).unwrap().count();
+        assert_eq!(shown, 30);
+        let steps = undelivered.get_status(StatementStatus::VmStep);
+        drop(undelivered);
         let acts = crate::acts::Acts::new(&daemon);
         runtime.block_on(acts.tell());
         let spent = cost(|| runtime.block_on(acts.tell()));
@@ -779,14 +785,18 @@ mod rail_event_reads {
                 )
             })
             .collect();
-        (spent, marks)
+        (spent, steps, marks)
     }
 
     #[test]
     fn cb8787k_a_tell_pass_costs_the_same_at_100x_the_store() {
-        let (small, marks) = tell_pass(1);
-        let (big, marks_again) = tell_pass(100);
+        let (small, small_steps, marks) = tell_pass(1);
+        let (big, big_steps, marks_again) = tell_pass(100);
         assert_eq!(marks, marks_again);
-        same_within_a_tenth("a tell pass", small, big);
+        assert_eq!(small_steps, big_steps, "a tell pass steps more at 100x");
+        assert!(
+            big * 10 <= small * 11 + 400_000,
+            "a tell pass costs {small} at 1x and {big} at 100x"
+        );
     }
 }

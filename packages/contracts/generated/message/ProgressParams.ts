@@ -2,4 +2,5 @@
 export type ProgressParams = {
 	project: string,
 	id: string,
+	order?: boolean | null,
 };

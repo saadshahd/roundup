@@ -62,6 +62,7 @@ async fn u9569b_a_project_key_names_the_project() {
                     &ProgressParams {
                         project,
                         id: "1".into(),
+                        order: None,
                     },
                 )
                 .await
@@ -84,6 +85,7 @@ async fn instructions_error(daemon: &Daemon, id: &str) -> String {
     let params = ProgressParams {
         project: daemon.project_key.clone(),
         id: id.into(),
+        order: None,
     };
     daemon
         .result_instructions(&conn(), &params)

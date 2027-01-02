@@ -406,17 +406,39 @@ fn pseudo_word(state: &mut u64) -> String {
 }
 
 async fn misspelt_search_p95(client: &Client, db: &Path, calls: usize) -> io::Result<f64> {
-    Ok(seeded_search_p95s(client, db, calls).await?.1)
+    Ok(seeded_search_p95s(client, db, calls).await?.misspelt_p95)
 }
 
-async fn seeded_search_p95s(client: &Client, db: &Path, calls: usize) -> io::Result<(f64, f64)> {
+pub struct SearchRun {
+    pub matching_p95: f64,
+    pub misspelt_p95: f64,
+    pub matching_scans: u64,
+    pub misspelt_scans: u64,
+}
+
+async fn nearest_word_scans(client: &Client) -> io::Result<u64> {
+    let rows = ask(client, "daemon.busy", Value::Null).await?;
+    Ok(rows
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["name"] == "nearest_word_scan")
+        .filter_map(|row| row["calls"].as_u64())
+        .sum())
+}
+
+async fn seeded_search_p95s(client: &Client, db: &Path, calls: usize) -> io::Result<SearchRun> {
     let mut state = 12298_u64;
     let mut writer = Connection::open(db).map_err(io::Error::other)?;
     let seeding = writer.transaction().map_err(io::Error::other)?;
+    let mut seeded_word = String::new();
     for todo in 0..SEARCH_TODOS {
         let body: Vec<String> = (0..SEARCH_WORDS_PER_TODO)
             .map(|_| pseudo_word(&mut state))
             .collect();
+        if let (0, Some(first)) = (todo, body.first()) {
+            seeded_word = first.clone();
+        }
         seeding
             .execute(
                 "INSERT INTO todos (title, body, created_at, pos) VALUES (?, ?, ?, ?)",
@@ -433,32 +455,38 @@ async fn seeded_search_p95s(client: &Client, db: &Path, calls: usize) -> io::Res
 
     let mut matching = Vec::with_capacity(calls);
     let mut taken = Vec::with_capacity(calls);
+    let (mut matching_scans, mut misspelt_scans) = (0, 0);
     let mut typed = String::new();
     for call in 0..calls + SEARCH_DISCARDED {
         if call % SEARCH_LETTERS == 0 {
             typed = format!("{}q", pseudo_word(&mut state)).repeat(2);
         }
         let query: String = typed.chars().take(4 + call % SEARCH_LETTERS).collect();
+        let before = nearest_word_scans(client).await?;
         let started = Instant::now();
         ask(client, "search.find", json!({ "query": query })).await?;
         if call >= SEARCH_DISCARDED {
             taken.push(ms(started.elapsed()));
         }
+        let middle = nearest_word_scans(client).await?;
         let started = Instant::now();
-        ask(
-            client,
-            "search.find",
-            json!({ "query": query.replacen('q', "", 0).chars().take(4).collect::<String>() }),
-        )
-        .await?;
+        ask(client, "search.find", json!({ "query": seeded_word })).await?;
         if call >= SEARCH_DISCARDED {
             matching.push(ms(started.elapsed()));
         }
+        let after = nearest_word_scans(client).await?;
+        misspelt_scans += middle - before;
+        matching_scans += after - middle;
     }
-    Ok((percentile(matching, 0.95), percentile(taken, 0.95)))
+    Ok(SearchRun {
+        matching_p95: percentile(matching, 0.95),
+        misspelt_p95: percentile(taken, 0.95),
+        matching_scans,
+        misspelt_scans,
+    })
 }
 
-pub async fn search_p95s(rupd: &Path, calls: usize) -> io::Result<(f64, f64)> {
+pub async fn search_p95s(rupd: &Path, calls: usize) -> io::Result<SearchRun> {
     let dir = tempfile::tempdir()?;
     let project = dir.path().join("project");
     std::fs::create_dir(&project)?;

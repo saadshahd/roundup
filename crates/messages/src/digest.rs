@@ -629,6 +629,20 @@ fn compare_pair(
         now.report = book.told.get(&key).and_then(|was| was.report.clone());
         book.told.record(key.clone(), now.clone(), None);
     }
+    let quiet_finish = moved
+        && !news
+        && book.told.get(&key).is_some_and(|was| {
+            was.entry.kind == Kind::Idle
+                && now.entry.kind == Kind::Done
+                && now.entry.todos == 0
+                && was.entry.todos == 0
+                && was.pads == now.pads
+                && was.completed == now.completed
+        });
+    if quiet_finish {
+        book.told.record(key, now, None);
+        return None;
+    }
     if !moved {
         return None;
     }

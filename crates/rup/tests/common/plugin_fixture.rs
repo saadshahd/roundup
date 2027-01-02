@@ -62,17 +62,17 @@ pub async fn plugin_fixture(
         .unwrap();
     let model = project.model.as_ref().unwrap();
     let first = model.tool_result("toolu_a32_child").await;
-    let a: contracts::agent::RailNode =
-        serde_json::from_str(first["content"].as_str().unwrap()).unwrap();
+    let a: serde_json::Value = serde_json::from_str(first["content"].as_str().unwrap()).unwrap();
+    let a_id = a["id"].as_str().unwrap().to_owned();
     let second = model.tool_result("toolu_a32_grandchild").await;
-    let b: contracts::agent::RailNode =
-        serde_json::from_str(second["content"].as_str().unwrap()).unwrap();
+    let b: serde_json::Value = serde_json::from_str(second["content"].as_str().unwrap()).unwrap();
+    let b_id = b["id"].as_str().unwrap().to_owned();
     let mut working = std::collections::BTreeSet::new();
     let mut idle = std::collections::BTreeSet::new();
     while idle.len() < 3 {
         let status = project
             .next(&mut client, |event| match event {
-                EventData::AgentStatus(status) if [&door, &a.id, &b.id].contains(&&status.id) => {
+                EventData::AgentStatus(status) if [&door, &a_id, &b_id].contains(&&status.id) => {
                     Some(status)
                 }
                 _ => None,
@@ -88,7 +88,7 @@ pub async fn plugin_fixture(
 
     for (owner, title, name) in [
         (&door, "build the login page", "notes"),
-        (&a.id, "refactor everything", "scratch"),
+        (&a_id, "refactor everything", "scratch"),
     ] {
         let actor = project.client().await;
         actor
