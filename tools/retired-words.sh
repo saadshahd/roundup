@@ -69,6 +69,7 @@ alert_tokens = {
     "apps/desktop/src/state/held.ts": {"createHeld", "heldSchema", "roundup:held", "roundup:held:"},
     "apps/desktop/src/terminal/screens.ts": {"held"},
     "crates/rupd/src/attention.rs": {"held"},
+    "crates/sim/src/isolate.rs": {"sim30_a_held_cpu_fails_the_probe_and_returns"},
     "crates/agents/src/rail_view.rs": {"held", "PinCheckKind::Held"},
     "crates/agents/src/rail_view/tests.rs": {"pv11667b_readers_answer_while_runs_is_held"},
     "crates/agents/src/rail.rs": {"PinCheckKind::Held"},

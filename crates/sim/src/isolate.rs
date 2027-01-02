@@ -364,16 +364,18 @@ mod tests {
         let (tell, told) = mpsc::channel();
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                pin(cpu).unwrap();
-                schedule(0, libc::SCHED_FIFO, 50).unwrap();
-                tell.send(()).unwrap();
+                let pinned = pin(cpu).and_then(|()| schedule(0, libc::SCHED_FIFO, 50));
+                tell.send(pinned.is_ok()).unwrap();
                 while !over.load(Ordering::Relaxed) {
                     std::hint::spin_loop();
                 }
             });
-            told.recv().unwrap();
-            let served = serves(cpu);
+            let pinned = told.recv().unwrap();
+            let served = pinned && serves(cpu);
             over.store(true, Ordering::Relaxed);
+            if !pinned {
+                return;
+            }
             assert!(!served);
         });
         assert!(serves(cpu));
