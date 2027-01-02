@@ -215,6 +215,7 @@ export const CONTRACT = {
     "rail.setLater": "0b1f1b34d2a04430",
     "rail.setSettled": "867fb636ff6ecaca",
     "rail.startDoor": "16de491a0a11f0fd",
+    "rail.tokens": "395d0a8abc73d9a4",
     "rail.tree": "2ed0e295de4937dc",
     "search.find": "80321bcbae087d43",
     "search.removedAgent": "4eba30332eba3cfd",

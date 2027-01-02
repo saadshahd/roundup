@@ -13,6 +13,8 @@ const CreateMode = lazy(() => import("./CreateMode").then(module => ({ default: 
 
 const ShareSheet = lazyOnIdle("share.sheet", () => import("../share/ShareSheet").then(module => module.ShareSheet));
 
+const TokensSheet = lazyOnIdle("rail.tokens", () => import("./TokensSheet").then(module => module.TokensSheet));
+
 const KnockSheet = lazyOnIdle("share.knock", () => import("../share/KnockSheet").then(module => module.KnockSheet));
 
 const OpenShareLink = lazyOnIdle("share.open", () => import("../share/OpenShareLink").then(module => module.OpenShareLink));
@@ -23,6 +25,7 @@ export type RailDialog =
   | { kind: "opening-prompt"; id: string }
   | { kind: "save-as-mode"; id: string }
   | { kind: "share"; id: string }
+  | { kind: "tokens"; id: string }
   | { kind: "knock"; id: string; name: string }
   | { kind: "open-share-link" };
 
@@ -46,6 +49,7 @@ export const RailDialogs = (props: { dialog: () => RailDialog | null; close: () 
       case "knock": return <KnockSheet workstream={dialog.id} name={dialog.name} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
       case "open-share-link": return <OpenShareLink onClose={props.close} finalFocus={() => null} />;
       case "share": return <ShareSheet workstream={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
+      case "tokens": return <TokensSheet workstream={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
       case "save-as-mode": return <SaveAsMode id={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
     }
   };

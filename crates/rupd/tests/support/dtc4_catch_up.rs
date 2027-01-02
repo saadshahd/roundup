@@ -241,3 +241,184 @@ async fn dtc6_wake_ended_stalled_and_notes_still_start_a_turn_at_once() {
     wait(|| written(&run.dir.path().join("config"), "ping")).await;
     assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
 }
+
+#[tokio::test]
+async fn ax13312c_idle_to_done_writes_no_note() {
+    let run = Run::start_live().await;
+    run.let_settled_pass().await;
+    let door = run.as_door().await;
+    let job = run.spawn_job(&door, "job0").await;
+    run.compared().await;
+    run.signal(&job.id, json!({"hook_event_name":"UserPromptSubmit"}))
+        .await;
+    run.signal(&job.id, json!({"hook_event_name":"Stop"})).await;
+    run.compared().await;
+    run.user
+        .request("agent.stop", json!({"id":job.id}))
+        .await
+        .unwrap();
+    wait(|| {
+        latest_snapshot(run.dir.path()).is_some_and(|v| {
+            v["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["id"] == job.id && n["status"]["kind"] == "done")
+        })
+    })
+    .await;
+    run.compared().await;
+    let stored = run.digests().await;
+    assert!(
+        !stored
+            .iter()
+            .any(|m| m["body"].as_str().unwrap().contains("job0 is done")),
+        "{stored:#?}"
+    );
+}
+
+async fn told_count(run: &Run, needle: &str) -> usize {
+    run.digests()
+        .await
+        .iter()
+        .filter(|m| m["body"].as_str().unwrap().contains(needle))
+        .count()
+}
+
+#[tokio::test]
+async fn ax13312c_a_finished_child_wakes_its_door_once() {
+    let run = Run::start_live().await;
+    run.let_settled_pass().await;
+    let door = run.as_door().await;
+    let job = run.spawn_job(&door, "job0").await;
+    run.open_todo(&job).await;
+    run.let_settled_passes(2).await;
+    run.calm().await;
+    let before = started(&run).len();
+    run.report_and_end(&job, "report of job0").await;
+    let turns = run.started_by_rupd(before, 1).await;
+    assert_eq!(turns.len(), 1, "{turns:#?}");
+    run.compared().await;
+    run.calm().await;
+    let notes = told_count(&run, "job0 is done").await;
+    assert_eq!(notes, 1, "{:#?}", run.digests().await);
+    let turns = started(&run).len();
+    run.let_settled_passes(2).await;
+    run.compared().await;
+    run.calm().await;
+    assert_eq!(told_count(&run, "job0 is done").await, notes);
+    assert_eq!(started(&run).len(), turns);
+}
+
+#[tokio::test]
+async fn ax13312c_a_later_question_still_wakes() {
+    let run = Run::start_live().await;
+    run.let_settled_pass().await;
+    let door = run.as_door().await;
+    let job = run.spawn_job(&door, "job0").await;
+    run.open_todo(&job).await;
+    run.let_settled_passes(2).await;
+    run.calm().await;
+    job.client
+        .request(
+            "message.send",
+            json!({"to":run.door,"kind":"note","body":"report of job0"}),
+        )
+        .await
+        .unwrap();
+    run.signal(&job.id, json!({"hook_event_name":"UserPromptSubmit"}))
+        .await;
+    run.signal(&job.id, json!({"hook_event_name":"Stop"})).await;
+    run.compared().await;
+    run.calm().await;
+    let before = told_count(&run, "job0").await;
+    run.signal(
+        &job.id,
+        json!({"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion"}),
+    )
+    .await;
+    wait(|| {
+        latest_snapshot(run.dir.path()).is_some_and(|v| {
+            v["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["id"] == job.id && n["status"]["kind"] == "needs-you")
+        })
+    })
+    .await;
+    run.compared().await;
+    run.calm().await;
+    assert!(
+        told_count(&run, "job0").await > before,
+        "{:#?}",
+        run.digests().await
+    );
+}
+
+impl Run {
+    fn heard(&self, body: &str) -> usize {
+        let projects = self.dir.path().join("config/projects");
+        std::fs::read_dir(projects)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|p| std::fs::read_dir(p.path()).into_iter().flatten().flatten())
+            .filter(|f| f.path().extension().is_some_and(|e| e == "jsonl"))
+            .filter_map(|f| std::fs::read_to_string(f.path()).ok())
+            .filter(|written| written.contains(DOOR_PROMPT))
+            .map(|written| super::user_turns_with(&written, body))
+            .sum()
+    }
+
+    async fn ask(&self, job: &Job, body: &str) {
+        job.client
+            .request(
+                "message.send",
+                json!({"to":self.door,"kind":"question","body":body}),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn asked_and_told(&self, body: &str) -> Job {
+        self.let_settled_pass().await;
+        let door = self.as_door().await;
+        let job = self.spawn_job(&door, "job0").await;
+        self.open_todo(&job).await;
+        self.calm().await;
+        self.ask(&job, body).await;
+        wait(|| self.heard(body) == 1).await;
+        self.calm().await;
+        job
+    }
+}
+
+#[tokio::test]
+async fn ax13312d_a_told_question_is_not_written_again() {
+    let run = Run::start_live().await;
+    let job = run.asked_and_told("which branch?").await;
+    let before = started(&run).len();
+    let digests = run.digests().await.len();
+    run.user
+        .request("todo.create", json!({"title":"pass"}))
+        .await
+        .unwrap();
+    run.signal(&job.id, json!({"hook_event_name":"UserPromptSubmit"}))
+        .await;
+    run.compared().await;
+    run.calm().await;
+    assert_eq!(started(&run).len(), before, "a turn started");
+    assert_eq!(run.digests().await.len(), digests, "a digest was written");
+    assert_eq!(run.heard("which branch?"), 1);
+}
+
+#[tokio::test]
+async fn ax13312d_a_different_question_still_wakes() {
+    let run = Run::start_live().await;
+    let job = run.asked_and_told("which branch?").await;
+    run.ask(&job, "which remote?").await;
+    wait(|| run.heard("which remote?") == 1).await;
+    run.calm().await;
+    assert_eq!(run.heard("which branch?"), 1);
+}

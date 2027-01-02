@@ -83,7 +83,20 @@ pub(crate) async fn display_data(
     }
     link_nodes(client, &mut result).await;
     link_pads_and_todos(client, &mut result).await;
+    if method == "agent.spawn" {
+        result = spawned(&result);
+    }
     Ok(result)
+}
+
+fn spawned(node: &Value) -> Value {
+    let mut kept = serde_json::Map::new();
+    for key in ["id", "name", "status", "link"] {
+        if let Some(value) = node.get(key) {
+            kept.insert(key.into(), value.clone());
+        }
+    }
+    Value::Object(kept)
 }
 
 fn names_something(value: &Value) -> bool {

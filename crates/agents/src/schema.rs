@@ -3,6 +3,8 @@ use rusqlite_migration::M;
 use std::path::Path;
 
 pub fn open(db: &mut Connection, path: &Path) -> rusqlite::Result<()> {
+    #[cfg(feature = "test-support")]
+    storage::observe(db);
     if path.file_name().is_some_and(|name| name == "project.db") {
         return Ok(());
     }

@@ -22,6 +22,8 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
+    async fn withdraw_first_order(&self, id: String) -> Result<(), RpcError>;
+
     async fn inbox_listening(&self, id: String) -> bool;
 
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
@@ -50,6 +52,7 @@ pub struct Quiet {
     guide: Option<String>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
+    withdrawn: Option<Arc<dyn Fn(String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     noting: Option<Arc<dyn Fn() + Send + Sync>>,
     off: std::sync::Mutex<Vec<String>>,
@@ -80,6 +83,12 @@ impl Quiet {
     #[must_use]
     pub fn with_inbox(mut self, inbox: impl Fn(String, String) + Send + Sync + 'static) -> Self {
         self.inbox = Some(Arc::new(inbox));
+        self
+    }
+
+    #[must_use]
+    pub fn with_withdrawn(mut self, withdrawn: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.withdrawn = Some(Arc::new(withdrawn));
         self
     }
 
@@ -127,6 +136,13 @@ impl Wiring for Quiet {
             }
             None => Delivery::Refused,
         })
+    }
+
+    async fn withdraw_first_order(&self, id: String) -> Result<(), RpcError> {
+        if let Some(withdrawn) = &self.withdrawn {
+            withdrawn(id);
+        }
+        Ok(())
     }
 
     async fn inbox_listening(&self, _: String) -> bool {

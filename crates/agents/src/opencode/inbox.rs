@@ -12,6 +12,11 @@ const REPLY_MAX: u64 = 4096;
 pub(crate) const NO_SESSION: &str = "no session";
 pub(crate) const ID_PREFIX: &str = "msg_rup_";
 
+pub(crate) fn message_id(session: &str, message: u32) -> String {
+    let session = session.strip_prefix("ses_").unwrap_or(session);
+    format!("{ID_PREFIX}{session}_{message}")
+}
+
 pub(crate) fn socket_path(temp: &Path, plugin_dir: &Path) -> Option<PathBuf> {
     let digest = Sha256::digest(plugin_dir.as_os_str().as_encoded_bytes());
     let name: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();

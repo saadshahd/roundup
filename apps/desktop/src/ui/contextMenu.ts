@@ -50,7 +50,7 @@ const groups = [
   ["open", "reply", "dismiss", "recover"],
   ["settle", "bring-back", "snooze", "start-now", "dequeue", "start", "resume", "stop", "restart", "pick-up", "hand-off", "call-it-a-day", "pick-up-all", "call-it-a-day-all", "clear-done", "move-up", "move-down"],
   ["complete"],
-  ["add", "folder", "editor", "open-in", "send", "copy-link", "copy", "copy-menu", "share", "share-menu"],
+  ["add", "folder", "editor", "open-in", "send", "copy-link", "copy", "copy-menu", "share", "share-menu", "tokens"],
   ["rename", "regenerate-name", "clear", "assign", "make-yours", "move", "move-to-project", "continue-on", "move-to", "move-up", "move-down", "make-workstream", "save-as-mode", "alerts", "no-phone-access", "disconnect-phone", "yolo", "mode-prompt", "settings", "project-settings"],
   ["remove", "delete", "close", "close-others", "close-left", "close-right"],
 ];

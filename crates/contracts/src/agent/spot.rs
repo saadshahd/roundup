@@ -78,6 +78,9 @@ pub struct SpotInput {
     description = "`agent.postSpots` params (C7704): `spots` replace every earlier Spot of `source`."
 )]
 pub struct PostSpotsParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[schemars(description = "The tool that found them, such as `oxlint` or `tests`.")]
     pub source: String,
@@ -90,6 +93,9 @@ pub struct PostSpotsParams {
     description = "`agent.spots` params (C7704): read through `group` an Agent with no Worktree (U7955a)."
 )]
 pub struct SpotsParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = OwnedGroupKey)]

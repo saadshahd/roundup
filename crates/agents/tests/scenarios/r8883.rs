@@ -14,17 +14,25 @@ async fn mode_with_failing_writes(
 ) -> (Fixture, String, Arc<AtomicU32>) {
     let tries = Arc::new(AtomicU32::new(0));
     let seen = Arc::clone(&tries);
-    let mut f = Fixture::running(GATED);
+    let (f, id) = mode_with_writes(Fixture::running(GATED), move || {
+        if seen.fetch_add(1, Ordering::SeqCst) < writes {
+            Err(error())
+        } else {
+            Ok(())
+        }
+    })
+    .await;
+    (f, id, tries)
+}
+
+async fn mode_with_writes(
+    mut f: Fixture,
+    before: impl Fn() -> Result<(), RpcError> + Send + Sync + 'static,
+) -> (Fixture, String) {
     f.agents = f
         .agents
         .with_order_pause(Duration::from_millis(10))
-        .with_steer_effect(move |_| {
-            if seen.fetch_add(1, Ordering::SeqCst) < writes {
-                Err(error())
-            } else {
-                Ok(())
-            }
-        });
+        .with_steer_effect(move |_| before());
     let attribution = json!({
         "project":"source","agent":"1","project_name":"Source","agent_name":"Builder"});
     let mode = f
@@ -41,7 +49,7 @@ async fn mode_with_failing_writes(
     until_holds("the gate opened", || typed(&f).exists()).await;
     signal(&f, &id, "SessionStart").await;
     signal(&f, &id, "Stop").await;
-    (f, id, tries)
+    (f, id)
 }
 
 async fn delivery(f: &Fixture, id: &str) -> Value {
@@ -102,6 +110,29 @@ async fn r8883a_a_write_that_may_have_landed_is_never_written_again() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(tries.load(Ordering::SeqCst), 1);
     assert_ne!(delivery(&f, &id).await["state"], "refused");
+}
+
+#[tokio::test]
+async fn eo1f_an_order_is_not_typed_until_the_disk_holds_its_record() {
+    let f = Fixture::running(GATED);
+    let log = f.dir.path().join("agents.db-wal");
+    let (f, id) = mode_with_writes(f, move || {
+        let _ = std::fs::remove_file(&log);
+        std::os::unix::fs::symlink(&log, &log).map_err(|err| RpcError::internal(err.to_string()))
+    })
+    .await;
+
+    until_holds("the order is given up", || {
+        f.agents.undelivered_prompts().contains_key(&id)
+    })
+    .await;
+
+    assert!(
+        delivery(&f, &id).await["cause"]
+            .as_str()
+            .is_some_and(|cause| cause.contains("the disk refused the record"))
+    );
+    assert!(!read(&typed(&f)).contains("port the parser"));
 }
 
 #[tokio::test]

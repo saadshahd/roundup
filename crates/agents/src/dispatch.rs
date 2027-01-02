@@ -52,7 +52,8 @@ impl Module for Agents {
             contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
         self.shared.settle();
         if self.shared.rail_view.durable.recorded() != recorded {
-            self.shared.keep_record().await;
+            let kept = self.shared.keep_record().await;
+            return reply.and_then(|reply| kept.map(|()| reply));
         }
         reply
     }
@@ -812,6 +813,14 @@ impl Agents {
         _ctx: &Ctx,
     ) -> Result<contracts::engines::EnginesStatus, RpcError> {
         self.engines_view().await
+    }
+
+    async fn rail_tokens(
+        &self,
+        _ctx: &Ctx,
+        p: contracts::tokens::TokensParams,
+    ) -> Result<contracts::tokens::WorkstreamTokens, RpcError> {
+        self.tokens_view(p).await
     }
 
     async fn models_list(&self, _ctx: &Ctx) -> Result<contracts::project::ModelList, RpcError> {

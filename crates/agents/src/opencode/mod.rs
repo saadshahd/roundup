@@ -16,7 +16,7 @@ pub(crate) use models::{
 };
 pub(crate) use sign_in::{INSTALL_URL, SIGN_IN};
 
-pub(crate) use store::{has_session, session_of};
+pub(crate) use store::{has_session, session_of, stored};
 
 const LOST: &str = "Connection lost";
 

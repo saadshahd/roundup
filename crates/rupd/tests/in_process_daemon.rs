@@ -20,6 +20,7 @@ mod a8645g_context_carries_the_pin;
 mod a8646b_drift_note;
 mod act1_acts_agree;
 mod ax11690a_text_field_names;
+mod ax13312a_progress_order;
 mod ay25_agy_stalled_note;
 mod dcl5_facts;
 mod dcr1_cut_off_jobs;

@@ -143,6 +143,9 @@ impl Run {
         run.pend(&run.agent, kind, "second retained").await;
         let stored = run.thread().await;
         run.stop_door().await;
+        if open_job {
+            wait_until_the_stop_is_told(&run).await;
+        }
         run.change("first").await;
         run.change("second").await;
         (run, stored)
@@ -202,6 +205,14 @@ impl Run {
                     .iter()
                     .any(|n| n["id"] == self.door && n["status"]["kind"] == "done")
             })
+        })
+        .await;
+        until_async(BOUND, "the stopped Door's Terminal is gone", async || {
+            let tree = self.user.request("rail.tree", json!({})).await.unwrap();
+            let mut nodes = tree.as_array().unwrap().iter();
+            nodes
+                .any(|n| n["id"] == self.door && n["terminal_id"].is_null())
+                .then_some(())
         })
         .await;
         std::fs::write(self.dir.path().join("attempts"), "").unwrap();
@@ -288,6 +299,17 @@ impl Run {
         .await
         .expect("newest entry released on start")
     }
+}
+
+async fn wait_until_the_stop_is_told(run: &Run) {
+    until_async(BOUND, "the asker is told as needs-you", async || {
+        run.digests()
+            .await
+            .iter()
+            .any(|m| m["body"].as_str().unwrap().contains("review is needs-you"))
+            .then_some(())
+    })
+    .await;
 }
 
 fn model() -> aimock::Model {

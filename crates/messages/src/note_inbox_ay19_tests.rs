@@ -12,6 +12,7 @@ pub(super) struct Typist {
     pub(super) now: std::sync::atomic::AtomicI64,
     pub(super) plugin: Mutex<std::collections::VecDeque<Handover>>,
     pub(super) handed: Mutex<Vec<(u32, String)>>,
+    pub(super) stored: Mutex<Option<Stored>>,
     pub(super) wait: Mutex<Option<agents::Wait>>,
     pub(super) enters: std::sync::atomic::AtomicUsize,
     pub(super) dir: std::path::PathBuf,
@@ -34,7 +35,7 @@ impl NoteInbox for Typist {
     async fn reads_input(&self, _: &str) -> bool {
         self.reads.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn clear_draft(&self, _: &str) {
+    async fn clear_draft(&self, _: &str) {
         self.clears
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         lock(&self.wait).take_if(|wait| *wait == agents::Wait::Draft);
@@ -88,6 +89,14 @@ impl NoteInbox for Typist {
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
+    async fn transcript_end(&self, _: &str) -> Option<contracts::message::TranscriptEnd> {
+        let path = self.dir.join("rollout.jsonl");
+        let bytes = std::fs::metadata(&path).ok()?.len();
+        Some(contracts::message::TranscriptEnd {
+            path: path.to_str()?.to_owned(),
+            bytes: i64::try_from(bytes).ok()?,
+        })
+    }
     async fn hand_over(&self, _: &str, message: u32, text: &str) -> Handover {
         let Some(reply) = lock(&self.plugin).pop_front() else {
             return Handover::Typed;
@@ -96,6 +105,9 @@ impl NoteInbox for Typist {
             lock(&self.handed).push((message, text.to_owned()));
         }
         reply
+    }
+    async fn stored(&self, _: &str, _: u32) -> Option<Stored> {
+        *lock(&self.stored)
     }
     async fn read_stop(&self, _: &str, _: &str, payload: &Value) -> agents::StopRead {
         let continued = payload.get("stop_hook_active").and_then(Value::as_bool);
@@ -134,6 +146,7 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         plugin: Mutex::default(),
         handed: Mutex::default(),
         reads: false.into(),
+        stored: Mutex::default(),
         wait: Mutex::default(),
         enters: 0.into(),
         dir: tempfile::tempdir().unwrap().keep(),

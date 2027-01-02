@@ -39,6 +39,9 @@ pub struct Wait {
 #[schemars(description = "AW3, AW4: end one Wait of an Agent.")]
 pub struct WaitEndParams {
     #[schemars(description = "The waiting Agent; an Agent names only itself.")]
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(deserialize_with = "wait_id")]
     #[schemars(schema_with = "wait_id_schema")]

@@ -106,7 +106,7 @@ export type agent_Inbox = "ok" | "missing" | "mismatch";
 
 export type agent_Instruction = { "kind": "order", order: agent_Order, } | { "kind": "message", message: number, text: string, };
 
-export type agent_InstructionDelivery = { id: string, revision: string, attempt: string, text: string, state: agent_InstructionState, };
+export type agent_InstructionDelivery = { id: string, revision: string, attempt: string, text?: string, state: agent_InstructionState, };
 
 export type agent_InstructionRevision = { revision: string, agent: string, workstream: string | null, } & ({ "kind": "order", order: agent_Order, } | { "kind": "message", message: number, text: string, });
 
@@ -361,7 +361,7 @@ export type message_MessageStatus = "pending" | "delivered" | "dropped";
 
 export type message_Progress = { instructions: agent_Instructions, results: Array<message_ResultProgress>, };
 
-export type message_ProgressParams = { project: string, id: string, };
+export type message_ProgressParams = { project: string, id: string, order?: boolean | null, };
 
 // B5763b adds the explicit delivered-repeat outcome to the existing Message contract.
 export type message_Reason = "repeat of last inbox entry" | "receiver gone" | "not accepted" | "removed" | "merged" | "replaced";
@@ -376,7 +376,7 @@ export type message_ResultObservation = { "verdict": "passed", revision: string,
 
 export type message_ResultProgress = { report: message_ResultReport, current: boolean, observations: Array<message_ResultObservation>, availability: deliverable_Resolution, };
 
-export type message_ResultReport = { order_revision: string | null, report: string, author: Actor, attempt: string, home: string | null, request: message_ReportParams, instruction: agent_InstructionRevision, publication: deliverable_Deliverable | null, };
+export type message_ResultReport = { order_revision: string | null, report: string, author: Actor, attempt: string, home: string | null, request: message_ReportParams, publication: deliverable_Deliverable | null, } & ({ instruction_revision: string, instruction?: never, } | { instruction: string, instruction_revision?: never, });
 
 export type message_ResultState = "reported" | "unknown-effect";
 

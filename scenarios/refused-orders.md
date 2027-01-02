@@ -21,6 +21,8 @@ Module: `crates/agents` (`steer.rs` delivery, retry), `crates/rupd` (restart, fa
 
 **R8883f a first order outlives a program that never took it.** Given `rail.startDoor` with a `prompt` for an Engine whose program is started with it, then the Rail keeps the prompt before the program starts and until a turn that a prompt began ends. When the Workstream stops before that with no saved conversation (a power loss, a crash, a stop), then its next `rail.startDoor` without a prompt starts the program with the kept one, for every Engine. A start that failed told its caller so, and what that call gave is not kept. Test: `r8883f_a_stopped_workstream_starts_again_with_the_order_no_program_took` in `crates/rupd/tests/launch_choices.rs`.
 
+**R8883h a program without hooks gives up the kept order when it says `done`.** Narrows R8883f. Given a kept first order and a program whose hooks never fire, so that no Signal tells of its prompts, when the program reports `done`, which it says only of work that it was given, then the order counts as taken and the Rail keeps it no longer, so the next start does not give it again. `idle` or `working` is no such word: a program shows an empty prompt before it takes the order, and a stopped or failed turn may have done nothing of it, so the order stays kept. Test: `r8883h_a_codex_without_hooks_gives_up_its_kept_order_when_it_says_done` in `crates/agents`.
+
 ## Not
 
 - No order is written twice into a session that already took it (R8883a).

@@ -3,6 +3,7 @@ use std::io;
 use std::path::PathBuf;
 
 const CONVERSATIONS: &str = ".gemini/antigravity-cli/brain";
+const TRANSCRIPT: &str = ".system_generated/logs/transcript_full.jsonl";
 
 pub(crate) fn has_conversation(
     var: impl Fn(&str) -> Option<OsString>,
@@ -12,6 +13,11 @@ pub(crate) fn has_conversation(
     let all = PathBuf::from(home).join(CONVERSATIONS);
     std::fs::read_dir(&all)?;
     all.join(id).try_exists()
+}
+
+pub(crate) fn transcript(var: impl Fn(&str) -> Option<OsString>, id: &str) -> Option<PathBuf> {
+    let all = PathBuf::from(var("HOME")?).join(CONVERSATIONS);
+    Some(all.join(id).join(TRANSCRIPT))
 }
 
 #[cfg(test)]
@@ -26,5 +32,17 @@ mod tests {
         std::fs::create_dir_all(home.path().join(CONVERSATIONS).join("id-1")).unwrap();
         assert!(has_conversation(var, "id-1").unwrap());
         assert!(!has_conversation(var, "id-2").unwrap());
+    }
+
+    #[test]
+    fn tg20_the_transcript_is_the_file_that_agys_hooks_name() {
+        let recorded: serde_json::Value =
+            serde_json::from_str(include_str!("recorded/post_invocation.json")).unwrap();
+        let var = |name: &str| (name == "HOME").then(|| "/home/me".into());
+        let id = recorded["conversationId"].as_str().unwrap();
+        assert_eq!(
+            transcript(var, id).unwrap().to_str(),
+            recorded["transcriptPath"].as_str()
+        );
     }
 }

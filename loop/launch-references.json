@@ -315,6 +315,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/messages/src/note_inbox.rs": {
+    "cleanup": "Owns no child process.",
+    "data": "Owns no executable launch or App data; the rupd name appears only in a line typed to an Agent.",
+    "kind": "reference"
+  },
   "crates/messages/src/runtime.rs": {
     "cleanup": "Owns no child process or child cleanup; the failure logger only writes a diagnostic.",
     "data": "Owns no executable launch or App data; the rupd name appears only in the Message failure diagnostic.",

@@ -1,5 +1,5 @@
 use agents::claude_code::inbox::Entry;
-use agents::{Handover, PromptError};
+use agents::{Handover, PromptError, Stored};
 use contracts::agent::Inbox;
 
 use super::*;
@@ -20,7 +20,7 @@ pub trait NoteInbox: Send + Sync {
         false
     }
     async fn submitted(&self, _agent: &str, _from: &Actor) {}
-    fn clear_draft(&self, _agent: &str) {}
+    async fn clear_draft(&self, _agent: &str) {}
     fn draft_idle_ms(&self, _agent: &str) -> Option<i64> {
         None
     }
@@ -68,6 +68,12 @@ pub trait NoteInbox: Send + Sync {
     async fn hand_over(&self, _agent: &str, _message: u32, _text: &str) -> Handover {
         Handover::Typed
     }
+    async fn transcript_end(&self, _agent: &str) -> Option<contracts::message::TranscriptEnd> {
+        None
+    }
+    async fn stored(&self, _agent: &str, _message: u32) -> Option<Stored> {
+        None
+    }
     async fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
@@ -105,8 +111,8 @@ impl NoteInbox for agents::Agents {
         }
     }
 
-    fn clear_draft(&self, agent: &str) {
-        agents::Agents::clear_draft(self, agent);
+    async fn clear_draft(&self, agent: &str) {
+        agents::Agents::clear_draft(self, agent).await;
     }
 
     fn draft_idle_ms(&self, agent: &str) -> Option<i64> {
@@ -179,6 +185,14 @@ impl NoteInbox for agents::Agents {
         agents::Agents::hand_over(self, agent, message, text).await
     }
 
+    async fn transcript_end(&self, agent: &str) -> Option<contracts::message::TranscriptEnd> {
+        agents::Agents::transcript_end(self, agent).await
+    }
+
+    async fn stored(&self, agent: &str, message: u32) -> Option<Stored> {
+        agents::Agents::stored(self, agent, message).await
+    }
+
     async fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
         agents::Agents::read_stop(self, agent, attempt, payload).await
     }
@@ -187,6 +201,9 @@ impl NoteInbox for agents::Agents {
         agents::Agents::take_preface(self, agent).await
     }
 }
+
+const QUEUE_WAITS: &str = "[from rupd]\nYour last run ended before you read a Message that waits in \
+your queue. You get it next, so there is nothing to do for this line.";
 
 struct TypedGuard<'a> {
     set: &'a Mutex<crate::runtime::IdSet>,
@@ -407,6 +424,7 @@ pub(crate) async fn deliver_typed(
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
     crate::handover::settle_unanswered(inner, agent, at.0).await?;
+    crate::submitted::settle_written_down(inner, agent).await?;
     crate::submitted::submit_left(inner, agent, at).await?;
     let notes = load_typed_queue(inner, agent, at, pick).await?;
     if notes.is_empty() {
@@ -491,8 +509,16 @@ pub(crate) async fn deliver_typed(
         Err(_) => failure::RECEIVER_BUSY,
     };
     let mut handed = 0;
-    for (id, text) in &pieces {
-        match inbox.hand_over(agent, *id, text).await {
+    for (id, text) in &mut pieces {
+        let mut handed_over = inbox.hand_over(agent, *id, text).await;
+        if matches!(handed_over, Handover::Typed) {
+            match inbox.stored(agent, *id).await {
+                Some(Stored::Read) => handed_over = Handover::Delivered,
+                Some(Stored::Waiting) => QUEUE_WAITS.clone_into(text),
+                None => {}
+            }
+        }
+        match handed_over {
             Handover::Typed => break,
             Handover::Delivered => {
                 landed(inner, inbox.as_ref(), agent, &notes, &[*id]).await;
@@ -517,6 +543,9 @@ pub(crate) async fn deliver_typed(
     }
     let typed_ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
     let text = joined(&pieces);
+    if let Some(end) = inbox.transcript_end(agent).await {
+        lock(&inner.store).record_typed_after(&typed_ids, &end)?;
+    }
     match inbox.prompt(agent, &text).await {
         Ok(()) => {
             landed(inner, inbox.as_ref(), agent, &notes, &typed_ids).await;

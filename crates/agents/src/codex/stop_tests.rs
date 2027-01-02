@@ -141,3 +141,64 @@ fn ch7_an_interrupted_continued_turn_sends_no_stop_and_the_next_stop_is_a_new_tu
         Some("Reply with the single word mine.")
     );
 }
+
+#[tokio::test]
+async fn r8883h_a_codex_without_hooks_gives_up_its_kept_order_when_it_says_done() {
+    let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(std::sync::Arc::new(|| 0));
+    let id = shared
+        .rail()
+        .insert(contracts::agent::NodeKind::Workstream, "team", None, None)
+        .unwrap()
+        .id
+        .clone();
+    let agent = crate::rail::agent_id(&id).unwrap();
+    let attempt = {
+        let mut rail = shared.rail();
+        rail.keep_first_order(agent, Some("port the parser"))
+            .unwrap();
+        rail.allocate_attempt(agent).unwrap()
+    };
+    shared.mark_starting(&id, attempt.clone());
+    let (clock, run_attempt) = (std::sync::Arc::clone(&shared.clock), attempt.clone());
+    shared
+        .finish_starting_on_core(&id, &attempt, move |named| {
+            crate::agent::Run::starting(
+                crate::models::Adapter::Codex,
+                clock,
+                run_attempt,
+                "term-codex".into(),
+                "/".into(),
+                Some("port the parser".into()),
+                true,
+                named,
+            )
+        })
+        .await
+        .unwrap();
+    let says = |kind| {
+        let seen = crate::Observation::Program {
+            status: contracts::Status {
+                kind,
+                label: format!("{kind:?}"),
+                since: 0,
+                finished: "0".into(),
+                waiting: None,
+            },
+            blocked: None,
+        };
+        shared
+            .observe(contracts::Actor::daemon(), &id, &attempt, seen)
+            .unwrap();
+        shared.rail().spawn_prompt(agent).unwrap()
+    };
+
+    for kind in [
+        contracts::Kind::Idle,
+        contracts::Kind::Working,
+        contracts::Kind::Idle,
+    ] {
+        assert_eq!(says(kind).as_deref(), Some("port the parser"), "{kind:?}");
+    }
+    says(contracts::Kind::Working);
+    assert_eq!(says(contracts::Kind::Done), None);
+}

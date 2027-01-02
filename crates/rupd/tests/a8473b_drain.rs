@@ -177,7 +177,7 @@ async fn a8473b_a_slow_agent_holds_only_its_own_lines() {
 }
 
 #[tokio::test]
-async fn a8473q_a_report_is_applied_at_once_with_no_file_watch() {
+async fn a8473s_a_report_is_applied_at_once_with_no_file_watch() {
     let dir = tempfile::tempdir().unwrap();
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     let listener = UnixListener::bind(&socket).unwrap();

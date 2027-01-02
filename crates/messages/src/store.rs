@@ -8,7 +8,7 @@ use contracts::message::{Message, MessageKind, MessageStatus, Reason};
 use rpc::OpenError;
 
 mod handed;
-pub(crate) use handed::Handed;
+pub(crate) use handed::{Handed, TypedAfter};
 mod restarts;
 mod typed_prompt;
 mod wakes;
@@ -790,8 +790,8 @@ impl Store {
             if note || wake || self.in_flight(message.id)? {
                 if let Some(at) = keep.rebind {
                     self.bind(message.id, at)?;
-                    if self.handed(message.id)?.is_none() {
-                        self.clear_flight(message.id)?;
+                    if self.in_flight(message.id)? && self.handed(message.id)?.is_none() {
+                        self.resend(message.id)?;
                     }
                 }
                 continue;
