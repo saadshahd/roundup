@@ -638,7 +638,7 @@ fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes
         ]
     );
     let prompt = hooks["UserPromptSubmit"];
-    assert!(prompt.find(" signal ").unwrap() < prompt.find("hooks/codex/run.sh").unwrap());
+    assert!(prompt.find(" signal ").unwrap() < prompt.find("/codex/run.sh").unwrap());
     let root = fx.data.join("agents/7.codex/moo");
     assert!(
         !prompt.contains(&fx.data.display().to_string()),
@@ -649,7 +649,7 @@ fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes
         let export = format!("export PLUGIN_ROOT=\\\"$ROUNDUP_MOO_ROOT/{name}\\\"");
         assert!(hooks["SessionStart"].contains(&export), "{name}");
     }
-    assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
+    assert!(hooks["SessionStart"].contains("/codex/plain.sh"));
     assert!(fx.data.join("agents/7.codex/data/hope").is_dir());
     discard(&fx.data, "7").unwrap();
     assert!(!fx.data.join("agents/7.codex").exists());
@@ -667,7 +667,7 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
     std::fs::remove_dir_all(fx.home.join("plugins/cache/moo-md/hold")).unwrap();
     let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
     let hooks = hook_settings(&argv);
-    assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
+    assert!(hooks["SessionStart"].contains("/codex/plain.sh"));
     assert!(!hooks["UserPromptSubmit"].contains("hope"));
 }
 
