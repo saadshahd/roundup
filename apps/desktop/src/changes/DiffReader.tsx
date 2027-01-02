@@ -266,7 +266,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
   let stamp = (_stamped: Partial<Stamped>) => {};
 
-  createEffect(() => ({ view: renderer(), lines: lineAnnotations(read(), notes(), composer(), spotted()), active: focused() }), ({ view, lines, active }) => {
+  createEffect(() => ({ view: renderer(), lines: lineAnnotations(read(), notes(), composer(), spotted(), props.record !== undefined), active: focused() }), ({ view, lines, active }) => {
     if (!view) return;
     annotate(view, lines, untrack(placed) ? untrack(selection) : undefined);
     sweep(new Set(lines.map(line => line.metadata)));
@@ -378,7 +378,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
   });
 
   createEffect(() => props.keys, keys => keys?.({
-    at: () => ({ path: props.path, side: selection().side, line: selection().start }), outdated: note => outdated(note, read()), read: () => read(),
+    at: () => ({ path: props.path, side: selection().side, line: selection().start }), outdated: note => outdated(note, read(), props.record !== undefined), read: () => read(),
     focus: () => focusHost(), reload: () => reload(), reveal: () => revealNearest(), note: () => openNote(selection()), edit: () => edit(noteOnLine()),
     remove: () => { const note = noteOnLine();
 
@@ -401,7 +401,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
     },
   }));
 
-  const gathered = createMemo(() => gatheredNotes(read(), notes()));
+  const gathered = createMemo(() => gatheredNotes(read(), notes(), props.record !== undefined));
 
   const noteOnLine = () => {
     const at = selection();

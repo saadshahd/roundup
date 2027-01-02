@@ -12,6 +12,7 @@ import { WorktreeControl } from "./WorktreeControl";
 import { mountRail, rowOf, settled } from "../rail/railFixture";
 import { captureActions } from "../keys/registry";
 import { COMPARISON, openBatch, treeRow } from "./noteHarness";
+import { gatheredNotes, lineAnnotations, outdated } from "./diffDraw";
 
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("@pierre/diffs", { spy: true });
@@ -153,4 +154,19 @@ it("whc4b_a_note_belongs_to_one_part_and_editing_it_opens_the_form_in_that_part_
   await screen.findByRole("form", { name: copy.lineNote });
   await settled();
   expect(screen.getAllByRole("form", { name: copy.lineNote })).toHaveLength(1);
+});
+
+it("whc4d_a_sent_note_belongs_to_its_own_part", () => {
+  const partOf = (before: string, after: string, text = COMPARISON.new.text) => ({ ...COMPARISON, old: { ...COMPARISON.old, revision: before }, new: { ...COMPARISON.new, revision: after, text } });
+  const one = partOf("b1", "a1");
+  const two = partOf("b2", "a2");
+  const note = { id: 1, revision: "r", comparison: two, side: "new" as const, start: 1, end: 1, source: "after", text: "for part 2", sent: 1 };
+  const changed = partOf("b2", "a3", "edited\nsecond new\n");
+
+  expect(lineAnnotations(one, [note], undefined, [], true)).toEqual([]);
+  expect(gatheredNotes(one, [note], true)).toEqual([]);
+  expect(outdated(note, one, true)).toBe(false);
+  expect(lineAnnotations(two, [note], undefined, [], true)).toHaveLength(1);
+  expect(outdated(note, changed, true)).toBe(true);
+  expect(outdated(note, partOf("b1", "a3", "edited\nsecond new\n"), true)).toBe(false);
 });
