@@ -198,7 +198,7 @@ impl Shared {
         self.on_state(here!(), move |state| {
             matches!(state.runs().slot(&id), Some(Slot::Running(run))
                 if run.attempt() == attempt
-                    && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Done && s.label == "stopped"))
+                    && run.view().status.as_ref().is_some_and(|s| matches!(s.kind, Kind::Idle | Kind::Done) && s.label == contracts::agent::STOPPED_LABEL))
         })
         .await
     }

@@ -13,12 +13,29 @@ fn db_path(var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     Some(data.join(DB))
 }
 
-pub(crate) fn session_of(var: &impl Fn(&str) -> Option<OsString>, cwd: &Path) -> Option<String> {
-    let db = Connection::open_with_flags(
+fn open(var: &impl Fn(&str) -> Option<OsString>) -> Option<Connection> {
+    Connection::open_with_flags(
         db_path(var)?,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .ok()?;
+    .ok()
+}
+
+pub(crate) fn has_session(var: &impl Fn(&str) -> Option<OsString>, id: &str) -> Option<bool> {
+    let db = open(var)?;
+    let holds = TABLES.iter().filter_map(|table| {
+        db.query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
+            [id],
+            |row| row.get(0),
+        )
+        .ok()
+    });
+    holds.reduce(|one: bool, other| one || other)
+}
+
+pub(crate) fn session_of(var: &impl Fn(&str) -> Option<OsString>, cwd: &Path) -> Option<String> {
+    let db = open(var)?;
     let cwd = cwd.to_str()?;
     TABLES.iter().find_map(|table| {
         db.query_row(

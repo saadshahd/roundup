@@ -2,15 +2,11 @@
 
 mod common;
 
-use common::built;
-use futures::executor::LocalPool;
+use common::{json_lines, play, repository};
 use serde_json::{Value, json};
-use sim::app::App;
 use sim::core::Terminal;
 use sim::ledger::Kind;
-use sim::stage::Stage;
-use sim::town::{self, Act, Habits, Town, YOU};
-use sim::{Config, World, isolate};
+use sim::town::{Act, Town, YOU};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
@@ -163,18 +159,6 @@ fn known_hook(hook: &Value) -> Option<String> {
     HOOKS.contains(&event).then(|| event.to_owned())
 }
 
-fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn json_lines(path: &Path) -> Vec<Value> {
-    let text = fs::read_to_string(path).unwrap_or_default();
-    text.lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
-}
-
 fn recorded(hooks: &str, screen: &str, until: &str) -> Vec<String> {
     let folder = repository().join("spikes/hooks-state");
     let mut events = Vec::new();
@@ -213,25 +197,6 @@ fn recorded(hooks: &str, screen: &str, until: &str) -> Vec<String> {
         .collect()
 }
 
-fn play<Story: Future<Output = ()> + 'static>(
-    test: &str,
-    story: impl FnOnce(Rc<Town>) -> Story + 'static,
-) {
-    if !isolate::enter_test(test) {
-        return;
-    }
-    let world = World::new(&Config::default());
-    fs::copy(built("sim-stand-in"), world.root().join("bin/claude")).unwrap();
-    let mut pool = LocalPool::new();
-    let stage = Stage::new(world, &pool, 1);
-    let trace = Rc::default();
-    let app = App::new(&stage, &trace, PathBuf::from("/shop"));
-    let town = Rc::new(Town::new(&stage, trace, app, Habits::default()));
-    town::open(&[Rc::clone(&town)]);
-    let ended = stage.run(&mut pool, Duration::from_hours(1), story(town));
-    assert!(ended.is_ok(), "the story did not end");
-}
-
 fn long_work(town: &Town) -> &'static str {
     let text = "make the page";
     town.give(YOU, "1", Kind::Prompt, text, vec![Act::Work(60, 61)]);
@@ -242,6 +207,7 @@ fn long_work(town: &Town) -> &'static str {
 fn sim22_a_turn_runs_its_hooks_and_titles_in_the_recorded_order() {
     play(
         "sim22_a_turn_runs_its_hooks_and_titles_in_the_recorded_order",
+        &["claude"],
         |town| async move {
             let session = Session::start(&town, &[]);
             let seen = session.watch();
@@ -263,6 +229,7 @@ fn sim22_a_turn_runs_its_hooks_and_titles_in_the_recorded_order() {
 fn sim22_escape_in_a_tool_ends_the_turn_as_recorded() {
     play(
         "sim22_escape_in_a_tool_ends_the_turn_as_recorded",
+        &["claude"],
         |town| async move {
             let session = Session::start(&town, &[]);
             let seen = session.watch();
@@ -284,6 +251,7 @@ fn sim22_escape_in_a_tool_ends_the_turn_as_recorded() {
 fn sim22_three_exit_keys_end_it_cleanly_from_every_state() {
     play(
         "sim22_three_exit_keys_end_it_cleanly_from_every_state",
+        &["claude"],
         |town| async move {
             for (state, keys) in [
                 ("idle", String::new()),
@@ -349,6 +317,7 @@ fn fixture(name: &str) -> PathBuf {
 fn sim23_equal_notes_are_dropped_as_recorded() {
     play(
         "sim23_equal_notes_are_dropped_as_recorded",
+        &["claude"],
         |town| async move {
             let recording = json_lines_of_one(&fixture("2.1.316/repeats.json"));
             let session = Session::start(&town, &[]);
@@ -388,6 +357,7 @@ fn note(id: u32, text: &str) -> Value {
 fn sim23_a_repeat_past_the_window_is_a_second_turn() {
     play(
         "sim23_a_repeat_past_the_window_is_a_second_turn",
+        &["claude"],
         |town| async move {
             let recording = json_lines_of_one(&fixture("2.1.358/repeats.json"));
             let session = Session::start(&town, &[]);
@@ -417,6 +387,7 @@ fn sim23_a_repeat_past_the_window_is_a_second_turn() {
 fn sim23_a_note_is_a_turn_when_idle_and_an_attachment_mid_turn() {
     play(
         "sim23_a_note_is_a_turn_when_idle_and_an_attachment_mid_turn",
+        &["claude"],
         |town| async move {
             let session = Session::start(&town, &[]);
             session.ready().await;
@@ -457,6 +428,7 @@ fn sim23_a_note_is_a_turn_when_idle_and_an_attachment_mid_turn() {
 fn sim22_it_resumes_a_session_it_knows_and_no_other() {
     play(
         "sim22_it_resumes_a_session_it_knows_and_no_other",
+        &["claude"],
         |town| async move {
             let session = Session::start(&town, &[]);
             session.ready().await;

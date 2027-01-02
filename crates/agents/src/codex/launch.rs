@@ -1,5 +1,6 @@
 use crate::Role;
 use crate::brief;
+use crate::hooks::{LIMIT, TURN_END_LIMIT};
 use crate::id::AgentId;
 use crate::launch_files::{Bin, Start, discard_dir, is_symlink};
 use crate::plugins::{PLUGINS, front_matter, materialize_selected};
@@ -19,7 +20,6 @@ pub(crate) const BIN: Bin = Bin {
 const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
 const MARKETPLACE: &str = "moo-md";
 const MANIFEST: &str = ".codex-plugin/plugin.json";
-const HOOK_TIMEOUT: u32 = 5;
 const HOOK_KEY: &str = "/<session-flags>/config.toml:user_prompt_submit:0:0";
 const STOP_KEY: &str = "/<session-flags>/config.toml:stop:0:0";
 const TOOL_HOOKS: [(&str, &str, &str); 2] = [
@@ -56,9 +56,9 @@ fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
 }
 
-pub(super) fn hook_hash(event: &str, command_json: &str) -> String {
+pub(super) fn hook_hash(event: &str, command_json: &str, limit: u32) -> String {
     let identity = format!(
-        "{{\"event_name\":\"{event}\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{HOOK_TIMEOUT},\"type\":\"command\"}}]}}"
+        "{{\"event_name\":\"{event}\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{limit},\"type\":\"command\"}}]}}"
     );
     format!("sha256:{:x}", Sha256::digest(identity))
 }
@@ -145,18 +145,21 @@ pub(crate) fn launch_with(
         .or_default()
         .insert(
             0,
-            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
+            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": LIMIT}]}),
         );
     for (event, _, _) in TOOL_HOOKS {
         hooks.entry(event.to_owned()).or_default().insert(
             0,
-            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
+            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": LIMIT}]}),
         );
     }
-    let stop_command = format!("{rup_quoted} stop-handover \"$ROUNDUP_AGENT_ID\"");
+    let stop_command = format!(
+        "p=$(cat); printf '%s' \"$p\" | {rup_quoted} signal \"$ROUNDUP_AGENT_ID\" >/dev/null 2>&1; \
+         printf '%s' \"$p\" | {rup_quoted} stop-handover \"$ROUNDUP_AGENT_ID\""
+    );
     hooks.entry("Stop".to_owned()).or_default().insert(
         0,
-        serde_json::json!({"hooks": [{"type": "command", "command": stop_command, "timeout": HOOK_TIMEOUT}]}),
+        serde_json::json!({"hooks": [{"type": "command", "command": stop_command, "timeout": TURN_END_LIMIT}]}),
     );
     for (event, groups) in hooks {
         set(format!(
@@ -165,21 +168,27 @@ pub(crate) fn launch_with(
         ));
     }
     let (command_json, stop_json) = (text(&hook_command), text(&stop_command));
-    let trusted: Vec<String> = std::iter::once(("user_prompt_submit", HOOK_KEY, &command_json))
-        .chain(
-            TOOL_HOOKS
-                .iter()
-                .map(|(_, event, key)| (*event, *key, &command_json)),
-        )
-        .chain(std::iter::once(("stop", STOP_KEY, &stop_json)))
-        .map(|(event, key, command)| {
-            format!(
-                "{}={{trusted_hash={}}}",
-                text(key),
-                text(&hook_hash(event, command))
+    let trusted: Vec<String> =
+        std::iter::once(("user_prompt_submit", HOOK_KEY, &command_json, LIMIT))
+            .chain(
+                TOOL_HOOKS
+                    .iter()
+                    .map(|(_, event, key)| (*event, *key, &command_json, LIMIT)),
             )
-        })
-        .collect();
+            .chain(std::iter::once((
+                "stop",
+                STOP_KEY,
+                &stop_json,
+                TURN_END_LIMIT,
+            )))
+            .map(|(event, key, command, limit)| {
+                format!(
+                    "{}={{trusted_hash={}}}",
+                    text(key),
+                    text(&hook_hash(event, command, limit))
+                )
+            })
+            .collect();
     set(format!("hooks.state={{{}}}", trusted.join(",")));
     if let Some(prompt) = request.prompt {
         argv.extend(["--".to_owned(), prompt.to_owned()]);

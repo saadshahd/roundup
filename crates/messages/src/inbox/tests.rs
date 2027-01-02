@@ -318,6 +318,8 @@ async fn b5763b_quiet_digest_repeat_closes_after_the_vendor_window() {
     let body = crate::digest::push_body(&contracts::agent::DigestEntry {
         name: "child".into(),
         kind: Kind::Working,
+        earlier: Vec::new(),
+        answered: false,
         last: "new work".into(),
         todos: 1,
         link: None,

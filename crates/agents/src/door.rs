@@ -410,7 +410,7 @@ impl Agents {
         let id = id.as_str();
         let agent = crate::rail::agent_id(id)?;
         let wire = id.to_owned();
-        let (saved, parked) = self
+        let (saved, parked, kept) = self
             .shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let rail = state.rail();
@@ -420,9 +420,15 @@ impl Agents {
                         "{wire} has the wrong Rail kind for this start"
                     )));
                 }
-                Ok((rail.has_conversation(agent)?, parked))
+                let kept = match kind {
+                    NodeKind::Workstream => rail.spawn_prompt(agent)?,
+                    _ => None,
+                };
+                Ok((rail.has_conversation(agent)?, parked, kept))
             })
             .await?;
+        let saved =
+            saved && !(matches!(first, First::Saved) && self.saved_without_transcript(id).await?);
         let named = kind == NodeKind::Agent && parked.base.name != crate::name::UNNAMED;
         let own = model.is_some() || effort.is_some();
         let named_engine = engine;
@@ -477,9 +483,11 @@ impl Agents {
                 .await;
         }
         let carried = models::adapter(Some(&pair.engine))?.delivers_prompt();
-        let given = role == Role::Door && matches!(&first, First::Prompt(text) if !text.is_empty());
+        let given = role == Role::Door
+            && kind == NodeKind::Workstream
+            && matches!(&first, First::Prompt(text) if !text.is_empty());
         let first = match first {
-            First::Saved | First::Fresh => None,
+            First::Saved | First::Fresh => kept,
             First::Reserved(_) if !carried => Some(String::new()),
             First::Prompt(text) | First::Reserved(text) => Some(text),
         };
@@ -494,6 +502,7 @@ impl Agents {
         }
         let listed = self.shared.terminals.list().await;
         let (wire, now) = (id.to_owned(), self.now());
+        let order = first.clone().filter(|text| carried && !text.is_empty());
         let attempt = self
             .shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {
@@ -530,6 +539,7 @@ impl Agents {
                     pair.effort.as_deref(),
                     pair.route_reason.as_deref(),
                 )?;
+                rail.keep_first_order(agent, order.as_deref())?;
                 let attempt = rail.allocate_attempt(agent)?;
                 state.shared().wiring.note_start(&pair.engine, now)?;
                 state.shared().events.observed.notify_waiters();
@@ -578,6 +588,9 @@ impl Agents {
                     {
                         runs.forget(&wire);
                         rail.detach_terminal(agent)?;
+                        if given {
+                            rail.keep_first_order(agent, None)?;
+                        }
                     }
                     Ok(())
                 })

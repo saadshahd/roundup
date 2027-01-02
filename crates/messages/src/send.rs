@@ -191,10 +191,7 @@ impl Messages {
                     let weight = payload.weight()
                         + older.iter().map(|(_, other)| other.weight()).sum::<u32>();
                     if let [entry] = payload.entries() {
-                        body = pushes::counted(&digest::push_body(entry), weight);
-                    }
-                    if let Payload::Digest { stands_for, .. } = &mut payload {
-                        *stands_for = weight;
+                        (body, payload) = pushes::folded(entry, weight, &older);
                     }
                     folded = older.iter().map(|(m, _)| m.id).collect();
                 }
@@ -227,7 +224,7 @@ impl Messages {
                 Ok((message, merged))
             })?
         };
-        ctx.touch(Verb::Wrote, &item(message.id))?;
+        ctx.touch_done(&item(message.id));
         ctx.emit(EventData::MessageSent(message.clone().into()));
         for folded in merged {
             ctx.emit(EventData::MessageDropped(folded.into()));

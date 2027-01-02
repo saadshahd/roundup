@@ -236,6 +236,37 @@ async fn b28b_a_status_whose_store_write_fails_is_taken_in_without_another_event
 }
 
 #[tokio::test(start_paused = true)]
+async fn b28c_a_warning_whose_store_read_fails_goes_without_another_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let bus = Bus::new();
+    let rail = FakeRail::new(vec![agent_node("a", Kind::Working)]);
+    let messages = Messages::open(dir.path(), bus.clone(), rail).unwrap();
+    let mut completed = messages.inner.completed.subscribe();
+    while completed.recv().await.unwrap() != "clock" {}
+    crate::failure::record(&messages.inner, "a", crate::failure::UNCONFIRMED);
+    let name = |from: &str, to: &str| {
+        lock(&messages.inner.store)
+            .db
+            .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+            .unwrap();
+    };
+
+    name("messages", "away");
+    crate::flight::settle(&messages.inner, "a");
+    name("away", "messages");
+
+    let mut look = tokio::time::interval(std::time::Duration::from_secs(1));
+    let shown = async {
+        while messages.delivery_failure("a").is_some() {
+            look.tick().await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(30), shown)
+        .await
+        .expect("the warning of a Message that arrived is gone");
+}
+
+#[tokio::test(start_paused = true)]
 async fn b28_status_acknowledgement_waits_for_delivery_to_finish() {
     let dir = tempfile::tempdir().unwrap();
     let entered = Arc::new(tokio::sync::Notify::new());

@@ -406,7 +406,7 @@ pub(crate) async fn deliver_typed(
     pick: Pick,
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
-    crate::handover::settle_ended(inner, agent, at.0).await?;
+    crate::handover::settle_unanswered(inner, agent, at.0).await?;
     crate::submitted::submit_left(inner, agent, at).await?;
     let notes = load_typed_queue(inner, agent, at, pick).await?;
     if notes.is_empty() {

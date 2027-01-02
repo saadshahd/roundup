@@ -1,4 +1,5 @@
 use crate::core::here;
+use crate::rail::error::StoreError;
 use crate::*;
 use contracts::ask::{
     Ask, AskPart as Part, PickParams, PlaceParams, PlacedPart, Placement as Place, SendParams,
@@ -23,6 +24,7 @@ pub struct Asks {
     shared: Arc<Intake>,
 }
 const QUEUED_BOUND: Duration = Duration::from_secs(300);
+const STORE_RETRY: Duration = Duration::from_secs(1);
 type StoreHook = Box<dyn FnOnce(Asks) + Send>;
 struct Intake {
     before_store: Mutex<Option<StoreHook>>,
@@ -90,6 +92,10 @@ impl Asks {
         }
     }
 
+    pub fn recover(&self, ctx: &Ctx) -> Result<(), RpcError> {
+        self.shared.recover(ctx)
+    }
+
     pub fn extension_slot(&self) -> ExtensionSlot {
         self.shared.extensions.clone()
     }
@@ -106,6 +112,33 @@ impl Intake {
     fn store(&self) -> Result<MutexGuard<'_, Store>, RpcError> {
         lock(&self.store, "Ask store")
     }
+
+    async fn stored<T>(
+        &self,
+        work: impl Fn(&mut Store) -> Result<T, StoreError>,
+    ) -> Result<T, RpcError> {
+        let first = tokio::time::Instant::now() + STORE_RETRY;
+        let mut retry = tokio::time::interval_at(first, STORE_RETRY);
+        loop {
+            let done = work(&mut *self.store()?);
+            match done {
+                Err(err) if err.passes() => log::warn!("agents: Ask store: {err}; tried again"),
+                done => return Ok(done?),
+            }
+            retry.tick().await;
+        }
+    }
+
+    async fn update(
+        &self,
+        id: &str,
+        ord: usize,
+        part: &Part,
+        from: State,
+    ) -> Result<bool, RpcError> {
+        self.stored(|store| store.update(id, ord, part, from)).await
+    }
+
     fn emit(&self, id: &str) -> Result<Ask, RpcError> {
         let ask = self.store()?.get(id)?;
         self.bus.emit(
@@ -126,14 +159,16 @@ impl Intake {
         let shared = self.clone();
         tokio::spawn(async move {
             loop {
-                let next = (|| {
-                    let mut active = lock(&shared.placing, "Ask placement worker")?;
-                    let next = shared.store()?.next_placing()?;
-                    if next.is_none() {
-                        *active = false;
-                    }
-                    Ok::<_, RpcError>(next)
-                })();
+                let next = shared
+                    .stored(|store| {
+                        let mut active = lock(&shared.placing, "Ask placement worker")?;
+                        let next = store.next_placing()?;
+                        if next.is_none() {
+                            *active = false;
+                        }
+                        Ok(next)
+                    })
+                    .await;
                 let ask = match next {
                     Ok(Some(ask)) => ask,
                     Ok(None) => return,
@@ -194,7 +229,7 @@ impl Intake {
                 .ask_to_extension(&ask, &rail, scope.as_ref(), attested)
                 .await?
         {
-            if self.stopped(&ask.id)? || !self.replace_unless_dropped(&ask.id, &[part])? {
+            if self.stopped(&ask.id)? || !self.replace_unless_dropped(&ask.id, &[part]).await? {
                 return Ok(());
             }
             self.emit(&ask.id)?;
@@ -238,12 +273,14 @@ impl Intake {
                 .iter()
                 .any(|node| node.id == workstream && node.kind() == NodeKind::Workstream)
             {
-                return self.fail(
-                    &ask.id,
-                    0,
-                    first.clone(),
-                    "the Workstream was removed".into(),
-                );
+                return self
+                    .fail(
+                        &ask.id,
+                        0,
+                        first.clone(),
+                        "the Workstream was removed".into(),
+                    )
+                    .await;
             }
             vec![placement::AskPart {
                 project,
@@ -322,7 +359,7 @@ impl Intake {
                 *part = self.deliver_placed(part.clone(), &modes, attested).await;
             }
         }
-        if self.stopped(&ask.id)? || !self.replace_unless_dropped(&ask.id, &parts)? {
+        if self.stopped(&ask.id)? || !self.replace_unless_dropped(&ask.id, &parts).await? {
             return Ok(());
         }
         self.emit(&ask.id)?;
@@ -330,7 +367,7 @@ impl Intake {
         Ok(())
     }
 
-    fn replace_unless_dropped(
+    async fn replace_unless_dropped(
         self: &Arc<Self>,
         id: &str,
         parts: &[Part],
@@ -341,7 +378,7 @@ impl Intake {
                 shared: Arc::clone(self),
             });
         }
-        Ok(self.store()?.replace(id, parts)?)
+        self.stored(|store| store.replace(id, parts)).await
     }
 
     fn stopped(&self, id: &str) -> Result<bool, RpcError> {
@@ -457,7 +494,7 @@ impl Intake {
             _ => None,
         };
         part.state = State::Placing;
-        if !self.store()?.update(id, ord, &part, State::Queued)? {
+        if !self.update(id, ord, &part, State::Queued).await? {
             return Ok(());
         }
         self.emit(id)?;
@@ -476,7 +513,7 @@ impl Intake {
                     workstream: Some(workstream.clone()),
                     project,
                 };
-                self.store()?.update(id, ord, &part, State::Placing)?;
+                self.update(id, ord, &part, State::Placing).await?;
                 self.emit(id)?;
                 let result = self
                     .agents
@@ -539,7 +576,7 @@ impl Intake {
                 part.reason = Some(err.message);
             }
         }
-        self.store()?.update(id, ord, &part, State::Placing)?;
+        self.update(id, ord, &part, State::Placing).await?;
         self.emit(id)?;
         Ok(())
     }

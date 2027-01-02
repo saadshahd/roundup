@@ -60,13 +60,14 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
     };
     let (argv, _) = launch_with(var, &request).unwrap();
     let command = serde_json::to_string(&format!(
-        "{} stop-handover \"$ROUNDUP_AGENT_ID\"",
-        rup.display()
+        "p=$(cat); printf '%s' \"$p\" | {rup} signal \"$ROUNDUP_AGENT_ID\" >/dev/null 2>&1; \
+         printf '%s' \"$p\" | {rup} stop-handover \"$ROUNDUP_AGENT_ID\"",
+        rup = rup.display()
     ))
     .unwrap();
     assert!(
         argv.contains(&format!(
-            "hooks.Stop=[{{hooks=[{{type=\"command\",command={command},timeout=5}}]}}]"
+            "hooks.Stop=[{{hooks=[{{type=\"command\",command={command},timeout=60}}]}}]"
         )),
         "{argv:?}"
     );
@@ -76,7 +77,7 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
         .unwrap();
     assert!(trust.contains(&format!(
         "\"/<session-flags>/config.toml:stop:0:0\"={{trusted_hash=\"{}\"}}",
-        hook_hash("stop", &command)
+        hook_hash("stop", &command, 60)
     )));
 }
 

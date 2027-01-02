@@ -88,6 +88,7 @@ for line in sys.stdin:
         config: crate::config::Config::new(std::path::PathBuf::new()),
         machine_core: Default::default(),
         ask_extensions: Default::default(),
+        asks: Default::default(),
         bridges: Default::default(),
         phone: Default::default(),
         refused: Default::default(),
@@ -529,6 +530,8 @@ async fn a5556b_automatic_delivery_waits_for_first_user_input() {
                 &contracts::agent::DigestEntry {
                     name: "Peer".into(),
                     kind: Kind::Error,
+                    earlier: Vec::new(),
+                    answered: false,
                     last: "result needs attention".into(),
                     todos: 1,
                     link: None,

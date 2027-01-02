@@ -196,6 +196,8 @@ fn b6506_the_backfill_keeps_every_digests_weight_and_fold() {
     let entry = |name: &str, last: &str, link: bool, pads: &[&str]| DigestEntry {
         name: name.into(),
         kind: contracts::Kind::NeedsYou,
+        earlier: Vec::new(),
+        answered: false,
         last: last.into(),
         todos: 3,
         link: link.then(|| "roundup://agent/a1?project=k".to_owned()),
@@ -210,7 +212,7 @@ fn b6506_the_backfill_keeps_every_digests_weight_and_fold() {
     let b = entry("b", "", false, &[]);
     let plain = push_body(&a);
     let folded = pushes::counted(&push_body(&b), 4);
-    let (rollup, rollup_payload) =
+    let (rollup, rollup_payload, _) =
         pushes::rollup_body(&[("a".into(), a.clone(), 3), ("b".into(), b.clone(), 2)]);
     let older = message(7, &plain);
     let newer = message(8, &folded);
@@ -294,6 +296,8 @@ fn b6506_a_pending_digest_is_never_stored_as_note() {
     let body = crate::digest::push_body(&contracts::agent::DigestEntry {
         name: "c".into(),
         kind: contracts::Kind::Error,
+        earlier: Vec::new(),
+        answered: false,
         last: "failed".into(),
         todos: 1,
         link: None,

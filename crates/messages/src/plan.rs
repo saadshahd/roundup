@@ -76,7 +76,7 @@ pub(crate) fn plan(batch: &Batch) -> Plan {
                 note.from.id.clone()
             },
             one_line: note.kind == MessageKind::Note
-                && !matches!(batch.payloads.of(note), pushes::Payload::Note),
+                && matches!(batch.payloads.of(note), pushes::Payload::Wake { .. }),
             text,
         })
         .collect();
@@ -209,6 +209,25 @@ mod tests {
             panic!("a quiet batch is deferred");
         };
         assert_eq!((ids, why), (vec![1, 2], None));
+    }
+
+    #[test]
+    fn dtc2a_an_update_on_children_is_written_whole_and_a_wake_on_one_line() {
+        let digest = pushes::Payload::Digest {
+            entries: Vec::new(),
+            stands_for: 2,
+            as_of: Vec::new(),
+        };
+        let mut b = batch(vec![note(1, "[digest]"), note(2, "[wake]")]);
+        b.payloads.0.insert(1, digest);
+        b.payloads
+            .0
+            .insert(2, pushes::Payload::Wake { ids: vec![] });
+        let Plan::Write { said, .. } = plan(&b) else {
+            panic!("a fresh batch is written");
+        };
+        let cut: Vec<_> = said.iter().map(|e| (e.id, e.one_line)).collect();
+        assert_eq!(cut, [(1, false), (2, true)]);
     }
 
     #[test]

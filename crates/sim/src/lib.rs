@@ -1,12 +1,15 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+mod agy;
 pub mod app;
-pub mod claude;
+mod claude;
 pub mod cli;
 pub mod clock;
+mod codex;
 mod composer;
 pub mod core;
 mod deck;
+pub mod engine;
 pub mod fate;
 pub mod faults;
 pub mod flow;
@@ -15,6 +18,7 @@ pub mod judge;
 pub mod ledger;
 pub mod link;
 mod model;
+mod opencode;
 mod power;
 pub mod proc;
 pub mod program;

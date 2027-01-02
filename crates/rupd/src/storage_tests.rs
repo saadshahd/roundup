@@ -310,11 +310,18 @@ async fn n16_all_stores_share_one_project_database() {
             "../../storage/migrations/project/0120-first-order-stored.sql"
         ))
         .unwrap();
+    retention
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0132-one-delivery-row-per-retry.sql"
+        ))
+        .unwrap();
     expected.extend(
         standalone::schema(&retention)
             .into_iter()
             .filter(|(name, _)| {
-                name == "instruction_deliveries" || name.starts_with("instruction_message")
+                name == "instruction_deliveries"
+                    || name == "instruction_deliveries_message"
+                    || name.starts_with("instruction_message")
             }),
     );
     resize_schema

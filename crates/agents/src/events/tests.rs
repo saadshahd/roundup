@@ -375,37 +375,26 @@ async fn a7_status_revisions_order_transitions_even_when_the_clock_ties() {
     }
 }
 
-#[tokio::test]
-async fn a21_a_failed_save_after_spawn_returned_errors_settles_error_and_stops_the_terminal() {
+#[test]
+fn a21_a_failed_save_after_spawn_returned_keeps_the_agent_for_the_next_try() {
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let id = running_agent(&shared, None);
-    let (killed, mut kills) = tokio::sync::mpsc::unbounded_channel();
-    let agents = owner_agents(shared, dir.path()).with_terminal_kills(move |id| {
-        killed.send(id).unwrap();
-        async { Ok(()) }
-    });
+    let agent = crate::rail::agent_id(&id).unwrap();
+    let start = || {
+        shared.observe(Actor::daemon(), &id, "1", Observation::Signal(json!({
+            "hook_event_name":"SessionStart", "session_id":"11111111-1111-1111-1111-111111111111", "source":"startup"
+        })))
+    };
     let db = refuse_rail_writes(dir.path());
-    let result = agents.shared.observe(Actor::daemon(), &id, "1", Observation::Signal(json!({
-        "hook_event_name":"SessionStart", "session_id":"11111111-1111-1111-1111-111111111111", "source":"startup"
-    })));
-    assert!(result.is_err());
-    let node = agents.shared.node(&id).unwrap();
-    assert_eq!(node.status().unwrap().kind, Kind::Error);
-    assert!(
-        node.status()
-            .unwrap()
-            .label
-            .contains("cannot save conversation")
+    assert!(start().is_err());
+    assert_ne!(
+        shared.node(&id).unwrap().status().unwrap().kind,
+        Kind::Error
     );
-    assert!(!node.can_resume());
-    assert_eq!(
-        tokio::time::timeout(PATIENCE, kills.recv())
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("1")
-    );
+    assert_eq!(shared.rail().conversation(agent).unwrap(), None);
     db.execute_batch("DROP TRIGGER fail_write").unwrap();
+    start().unwrap();
+    assert!(shared.rail().conversation(agent).unwrap().is_some());
 }
 
 #[tokio::test]

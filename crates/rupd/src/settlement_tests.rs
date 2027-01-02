@@ -393,6 +393,8 @@ async fn dtc2_a_deferred_digest_does_not_hold_back_the_stop_note() {
     let entry = contracts::agent::DigestEntry {
         name: "open-job".into(),
         kind: Kind::Idle,
+        earlier: Vec::new(),
+        answered: false,
         last: String::new(),
         todos: 0,
         link: None,
@@ -712,6 +714,34 @@ async fn sc12023c_an_undelivered_child_does_not_hide_its_siblings_end() {
     assert_eq!(stopped.len(), 1);
     let name = run.name(&done).await;
     assert!(stopped[0]["body"].as_str().unwrap().contains(&name));
+}
+
+#[tokio::test]
+async fn dsg4a_a_child_that_fails_after_its_report_is_told_with_the_report() {
+    let run = Run::start().await;
+    let child = run.job().await;
+    run.report_without_output(&child).await;
+    let failed = |state: &DigestState| {
+        messages::digest::Seen::default()
+            .entry_of_state(&child, state, false)
+            .unwrap()
+            .last
+    };
+
+    let attempt = run.attempt(&child).await;
+    for payload in [
+        json!({"hook_event_name":"UserPromptSubmit","prompt":"go"}),
+        json!({"hook_event_name":"StopFailure","error":"rate_limit"}),
+    ] {
+        let signal = json!({"id":child,"attempt":attempt,"payload":payload});
+        call(&run.daemon, "agent.signal", signal).await;
+    }
+    let state = run.daemon.reader().load_state().await.unwrap();
+    assert!(
+        failed(&state).starts_with("done (then: "),
+        "{}",
+        failed(&state)
+    );
 }
 
 #[tokio::test]

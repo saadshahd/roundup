@@ -5,7 +5,9 @@ export type DigestEntry = {
 	name: string,
 	kind: Kind.Kind,
 	link?: string,
+	earlier?: string[],
 	last: string,
+	answered?: boolean,
 	todos: number,
 	pads: string[],
 };

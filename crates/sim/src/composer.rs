@@ -1,14 +1,14 @@
 use futures::StreamExt;
 use futures::channel::mpsc;
 
-const CTRL_C: u8 = b'\x03';
+pub const CTRL_C: u8 = b'\x03';
 const PASTE: &[u8] = b"\x1b[200~";
 const PASTED: &[u8] = b"\x1b[201~";
 
 pub enum Key {
     Enter(String),
     Escape,
-    CtrlC,
+    CtrlC { draft: bool },
 }
 
 pub struct Composer {
@@ -32,7 +32,9 @@ impl Composer {
                     .replace("\x1b[200~", "")
                     .replace("\x1b[201~", "");
                 return if line[end] == CTRL_C {
-                    Key::CtrlC
+                    Key::CtrlC {
+                        draft: !text.is_empty(),
+                    }
                 } else {
                     Key::Enter(text)
                 };

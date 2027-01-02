@@ -21,6 +21,8 @@ Module: `crates/agents` (`steer.rs` delivery, retry), `crates/rupd` (restart, fa
 
 **R8883e `rail.startDoor` answers for its prompt.** Given `rail.startDoor` with a `prompt`, when the call returns without an error, then the prompt is stored as a Message, or, for an Engine whose program is started with it, that program has shown that it took it; when the prompt was refused, had no known outcome, or the Workstream already ran, then the call fails and says so, and the Workstream stays. Tests: `r8883e_a_workstream_prompt_nobody_took_fails_its_start` in `crates/agents/tests/scenarios/r8883.rs` and `r8883e_a_workstream_start_answers_once_its_program_took_the_prompt` in `crates/rupd/tests/launch_choices.rs`.
 
+**R8883f a first order outlives a program that never took it.** Given `rail.startDoor` with a `prompt` for an Engine whose program is started with it, then the Rail keeps the prompt before the program starts and until a turn that a prompt began ends. When the Workstream stops before that with no saved conversation (a power loss, a crash, a stop), then its next `rail.startDoor` without a prompt starts the program with the kept one, for every Engine. A start that failed told its caller so, and what that call gave is not kept. Test: `r8883f_a_stopped_workstream_starts_again_with_the_order_no_program_took` in `crates/rupd/tests/launch_choices.rs`.
+
 ## Not
 
 - No order is written twice into a session that already took it (R8883a).

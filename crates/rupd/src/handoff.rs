@@ -218,11 +218,17 @@ impl Daemon {
             .reader()
             .call("pad", "pad.read", json!({"name": pad}), actor.clone())
             .await;
+        let order = self.agents.order_of_successor(id).await?;
         let pickup = match read {
             Err(err) if err.code == rpc::code::NOT_FOUND => {
                 self.brief_from_state(actor, id, &predecessor, true).await?
             }
-            read => Some(with_unread(self.sender.get(), id, read?.text)),
+            read => Some(with_unread(
+                self.sender.get(),
+                id,
+                order.as_deref(),
+                read?.text,
+            )),
         };
         let (text, carry) = pickup.unzip();
         if engine.is_some() {
@@ -296,10 +302,9 @@ impl Daemon {
             .map(|todo| (todo.id, todo.title))
             .collect();
         let changed = self.agents.diff_stat(id).await;
-        let (mut unread_lines, carry) = unread_entries(self.sender.get(), id);
-        if !unread {
-            unread_lines.clear();
-        }
+        let given = self.agents.order_of_successor(id).await?;
+        let (mut unread_lines, carry) = unread_entries(self.sender.get(), id, given.as_deref());
+        unread_lines.retain(|(_, line)| unread && !line.is_empty());
         let order = predecessor.work();
         let ordered = matches!(order, Some(contracts::agent::Order::Work { .. }));
         let more =
@@ -367,6 +372,7 @@ impl Carry {
 fn unread_entries(
     messages: Option<&Arc<messages::Messages>>,
     id: &str,
+    order: Option<&str>,
 ) -> (Vec<(u32, String)>, Carry) {
     let Some(messages) = messages else {
         return (
@@ -382,6 +388,9 @@ fn unread_entries(
         .unwrap_or_default()
         .into_iter()
         .map(|message| {
+            if is_first_order(&message, order) {
+                return (message.id, String::new());
+            }
             let entry = format!(
                 "- {:?} {} ({:?}): {}",
                 message.from.kind, message.from.id, message.kind, message.body
@@ -396,9 +405,14 @@ fn unread_entries(
     (entries, carry)
 }
 
+fn is_first_order(message: &contracts::message::Message, order: Option<&str>) -> bool {
+    message.from == Actor::daemon() && order.is_some_and(|order| message.body.starts_with(order))
+}
+
 pub(crate) fn with_unread(
     messages: Option<&Arc<messages::Messages>>,
     id: &str,
+    order: Option<&str>,
     mut note: String,
 ) -> (String, Carry) {
     let Some(messages) = messages else {
@@ -418,6 +432,10 @@ pub(crate) fn with_unread(
     let unread_ids: std::collections::HashSet<u32> = unread.iter().map(|m| m.id).collect();
     let mut entries = String::new();
     for message in unread {
+        if is_first_order(&message, order) {
+            carry.entries.push((message.id, String::new()));
+            continue;
+        }
         let entry = format!(
             "\n- {:?} {} ({:?}): {}",
             message.from.kind, message.from.id, message.kind, message.body

@@ -4,12 +4,15 @@ use std::sync::{Arc, Mutex};
 
 use contracts::Actor;
 use contracts::agent::DigestEntry;
-use contracts::message::{Message, MessageKind, SendParams};
+use contracts::message::{Message, MessageKind, MessageStatus, Reason, SendParams};
 use rpc::Ctx;
 
 use crate::digest::{self, cut, entry_text, push_body};
 use crate::store::Store;
 use crate::{Inner, Messages, lock, pushes};
+
+mod compose;
+pub(crate) use compose::{counted, folded, merged, rollup_body};
 
 pub(crate) const PREFIX: &str = "[digest]";
 const WINDOW_MS: i64 = 60_000;
@@ -17,8 +20,9 @@ const PUSHES: usize = 8;
 const RETRY_MS: i64 = 500;
 const OPEN_DIGESTS: usize = 20;
 const ROLLUP_CHILDREN: usize = 8;
-const ROLLUP_BYTES: usize = 4096;
+pub(crate) const ROLLUP_BYTES: usize = 4096;
 const MORE_BYTES: usize = 512;
+const IN_FULL_BYTES: usize = 48;
 
 #[derive(Default)]
 pub(crate) struct Ledger {
@@ -192,14 +196,18 @@ impl Payloads {
 pub(crate) fn without(
     body: &str,
     payload: &Payload,
-    gone: &std::collections::HashSet<String>,
+    later: &HashMap<String, HashSet<String>>,
 ) -> String {
     let entries = payload.entries();
+    let answers = |entry: &DigestEntry| {
+        let mut answers = digest::answers(entry);
+        answers.retain(|answer| !later[&entry.name].contains(answer));
+        (!answers.is_empty()).then(|| format!("{}{}", entry.name, digest::answers_text(&answers)))
+    };
     if payload.is_plain_push(body) {
-        return if entries.iter().any(|e| gone.contains(&e.name)) {
-            String::new()
-        } else {
-            body.to_owned()
+        return match entries.iter().find(|e| later.contains_key(&e.name)) {
+            Some(entry) => answers(entry).map_or_else(String::new, |it| format!("{PREFIX} {it}")),
+            None => body.to_owned(),
         };
     }
     let mut out = String::new();
@@ -210,8 +218,9 @@ pub(crate) fn without(
             continue;
         };
         let (start, end) = (at + found, at + found + line.len());
-        if gone.contains(&entry.name) {
+        if later.contains_key(&entry.name) {
             out.push_str(&body[at..start]);
+            out.extend(answers(entry).map(|it| format!("\n{it}")));
             at = end;
         } else {
             out.push_str(&body[at..end]);
@@ -223,7 +232,7 @@ pub(crate) fn without(
 }
 
 pub(crate) fn bodies_of(found: &[Message], payloads: &Payloads) -> Vec<String> {
-    let mut later = std::collections::HashSet::new();
+    let mut later: HashMap<String, HashSet<String>> = HashMap::new();
     let mut bodies: Vec<String> = found
         .iter()
         .enumerate()
@@ -243,110 +252,18 @@ pub(crate) fn bodies_of(found: &[Message], payloads: &Payloads) -> Vec<String> {
                         || previous.body != message.body
                 })
             {
-                later.extend(payload.names());
+                for entry in payload.entries() {
+                    later
+                        .entry(entry.name.clone())
+                        .or_default()
+                        .extend(digest::told_lines(entry));
+                }
             }
             body
         })
         .collect();
     bodies.reverse();
     bodies
-}
-
-pub(crate) fn counted(body: &str, weight: u32) -> String {
-    if weight > 1 {
-        format!("{body}\n  ({weight} changes)")
-    } else {
-        body.to_owned()
-    }
-}
-
-fn compose(header: &str, entries: &[DigestEntry], children: usize) -> (String, Vec<DigestEntry>) {
-    let mut rolled: Vec<DigestEntry> = entries.iter().map(digest::rolled).collect();
-    let lines: Vec<String> = rolled.iter().map(entry_text).collect();
-    let fit = |reserve: usize| {
-        let mut used = header.len();
-        let mut taken = 0;
-        for line in &lines {
-            if taken == children || used + 1 + line.len() + reserve > ROLLUP_BYTES {
-                break;
-            }
-            used += 1 + line.len();
-            taken += 1;
-        }
-        taken
-    };
-    let mut taken = fit(0);
-    if taken < lines.len() {
-        taken = fit(1 + MORE_BYTES);
-    }
-    let mut body = header.to_owned();
-    for line in lines.iter().take(taken) {
-        body.push('\n');
-        body.push_str(line);
-    }
-    if taken < lines.len() {
-        let names: Vec<&str> = entries
-            .iter()
-            .skip(taken)
-            .map(|entry| entry.name.as_str())
-            .collect();
-        let more = format!("[+{} more: {}]", names.len(), names.join(", "));
-        body.push('\n');
-        body.push_str(&cut(&more, MORE_BYTES));
-    }
-    rolled.truncate(taken);
-    (body, rolled)
-}
-
-pub(crate) fn merged(
-    (older, older_payload): (&Message, &Payload),
-    (newer, newer_payload): (&Message, &Payload),
-) -> (String, Payload) {
-    let count = older_payload.weight() + newer_payload.weight();
-    let header = format!(
-        "{PREFIX} [{count} earlier updates: #{} #{}]",
-        older.id, newer.id
-    );
-    let mut aged: Vec<(u32, DigestEntry)> = newer_payload
-        .aged(newer.id)
-        .chain(older_payload.aged(older.id))
-        .collect();
-    aged.sort_by_key(|(as_of, _)| std::cmp::Reverse(*as_of));
-    let mut seen = std::collections::HashSet::new();
-    aged.retain(|(_, entry)| seen.insert(entry.name.clone()));
-    let (mut as_of, entries): (Vec<u32>, Vec<DigestEntry>) = aged.into_iter().unzip();
-    let (body, entries) = compose(&header, &entries, usize::MAX);
-    as_of.truncate(entries.len());
-    (
-        body,
-        Payload::Digest {
-            entries,
-            stands_for: count,
-            as_of,
-        },
-    )
-}
-
-pub(crate) fn rollup_body(waiting: &[(String, DigestEntry, u32)]) -> (String, Payload) {
-    let count: u32 = waiting.iter().map(|(_, _, weight)| weight).sum();
-    let header = format!("{PREFIX} [{count} updates kept back]");
-    let (body, entries) = compose(
-        &header,
-        &waiting
-            .iter()
-            .rev()
-            .map(|(_, entry, _)| entry.clone())
-            .collect::<Vec<_>>(),
-        ROLLUP_CHILDREN,
-    );
-    (
-        body,
-        Payload::Digest {
-            entries,
-            stands_for: count,
-            as_of: Vec::new(),
-        },
-    )
 }
 
 tokio::task_local! {
@@ -400,13 +317,14 @@ async fn push_locked(
     } else if !quiet {
         slot.all_quiet = false;
     }
-    let weight = slot
+    let older = slot
         .waiting
         .iter()
         .position(|(id, _, _)| id == subagent)
-        .map_or(1, |at| slot.waiting.remove(at).2 + 1);
-    slot.waiting
-        .push((subagent.to_owned(), entry.clone(), weight));
+        .map(|at| slot.waiting.remove(at));
+    let weight = older.as_ref().map_or(1, |(_, _, weight)| weight + 1);
+    let entry = digest::replacing(entry.clone(), older.as_ref().map(|(_, entry, _)| entry));
+    slot.waiting.push((subagent.to_owned(), entry, weight));
     inner.work.notify_one();
     ledger.persist(&inner.store, Some((meta, subagent)));
     if quiet {
@@ -420,23 +338,28 @@ async fn push_locked(
     ledger.persist(&inner.store, Some((meta, subagent)));
 }
 
-pub(crate) async fn take_waiting(inner: &Arc<Inner>, door: &str, name: &str) -> u32 {
+pub(crate) async fn take_waiting(
+    inner: &Arc<Inner>,
+    door: &str,
+    entry: &DigestEntry,
+) -> (DigestEntry, u32) {
+    let (mut entry, mut stands_for) = (entry.clone(), 1);
     let mut ledger = inner.pushes.lock().await;
     let Some(slot) = ledger.metas.get_mut(door) else {
-        return 0;
+        return (entry, stands_for);
     };
-    let mut taken = 0;
-    slot.waiting.retain(|(_, entry, weight)| {
-        let older = entry.name == name;
-        if older {
-            taken += weight;
+    slot.waiting.retain(|(_, older, weight)| {
+        if older.name != entry.name {
+            return true;
         }
-        !older
+        entry = digest::replacing(entry.clone(), Some(older));
+        stands_for += weight;
+        false
     });
-    if taken > 0 {
+    if stands_for > 1 {
         ledger.persist(&inner.store, None);
     }
-    taken
+    (entry, stands_for)
 }
 
 pub(crate) async fn drop_answered(inner: &Arc<Inner>, reply: &Message) {
@@ -463,7 +386,7 @@ pub(crate) async fn drop_answered(inner: &Arc<Inner>, reply: &Message) {
     for slot in ledger.metas.values_mut() {
         let before = slot.waiting.len();
         slot.waiting
-            .retain(|(id, entry, _)| !(id == child && entry.kind == contracts::Kind::Blocked));
+            .retain(|(id, entry, _)| !(id == child && only_asks(entry)));
         changed |= slot.waiting.len() != before;
     }
     if changed {
@@ -486,7 +409,7 @@ pub(crate) async fn drop_answered(inner: &Arc<Inner>, reply: &Message) {
             let answered = !entries.is_empty()
                 && entries
                     .iter()
-                    .all(|entry| entry.name == name && entry.kind == contracts::Kind::Blocked);
+                    .all(|entry| entry.name == name && only_asks(entry));
             if answered && !store.in_flight(message.id).unwrap_or(true) {
                 let _ = store.drop_answered(message.id);
             }
@@ -494,8 +417,12 @@ pub(crate) async fn drop_answered(inner: &Arc<Inner>, reply: &Message) {
     }
 }
 
+fn only_asks(entry: &DigestEntry) -> bool {
+    entry.kind == contracts::Kind::Blocked && entry.earlier.is_empty()
+}
+
 fn about(entry: &DigestEntry, child: &str) -> bool {
-    entry.kind == contracts::Kind::Blocked
+    only_asks(entry)
         && entry
             .link
             .as_deref()
@@ -509,7 +436,7 @@ pub(crate) fn drop_blocked(inner: &Inner, door: &str, child: &str) -> Vec<Messag
     {
         let before = slot.waiting.len();
         slot.waiting
-            .retain(|(id, entry, _)| !(id == child && entry.kind == contracts::Kind::Blocked));
+            .retain(|(id, entry, _)| !(id == child && only_asks(entry)));
         if slot.waiting.len() != before {
             ledger.persist(&inner.store, Some((door, child)));
         }
@@ -524,10 +451,7 @@ pub(crate) fn drop_blocked(inner: &Inner, door: &str, child: &str) -> Vec<Messag
             !entries.is_empty() && entries.iter().all(|entry| about(entry, child))
         })
         .filter_map(|(message, _)| {
-            let dropped = matches!(
-                store.drop_pending(message.id, contracts::message::Reason::Removed),
-                Ok(true)
-            );
+            let dropped = matches!(store.drop_pending(message.id, Reason::Removed), Ok(true));
             dropped
                 .then(|| store.get(message.id).ok().flatten())
                 .flatten()
@@ -691,7 +615,7 @@ async fn flush_locked(inner: &Arc<Inner>) -> Option<i64> {
             for (id, entry, weight) in newer {
                 match slot.waiting.iter_mut().find(|(queued, _, _)| *queued == id) {
                     Some(queued) => {
-                        queued.1 = entry;
+                        queued.1 = digest::replacing(entry, Some(&queued.1));
                         queued.2 += weight;
                     }
                     None => slot.waiting.push((id, entry, weight)),
@@ -712,7 +636,7 @@ fn plan(
     slot: &mut Slot,
     plain: bool,
     nodes: &[contracts::agent::RailNode],
-) -> Option<(String, Payload)> {
+) -> Option<(String, Payload, Option<String>)> {
     let Some(door) = nodes.iter().find(|node| node.id == meta) else {
         slot.waiting.clear();
         return None;
@@ -734,6 +658,7 @@ fn plan(
                 stands_for: 1,
                 as_of: Vec::new(),
             },
+            None,
         ),
         waiting => rollup_body(waiting),
     })
@@ -760,10 +685,36 @@ async fn roll_up(
     }
 }
 
+pub(crate) fn kept_in_full(
+    inner: &Inner,
+    to: &str,
+    (body, payload, full): (String, Payload, Option<String>),
+) -> Result<(String, Payload), Error> {
+    let Some(full) = full else {
+        return Ok((body, payload));
+    };
+    let kept = lock(&inner.store).insert(
+        &Actor::daemon(),
+        to,
+        MessageKind::Note,
+        &full,
+        None,
+        MessageStatus::Dropped,
+        Some(Reason::Merged),
+        (inner.clock)(),
+        (0, 0),
+        &Payload::Note,
+    )?;
+    Ok((
+        format!("{body}\n[in full: message_get #{}]", kept.id),
+        payload,
+    ))
+}
+
 async fn send_digest(
     inner: &Arc<Inner>,
     meta: &str,
-    (body, payload): (String, Payload),
+    note: (String, Payload, Option<String>),
 ) -> Result<(), Error> {
     let messages = Messages {
         inner: Arc::clone(inner),
@@ -781,6 +732,7 @@ async fn send_digest(
         urgent: None,
     };
     crate::trip(inner, "push")?;
+    let (body, payload) = kept_in_full(inner, meta, note)?;
     messages
         .send_message(&ctx, params(body), false, payload)
         .await?;

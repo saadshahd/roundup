@@ -60,10 +60,18 @@ impl FirstPrompt {
     }
 }
 
+pub(crate) const ENDED: i64 = -1;
+
 pub(crate) struct Restart {
     pub before: i64,
     pub prompt: FirstPrompt,
     pub released: Option<i64>,
+}
+
+pub(crate) struct Keep {
+    pub(crate) rebind: Option<Binding>,
+    pub(crate) notes: bool,
+    pub(crate) wakes: bool,
 }
 
 pub(crate) struct Store {
@@ -762,8 +770,7 @@ impl Store {
         reason: Reason,
         through: Binding,
         gone: fn(&[Message]) -> Vec<u32>,
-        keep: Option<Option<Binding>>,
-        notes_wait: bool,
+        keep: &Keep,
     ) -> Result<Vec<Message>, Error> {
         let mut dropped = Vec::new();
         let mut open = Vec::new();
@@ -778,11 +785,10 @@ impl Store {
                 continue;
             }
             let note =
-                notes_wait && message.kind == MessageKind::Note && message.from == Actor::daemon();
-            if let Some(rebind) = keep
-                && (note || self.in_flight(message.id)?)
-            {
-                if let Some(at) = rebind {
+                keep.notes && message.kind == MessageKind::Note && message.from == Actor::daemon();
+            let wake = keep.wakes && matches!(self.payload(message.id)?, Payload::Wake { .. });
+            if note || wake || self.in_flight(message.id)? {
+                if let Some(at) = keep.rebind {
                     self.bind(message.id, at)?;
                     if self.handed(message.id)?.is_none() {
                         self.clear_flight(message.id)?;
