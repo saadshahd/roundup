@@ -26,19 +26,15 @@ impl Jobs {
         let Some(messages) = self.sender.get().filter(|_| is_job) else {
             return false;
         };
-        let history = messages.history().unwrap_or_default();
-        let Some(last) = history
-            .iter()
-            .rev()
-            .find(|m| m.from.id == id && m.kind == contracts::message::MessageKind::Question)
-        else {
+        let Ok(Some(last)) = messages.last_question_from(id) else {
             return false;
         };
         self.agents.live_door(&last.to)
-            && !history.iter().any(|r| {
-                r.reply_to == Some(last.id)
-                    && r.status != contracts::message::MessageStatus::Pending
-            })
+            && !messages
+                .replies_to(last.id)
+                .unwrap_or_default()
+                .iter()
+                .any(|r| r.status != contracts::message::MessageStatus::Pending)
     }
 
     pub(crate) fn attempt(&self, id: &str) -> Option<String> {

@@ -179,3 +179,155 @@ async fn ln11662b_one_agents_signals_keep_their_order() {
     });
     assert_eq!(status, Some(Some(contracts::Kind::Idle)));
 }
+
+struct Record {
+    _dir: tempfile::TempDir,
+    _tools: tempfile::TempDir,
+    log: std::path::PathBuf,
+    agents: Agents,
+    ws: String,
+    blobs: [String; 4],
+}
+
+fn kept_record() -> Record {
+    use crate::rail::Written;
+    use contracts::agent::NodeKind;
+    let dir = tempfile::tempdir().unwrap();
+    let (tools, log, git) = slow_git("0", dir.path());
+    let bus = Bus::new();
+    let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
+    let agents = Agents::open_in(
+        dir.path(),
+        dir.path(),
+        bus,
+        terminals,
+        Launcher::new(
+            "claude",
+            dir.path().join("claude.json"),
+            dir.path().join("rup"),
+            None,
+        ),
+        git,
+        crate::Quiet::default().shared(),
+    )
+    .unwrap();
+    let blobs = ["one\n", "two\n", "three\n", "new\n"].map(|text| {
+        let file = dir.path().join("blob.txt");
+        std::fs::write(&file, text).unwrap();
+        let out = rpc::busy::command("git")
+            .args(["hash-object", "-w", "blob.txt"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    });
+    let ws = agents
+        .shared
+        .rail()
+        .insert(NodeKind::Workstream, "ws", None, None)
+        .unwrap()
+        .base
+        .id;
+    let repo = dir.path().display().to_string();
+    let first = running_agent(&agents.shared, Some(&ws));
+    let second = running_agent(&agents.shared, Some(&ws));
+    let rail = agents.shared.rail();
+    let write = |agent: &str, checkout: &str, path: &str, before: Option<&str>, after: &str| {
+        let keeper = rail
+            .changes_keeper(crate::AgentId::parse(agent).unwrap())
+            .unwrap();
+        rail.note_change(
+            &keeper,
+            &Written {
+                repo: &repo,
+                checkout,
+                path,
+                before,
+                after: Some(after),
+                too_large: false,
+            },
+        )
+        .unwrap();
+    };
+    write(&first, "/gone/one", "x.rs", Some(&blobs[0]), &blobs[1]);
+    write(&second, "/gone/two", "x.rs", Some(&blobs[0]), &blobs[2]);
+    write(&first, "/gone/one", "y.rs", None, &blobs[3]);
+    rail.hand_off(&[first, second]).unwrap();
+    drop(rail);
+    Record {
+        _dir: dir,
+        _tools: tools,
+        log,
+        agents,
+        ws,
+        blobs,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn whc3a_a_workstream_answers_from_its_record() {
+    let rec = kept_record();
+    let before = calls(&rec.log);
+
+    let groups = rec.agents.owned_changes(&rec.ws).await.unwrap().groups;
+
+    assert_eq!(calls(&rec.log), before);
+    assert_eq!(groups.len(), 1);
+    let files = &groups[0].files;
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["x.rs", "y.rs"]);
+    let checkouts: Vec<&str> = files[0]
+        .parts
+        .iter()
+        .map(|part| part.checkout.as_str())
+        .collect();
+    assert_eq!(checkouts, ["/gone/one", "/gone/two"]);
+    assert_eq!(files[0].parts[0].before.as_deref(), Some(&*rec.blobs[0]));
+    assert_eq!(files[0].parts[1].after.as_deref(), Some(&*rec.blobs[2]));
+    assert_eq!(files[0].parts[0].agents.len(), 1);
+    assert_eq!(files[1].status, contracts::agent::ChangedStatus::Added);
+    assert_eq!(files[1].parts[0].before, None);
+
+    let agent = running_agent(&rec.agents.shared, Some(&rec.ws));
+    let own = rec.agents.owned_changes(&agent).await.unwrap();
+    assert!(own.groups.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn whc3b_a_listed_part_opens_without_its_checkout() {
+    use contracts::agent::{CompareRecord, CompareTarget, FileContent};
+    let rec = kept_record();
+    let repo = rec._dir.path().display().to_string();
+    let open = |path: &'static str, before: Option<&String>, after: Option<&String>| {
+        rec.agents.compare_file(
+            &rec.ws,
+            path,
+            CompareTarget::Tree,
+            None,
+            None,
+            Some(CompareRecord {
+                repo: repo.clone(),
+                before: before.cloned(),
+                after: after.cloned(),
+            }),
+        )
+    };
+
+    let changed = open("x.rs", Some(&rec.blobs[0]), Some(&rec.blobs[2]))
+        .await
+        .unwrap();
+    assert!(matches!(&changed.old, FileContent::Text { text, .. } if text == "one\n"));
+    assert!(matches!(&changed.new, FileContent::Text { text, .. } if text == "three\n"));
+
+    let added = open("y.rs", None, Some(&rec.blobs[3])).await.unwrap();
+    assert!(matches!(added.old, FileContent::Absent { .. }));
+    assert!(matches!(&added.new, FileContent::Text { text, .. } if text == "new\n"));
+
+    for (path, before, after) in [
+        ("x.rs", Some(&rec.blobs[1]), Some(&rec.blobs[2])),
+        ("z.rs", Some(&rec.blobs[0]), Some(&rec.blobs[2])),
+    ] {
+        let refused = open(path, before, after).await.unwrap_err();
+        assert!(refused.message.starts_with("unsafe_path"), "{refused:?}");
+    }
+}

@@ -21,7 +21,7 @@ mod settings;
 mod view;
 mod worktree_record;
 use crate::id::AgentId;
-pub(crate) use changes::{Keeper, Written};
+pub(crate) use changes::{Keeper, RecordFile, Written, record_groups};
 use error::StoreError;
 pub(crate) use feedback::Kept;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
@@ -60,9 +60,9 @@ pub(super) struct ClosedPreparation {
     pub copy: Option<Vec<u8>>,
 }
 
-const UNDELIVERED: &str = "SELECT r.agent,d.cause FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+pub const UNDELIVERED: &str = "SELECT r.agent,d.cause FROM instruction_deliveries d INDEXED BY instruction_deliveries_undelivered JOIN instruction_revisions r ON r.revision=d.revision
      WHERE d.state IN ('refused','uncertain') AND d.cause IS NOT NULL
-     AND d.id=(SELECT MAX(l.id) FROM instruction_deliveries l JOIN instruction_revisions q ON q.revision=l.revision WHERE q.agent=r.agent)
+     AND d.id=(SELECT MAX((SELECT MAX(l.id) FROM instruction_deliveries l WHERE l.revision=q.revision)) FROM instruction_revisions q WHERE q.agent=r.agent)
      ORDER BY d.id";
 
 impl Rail {

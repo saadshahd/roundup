@@ -83,6 +83,8 @@ pub fn types() -> specta::Types {
         .register::<crate::agent::PrintedCommands>()
         .register::<crate::agent::OwnedGroup>()
         .register::<crate::agent::OwnedGroupKey>()
+        .register::<crate::agent::ChangePart>()
+        .register::<crate::agent::CompareRecord>()
         .register::<crate::agent::OwnedChanges>()
         .register::<crate::servers::Server>()
         .register::<crate::servers::ServerList>()
