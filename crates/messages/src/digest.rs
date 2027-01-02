@@ -11,12 +11,15 @@ use contracts::{Actor, ActorKind, Kind};
 
 mod projection;
 mod state;
+mod text;
 mod view;
 use projection::Projection;
 pub use state::{
     DigestNode, DigestState, InitialInputs, MessageSummary, PadSummary, RailDelta, TodoDelta,
     TodoSummary,
 };
+pub(crate) use text::{cut, fit, kind_word, rolled};
+pub use text::{entry_text, push_body};
 use view::{NodeRef, View};
 
 const LAST_BYTES: usize = 120;
@@ -47,7 +50,16 @@ struct Told {
     binding: crate::store::Binding,
     completed: Option<String>,
     pads: i64,
+    #[serde(default)]
+    report: Option<String>,
     entry: DigestEntry,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reported {
+    pub id: String,
+    pub attempt: String,
+    pub result: String,
 }
 
 #[derive(Default)]
@@ -156,6 +168,19 @@ impl TellMap {
 }
 
 impl Book {
+    fn unheard<'a>(
+        &self,
+        key: &(String, String),
+        child: NodeRef<'_>,
+        from: &'a impl View,
+    ) -> Option<&'a Reported> {
+        report_of(child, from).filter(|report| {
+            self.told
+                .get(key)
+                .is_none_or(|told| told.report.as_ref() != Some(&report.id))
+        })
+    }
+
     fn name(&mut self, key: &(String, String), newest: i64) {
         self.named.insert(key.clone(), newest);
         if let Some(db) = &self.db {
@@ -226,7 +251,11 @@ impl Seen {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let told = stored
             .into_iter()
-            .filter_map(|(key, json)| Some((key, serde_json::from_str(&json).ok()?)))
+            .filter_map(|(key, json)| {
+                let mut told: Told = serde_json::from_str(&json).ok()?;
+                told.binding.1 = told.binding.1.min(1);
+                Some((key, told))
+            })
             .collect();
         let tell_db = storage::connect(dir)?;
         Ok(Self(Mutex::new(Book {
@@ -260,6 +289,12 @@ impl Seen {
             .noted
             .insert((parent.to_owned(), child.to_owned()), kind)
             == Some(kind)
+    }
+
+    pub fn has_unheard_report(&self, parent: &str, child: &str, state: &DigestState) -> bool {
+        let key = (parent.to_owned(), child.to_owned());
+        View::node(state, child)
+            .is_some_and(|node| self.book().unheard(&key, node, state).is_some())
     }
 
     fn book(&self) -> std::sync::MutexGuard<'_, Book> {
@@ -312,7 +347,8 @@ impl Seen {
         for &child in children.iter().take(CHILDREN) {
             let key = (id.to_owned(), child.id.to_owned());
             let after = book.named.get(&key).copied();
-            let (entry, newest) = entry(child, id, from, after, false);
+            let unheard = book.unheard(&key, child, from);
+            let (entry, newest) = entry(child, id, from, after, unheard, false);
             if caller.kind == ActorKind::Agent {
                 if let Some(newest) = newest {
                     book.name(&key, newest);
@@ -351,7 +387,8 @@ impl Seen {
         let mut book = self.book();
         let key = (parent.clone(), child.to_owned());
         let after = book.named.get(&key).copied();
-        let (entry, newest) = entry(node, &parent, from, after, tell);
+        let unheard = book.unheard(&key, node, from);
+        let (entry, newest) = entry(node, &parent, from, after, unheard, tell);
         if tell && node.parent.is_some() {
             if let Some(newest) = newest {
                 book.name(&key, newest);
@@ -379,7 +416,7 @@ impl Seen {
             let key = (meta.id.to_owned(), child.id.to_owned());
             if !book.told.contains_key(&key) {
                 let after = book.named.get(&key).copied();
-                let (entry, _) = entry(child, meta.id, from, after, false);
+                let (entry, _) = entry(child, meta.id, from, after, None, false);
                 let seen = told(&entry, child, from);
                 book.told.record(key, seen, None);
             }
@@ -506,42 +543,9 @@ impl Seen {
     }
 }
 
-#[must_use]
-pub fn entry_text(entry: &DigestEntry) -> String {
-    let line = |text: &str| text.replace(['\n', '\r'], " ");
-    let link = entry
-        .link
-        .as_ref()
-        .map_or_else(String::new, |link| format!(" ({link})"));
-    let mut text = format!(
-        "{} is {}{link}\n  last: {}\n  open todos: {}",
-        line(&entry.name),
-        kind_word(entry.kind),
-        line(&entry.last),
-        entry.todos
-    );
-    if !entry.pads.is_empty() {
-        text.push_str("\n  pads: ");
-        text.push_str(&line(&entry.pads.join(", ")));
-    }
-    text
-}
-
-pub(crate) fn kind_word(kind: Kind) -> String {
-    serde_json::to_value(kind)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
 fn is_flip(was: &Told, now: &Told) -> bool {
     let flips = |kind| matches!(kind, Kind::Idle | Kind::Working);
     flips(was.entry.kind) && flips(now.entry.kind) && was.entry.last == now.entry.last
-}
-
-#[must_use]
-pub fn push_body(entry: &DigestEntry) -> String {
-    format!("[digest] {}", entry_text(entry))
 }
 
 const STARTING: &str = "starting";
@@ -559,8 +563,9 @@ fn compare_pair(
             .is_some_and(|status| status.kind == Kind::Working && status.label == STARTING);
     let key = (meta.id.to_owned(), child.id.to_owned());
     let after = book.named.get(&key).copied();
-    let (entry, newest) = entry(child, meta.id, from, after, false);
-    let now = told(&entry, child, from);
+    let unheard = book.unheard(&key, child, from);
+    let (entry, newest) = entry(child, meta.id, from, after, unheard, false);
+    let mut now = told(&entry, child, from);
     book.last_kind.insert(key.clone(), now.entry.kind);
     if book
         .told
@@ -574,7 +579,8 @@ fn compare_pair(
             .told
             .get(&key)
             .is_none_or(|was| was.completed != now.completed);
-    if meta.kind != NodeKind::Workstream && !new_final {
+    let news = new_final || unheard.is_some();
+    if meta.kind != NodeKind::Workstream && !news {
         return None;
     }
     let attention = matches!(now.entry.kind, Kind::Error | Kind::NeedsYou);
@@ -590,6 +596,7 @@ fn compare_pair(
                 && !attention
                 && !(question_turn && matches!(now.entry.kind, Kind::Idle | Kind::Working)))
                 || (!starting && now.completed.is_some() && was.completed != now.completed)
+                || (unheard.is_some() && !attention)
                 || was.entry.todos != now.entry.todos
                 || (!entry.pads.is_empty() && now.pads > was.pads)
         },
@@ -601,6 +608,7 @@ fn compare_pair(
             .get(&key)
             .is_some_and(|was| was.entry.kind != now.entry.kind)
     {
+        now.report = book.told.get(&key).and_then(|was| was.report.clone());
         book.told.record(key.clone(), now.clone(), None);
     }
     if !moved {
@@ -612,13 +620,15 @@ fn compare_pair(
             .told
             .get(&key)
             .is_none_or(|was| was.entry.kind != Kind::Done)
-        && book.noted.insert(key.clone(), Kind::Done) == Some(Kind::Done);
-    let ends = book
-        .told
-        .get(&key)
-        .is_none_or(|was| was.entry.kind != now.entry.kind);
+        && book.noted.insert(key.clone(), Kind::Done) == Some(Kind::Done)
+        && !news;
+    let ends = new_final && child.is_end()
+        || book
+            .told
+            .get(&key)
+            .is_none_or(|was| was.entry.kind != now.entry.kind);
     let mut pushed = if ends {
-        self::entry(child, meta.id, from, after, true).0
+        self::entry(child, meta.id, from, after, unheard, true).0
     } else {
         entry
     };
@@ -661,8 +671,9 @@ fn compare_pair(
 fn told(entry: &DigestEntry, child: NodeRef<'_>, from: &impl View) -> Told {
     Told {
         binding: child.binding(),
-        completed: final_text(child, from).map(|(turn, _, _, _)| turn.clone()),
+        completed: reply_of(child, from).map(|(turn, _, _, _)| turn.clone()),
         pads: from.newest_pad(child.id),
+        report: report_of(child, from).map(|report| report.id.clone()),
         entry: entry.clone(),
     }
 }
@@ -731,6 +742,7 @@ fn entry(
     meta: &str,
     from: &impl View,
     after: Option<i64>,
+    unheard: Option<&Reported>,
     end: bool,
 ) -> (DigestEntry, Option<i64>) {
     let Some(status) = child.status else {
@@ -757,6 +769,16 @@ fn entry(
     } else {
         final_reply.map_or(last, |(_, _, _, text)| text.as_str())
     };
+    let reported = unheard.map(|report| {
+        let line = |text: &str| text.lines().next().unwrap_or_default().to_owned();
+        let (result, then) = (line(&report.result), line(last));
+        if then == result {
+            result
+        } else {
+            format!("{result} (then: {then})")
+        }
+    });
+    let last = reported.as_deref().unwrap_or(last);
     let stuck = (!end)
         .then(|| from.undelivered_of(child.id))
         .flatten()
@@ -842,6 +864,12 @@ fn aged(mut entry: DigestEntry, now: i64, at: Option<i64>) -> DigestEntry {
     fit(entry, ENTRY_BYTES)
 }
 
+fn report_of<'a>(child: NodeRef<'_>, from: &'a impl View) -> Option<&'a Reported> {
+    let attempt = child.attempt?.to_string();
+    from.report_of(child.id)
+        .filter(|report| report.attempt == attempt)
+}
+
 fn final_text<'a>(
     child: NodeRef<'_>,
     from: &'a impl View,
@@ -865,48 +893,37 @@ fn question_since(child: NodeRef<'_>, from: &impl View, started: i64) -> bool {
         .is_some_and(|at| at >= started)
 }
 
-pub(crate) fn cut(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_owned();
-    }
-    let mut end = max.saturating_sub(CUT.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{CUT}", &text[..end])
-}
+const EARLIER: &str = " | before: ";
 
-pub(crate) fn rolled(entry: &DigestEntry) -> DigestEntry {
-    let mut entry = entry.clone();
-    entry.last = cut(entry.last.lines().next().unwrap_or_default(), LAST_BYTES);
-    fit(entry, ENTRY_BYTES)
-}
-
-fn size(entry: &DigestEntry) -> usize {
-    let json = serde_json::to_string(entry).map_or(usize::MAX, |json| json.len());
-    json.max(entry_text(entry).len())
-}
-
-pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
-    while size(&entry) > max && entry.last.len() > CUT.len() {
-        let over = size(&entry) - max;
-        let max = entry.last.len().saturating_sub(over).max(CUT.len());
-        entry.last = cut(&entry.last, max);
-    }
-    while size(&entry) > max && entry.pads.len() > 1 {
-        entry.pads.pop();
-        if let Some(end) = entry.pads.last_mut() {
-            *end = CUT.to_owned();
+pub(crate) fn replaces(mut newest: DigestEntry, older: &DigestEntry) -> DigestEntry {
+    let bare = |last: &str| {
+        matches!(last, "" | STARTING | NO_FINDING)
+            || last == kind_word(newest.kind)
+            || last == kind_word(Kind::Working)
+            || last == kind_word(Kind::Idle)
+    };
+    let line = |last: &str| last.lines().next().unwrap_or_default().to_owned();
+    let said = |lines: &[String], last: &str| {
+        lines
+            .first()
+            .is_some_and(|first| first.split(EARLIER).any(|said| said == last))
+    };
+    let mut lines = vec![line(&newest.last)];
+    for last in line(&older.last).split(EARLIER) {
+        if !bare(last) && !said(&lines, last) {
+            lines.push(last.to_owned());
         }
     }
-    while size(&entry) > max && entry.name.len() > CUT.len() {
-        let over = size(&entry) - max;
-        let max = entry.name.len().saturating_sub(over).max(CUT.len());
-        entry.name = cut(&entry.name, max);
+    if lines.len() > 1 {
+        newest.last = lines.join(EARLIER);
     }
-    entry
+    newest
 }
 
+#[cfg(test)]
+mod a5482e_tests;
+#[cfg(test)]
+mod a5482g_tests;
 #[cfg(test)]
 mod ax11208e_tests;
 #[cfg(test)]

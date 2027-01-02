@@ -57,15 +57,7 @@ impl Agents {
         }
         Launcher::save_lean(&self.dir, &id, &lean)?;
         if live {
-            let resumed = self
-                .resume_saved(
-                    ctx,
-                    &id,
-                    RESUME_ACK_BOUND,
-                    self.launcher.selected_permission_mode(&id),
-                    self.default_terminal_size(),
-                )
-                .await;
+            let resumed = self.relaunch(ctx, &id, RESUME_ACK_BOUND).await;
             if resumed.is_err() {
                 let target = id.clone();
                 self.shared

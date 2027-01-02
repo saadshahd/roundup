@@ -568,10 +568,12 @@ impl Waker {
         let Ok(state) = self.reader.load_state().await else {
             return;
         };
+        let unheard = self.digests.has_unheard_report(&parent, &status.id, &state);
         if let Some(entry) = self.digests.entry_of_state(&status.id, &state, true)
-            && !self
+            && (!self
                 .digests
                 .repeats_last_note(&parent, &status.id, status.status.kind)
+                || unheard)
             && let Err(err) = self.messages.note_attention(&parent, &entry).await
         {
             log::warn!("rupd: wake: note to {parent} not sent: {}", err);

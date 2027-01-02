@@ -648,3 +648,55 @@ async fn dcl8_stopped_and_crashed_door_keep_backlog_across_restart() {
         ]
     );
 }
+
+#[tokio::test]
+async fn u7191j_a_restart_a_crash_left_holds_nothing_back_once_its_agent_runs() {
+    for (attempt, reattached) in [("2", true), ("3", false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let h = RestartHarness::new(dir.path());
+        let queued = h.send(Actor::user(), "door", "queued").await;
+        h.messages
+            .reserve_restart("door", "c", Some("first"))
+            .await
+            .unwrap();
+        let typing = crate::restart::SessionRestart::Typing {
+            attempt: "2".into(),
+        };
+        h.messages.set_session_restart("door", "c", typing).unwrap();
+        drop(h);
+        let h = RestartHarness::new(dir.path());
+        let live = at(agent_node("door", Kind::Idle), attempt, "2");
+        h.rail.0.lock().unwrap()[0] = if reattached {
+            live.clone()
+        } else {
+            agent_node("door", Kind::Done)
+        };
+        h.messages.recover().await.unwrap();
+        h.rail.0.lock().unwrap()[0] = live;
+        h.status(attempt, "2", Kind::Idle).await;
+        assert_eq!(h.inbox.written(), [queued.id], "Attempt {attempt}");
+        assert!(matches!(
+            h.messages.session_restart("door", "c").unwrap(),
+            Some((_, crate::restart::SessionRestart::Typing { .. }))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn u7191j_a_restart_that_gave_up_holds_nothing_back_after_the_next_turn_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = RestartHarness::new(dir.path());
+    let queued = h.send(Actor::user(), "door", "queued").await;
+    h.messages
+        .reserve_restart("door", "c", Some("first"))
+        .await
+        .unwrap();
+    h.next();
+    h.status("2", "2", Kind::Working).await;
+    h.status("2", "2", Kind::Idle).await;
+    assert!(h.inbox.written().is_empty(), "the restart still runs");
+    h.messages.leave_restart("door");
+    h.status("2", "2", Kind::Working).await;
+    h.status("2", "2", Kind::Idle).await;
+    assert_eq!(h.inbox.written(), [queued.id]);
+}

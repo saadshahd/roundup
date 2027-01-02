@@ -153,7 +153,6 @@ pub enum Observation {
         blocked: Option<terminal::BlockedKind>,
     },
     Finished(u64),
-    Failed(String),
     Resumed(claude_code::background::Retained),
     Restored(Status),
     Delivered,

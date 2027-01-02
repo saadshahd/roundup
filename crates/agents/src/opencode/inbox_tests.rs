@@ -107,3 +107,64 @@ fn op3_a_symlinked_socket_folder_still_launches_with_typing_only() {
     let plugin = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
     assert!(plugin.contains("const SOCKET = null;"), "{plugin}");
 }
+
+#[test]
+fn a5482e_the_plugin_tells_a_sessions_last_answer_once_when_it_rests() {
+    let fx = fixture();
+    let signals = fx.data.join("signals.txt");
+    std::fs::write(
+        &fx.rup,
+        format!(
+            "#!/bin/sh\ncat >> {}\necho >> {}\n",
+            signals.display(),
+            signals.display()
+        ),
+    )
+    .unwrap();
+    launch_with(fx.var(), &fx.request()).unwrap();
+    let plugin = fx.data.join("agents/7.opencode/index.js");
+    let driver = format!(
+        r#"const {{ default: plugin, RoundupSignal }} = await import({plugin:?});
+const answer = (id) => ({{ id, type: "assistant", content: [{{ type: "text", text: `answer ${{id}}` }}] }});
+const asked = {{ id: "u", type: "user", text: "go on" }};
+let messages = [asked, answer("a1")];
+const hooks = {{}};
+plugin.setup({{
+  session: {{
+    hook: (name, fn) => {{ hooks[name] = fn; }},
+    get: async ({{ sessionID }}) => ({{ parentID: sessionID === "ses_sub" ? "ses_1" : undefined }}),
+    context: async () => messages,
+  }},
+}});
+const idle = (sessionID) => hooks["experimental.idle"]({{ sessionID }});
+await idle("ses_sub");
+await idle("ses_1");
+await idle("ses_1");
+messages = [asked, answer("a1"), asked];
+await idle("ses_1");
+const old = await RoundupSignal({{ client: {{ session: {{
+  get: async () => ({{ data: {{}} }}),
+  messages: async () => ({{ data: [{{ info: {{ id: "b1", role: "assistant" }}, parts: [{{ type: "text", text: "answer b1" }}] }}] }}),
+}} }} }});
+await old.event({{ event: {{ type: "session.idle", properties: {{ sessionID: "ses_1" }} }} }});
+process.exit(0);
+"#,
+        plugin = plugin.to_str().unwrap(),
+    );
+    let out = std::process::Command::new("node")
+        .args(["--input-type=module", "-e", &driver])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let told: Vec<serde_json::Value> = std::fs::read_to_string(&signals)
+        .unwrap()
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let told: Vec<_> = told.iter().map(|each| each["text"].as_str()).collect();
+    assert_eq!(told, [Some("answer a1"), Some("answer b1")]);
+}

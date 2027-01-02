@@ -96,6 +96,20 @@ impl Messages {
             .collect()
     }
 
+    pub fn last_reports(&self) -> Result<Vec<ResultReport>, Error> {
+        self.store()?
+            .db
+            .prepare(
+                "SELECT record FROM message_results \
+                 WHERE seq IN (SELECT max(seq) FROM message_results GROUP BY agent)",
+            )
+            .map_err(Error::internal)?
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(Error::internal)?
+            .map(|r| serde_json::from_str(&r.map_err(Error::internal)?).map_err(Error::internal))
+            .collect()
+    }
+
     pub fn observe_result(
         &self,
         report: &str,

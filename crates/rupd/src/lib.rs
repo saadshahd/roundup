@@ -221,6 +221,7 @@ pub struct Daemon {
     /// EP19: where the Extension host is bound for the Asks sent to an Extension's Mode.
     ask_extensions: agents::ExtensionSlot,
     /// MC40, MC41: the owner's look and keys files.
+    asks: std::sync::OnceLock<Arc<agents::Asks>>,
     config: config::Config,
     /// MC1: how a call reaches herdr-core; a connection opens only when a Machine method asks.
     machine_core: machines::Core,

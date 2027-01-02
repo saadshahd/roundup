@@ -7,17 +7,20 @@ use std::time::Duration;
 use crate::facts::{Facts, STALL_MS};
 use contracts::message::Message;
 use contracts::{Actor, EventData, Kind, Verb};
-use messages::digest::{DigestState, InitialInputs};
+use messages::digest::{DigestState, InitialInputs, Reported};
 use rpc::{Bus, Ctx, Module, RpcError, code};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
 mod rail;
+mod report;
+use report::reported;
 
 #[derive(Clone)]
 pub struct Reader {
     agents: Option<Arc<agents::Agents>>,
+    messages: Option<Arc<messages::Messages>>,
     pads: Option<Arc<pads::Pads>>,
     rail: Option<Arc<dyn agents::RailRead>>,
     modules: HashMap<&'static str, Arc<dyn Module>>,
@@ -41,6 +44,7 @@ impl Reader {
             .collect();
         Self {
             agents: None,
+            messages: None,
             pads: None,
             rail: None,
             modules,
@@ -194,7 +198,7 @@ impl Reader {
             Some(agents) => agents.compactions().await,
             None => HashMap::new(),
         };
-        Ok(DigestState::build(InitialInputs {
+        let mut state = DigestState::build(InitialInputs {
             nodes: &nodes,
             todos: &todos,
             pads: &pads,
@@ -205,7 +209,13 @@ impl Reader {
             stalled,
             compactions,
             project_key: self.project_key.clone(),
-        }))
+        });
+        if let Some(messages) = &self.messages {
+            for report in messages.last_reports()? {
+                state.set_report(&report.request.id.clone(), Some(reported(report)));
+            }
+        }
+        Ok(state)
     }
 }
 
@@ -357,6 +367,10 @@ impl Fold {
             EventData::AgentStatus(status) => {
                 let live = self.live_status(reader, status).await;
                 let written = live.as_ref().unwrap_or(status);
+                if status.status.kind != Kind::Working {
+                    self.state
+                        .set_report(&status.id, reader.last_report(&status.id)?);
+                }
                 if self.state.fold_agent_status(written) {
                     if let Some(agents) = reader.agents() {
                         if status.status.kind != Kind::Working {
@@ -389,6 +403,8 @@ impl Fold {
                         agents.completed_text_of(&completion.maker),
                     );
                 }
+                self.state
+                    .set_report(&completion.maker, reader.last_report(&completion.maker)?);
                 digest_children.push(completion.maker.clone());
             }
             EventData::RailRenamed { id, name } => {
@@ -529,6 +545,7 @@ impl Fold {
             }
         }
         for id in delta.changed_children {
+            self.state.set_report(&id, reader.last_report(&id)?);
             push_unique(digest_children, &id);
             push_unique(fact_children, &id);
         }

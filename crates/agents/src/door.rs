@@ -423,6 +423,8 @@ impl Agents {
                 Ok((rail.has_conversation(agent)?, parked))
             })
             .await?;
+        let saved =
+            saved && !(matches!(first, First::Saved) && self.saved_without_transcript(id).await?);
         let named = kind == NodeKind::Agent && parked.base.name != crate::name::UNNAMED;
         let own = model.is_some() || effort.is_some();
         let named_engine = engine;

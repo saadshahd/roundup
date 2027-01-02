@@ -3,7 +3,8 @@ use serde_json::{Value, json};
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
 use crate::{Seen, Source};
 
-const EVENTS: [&str; 6] = [
+const EVENTS: [&str; 7] = [
+    IDLE,
     "session.error",
     "chat.message",
     "session.created",
@@ -11,6 +12,7 @@ const EVENTS: [&str; 6] = [
     BEFORE,
     AFTER,
 ];
+const IDLE: &str = "session.idle";
 const BEFORE: &str = "tool.execute.before";
 const AFTER: &str = "tool.execute.after";
 const WRITERS: [&str; 3] = ["write", "edit", "patch"];
@@ -101,6 +103,12 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     })
 }
 
+pub(super) fn last_words(payload: &Value) -> Option<&str> {
+    text(payload, "text")
+        .filter(|_| text(payload, "type") == Some(IDLE))
+        .filter(|words| !words.is_empty())
+}
+
 pub(crate) fn launch_ack(conversation: &str) -> Value {
     json!({
         "type": "session.created",
@@ -138,6 +146,12 @@ pub(crate) fn cut(payload: &Value) -> Value {
         payload,
         &[("type", SHORT), ("tool", SHORT), ("status", SHORT)],
     );
+    if let Some(words) = last_words(payload) {
+        kept.insert(
+            "text".to_owned(),
+            Value::from(crate::stop_judge::model_input(words)),
+        );
+    }
     for field in ["directory", "path"] {
         if let Some(path) = text(payload, field).filter(|path| path.len() <= PATH) {
             kept.insert(field.to_owned(), Value::from(path));

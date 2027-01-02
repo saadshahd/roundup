@@ -16,7 +16,22 @@ impl Agents {
         self.resume(ctx, id, mode, permission_mode).await
     }
 
-    async fn saved_without_transcript(&self, id: &str) -> Result<bool, RpcError> {
+    pub(super) async fn relaunch(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        ack_bound: Duration,
+    ) -> Result<RailNode, RpcError> {
+        let permission_mode = self.launcher.selected_permission_mode(id);
+        if self.saved_without_transcript(id).await? {
+            return self.start_again(ctx, id, permission_mode).await;
+        }
+        let size = self.default_terminal_size();
+        self.resume_saved(ctx, id, ack_bound, permission_mode, size)
+            .await
+    }
+
+    pub(super) async fn saved_without_transcript(&self, id: &str) -> Result<bool, RpcError> {
         let target = id.to_owned();
         let saved = self
             .shared
@@ -32,7 +47,7 @@ impl Agents {
                 let rail = state.rail();
                 let agent = crate::rail::agent_id(&target)?;
                 let node = rail.node(agent)?;
-                if node.kind() != NodeKind::Agent {
+                if !matches!(node.kind(), NodeKind::Agent | NodeKind::Workstream) {
                     return Ok(None);
                 }
                 let saved = rail.conversation(agent)?;
@@ -68,12 +83,17 @@ impl Agents {
                 let rail = state.rail();
                 let agent = crate::rail::agent_id(&target)?;
                 let node = rail.node(agent)?;
-                let first = order::opening(
-                    node.work().as_ref(),
-                    rail.spawn_prompt(agent)?.as_deref(),
-                    rail.pin(agent)?.as_ref(),
-                    rail.order_revision(agent)?.is_some(),
-                );
+                let first = if node.kind() == NodeKind::Workstream {
+                    crate::door::First::Saved
+                } else {
+                    let opening = order::opening(
+                        node.work().as_ref(),
+                        rail.spawn_prompt(agent)?.as_deref(),
+                        rail.pin(agent)?.as_ref(),
+                        rail.order_revision(agent)?.is_some(),
+                    );
+                    crate::door::First::Prompt(opening.unwrap_or_default())
+                };
                 Ok((node, first))
             })
             .await?;
@@ -87,14 +107,12 @@ impl Agents {
             cols: None,
             rows: None,
         };
-        self.start_with_role(
-            ctx,
-            params,
-            crate::door::First::Prompt(first.unwrap_or_default()),
-            true,
-            Role::Agent,
-            NodeKind::Agent,
-        )
-        .await
+        let kind = node.kind();
+        let role = match kind {
+            NodeKind::Workstream => Role::Door,
+            _ => Role::Agent,
+        };
+        self.start_with_role(ctx, params, first, true, role, kind)
+            .await
     }
 }

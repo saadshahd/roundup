@@ -5,8 +5,12 @@ use super::*;
 
 pub(crate) const HANDED: &str = "handed at the turn's end; waiting for the receiver to take it";
 
+const GRACE: std::time::Duration =
+    std::time::Duration::from_millis(failure::RECEIPT_GRACE_MS.unsigned_abs());
+
 pub(crate) fn awaits(inner: &Inner, handed: &store::Handed) -> bool {
-    (inner.clock)() - handed.asked_at.max(inner.opened) < failure::RECEIPT_GRACE_MS
+    let since = lock(&inner.handed).get(&handed.id).copied();
+    since.unwrap_or(inner.opened).elapsed() < GRACE
 }
 
 async fn acknowledge(inner: &Inner, agent: &str, stop: &Stop) -> Result<(), Error> {
@@ -19,15 +23,23 @@ async fn acknowledge(inner: &Inner, agent: &str, stop: &Stop) -> Result<(), Erro
                 && !flight::is_owed(inner, agent, handed.id)
         })
         .collect();
-    let (taken, left): (Vec<_>, Vec<_>) = earlier
-        .into_iter()
-        .partition(|handed| handed.turn == stop.read.turn && stop.read.continued);
-    if !taken.is_empty() {
-        let ids: Vec<u32> = taken.iter().map(|handed| handed.id).collect();
-        let notes = lock(&inner.store).list_pending_to(agent)?;
-        if let Some(inbox) = inner.inbox.get() {
-            crate::note_inbox::landed(inner, inbox.as_ref(), agent, &notes, &ids).await;
+    if earlier.is_empty() {
+        return failure::forget_settled(inner);
+    }
+    let notes = lock(&inner.store).list_pending_to(agent)?;
+    let (mut taken, mut left) = (Vec::new(), Vec::new());
+    for handed in earlier {
+        let continued = handed.turn == stop.read.turn && stop.read.continued;
+        if continued || written_down(inner, &notes, &handed).await? {
+            taken.push(handed.id);
+        } else {
+            left.push(handed);
         }
+    }
+    if !taken.is_empty()
+        && let Some(inbox) = inner.inbox.get()
+    {
+        crate::note_inbox::landed(inner, inbox.as_ref(), agent, &notes, &taken).await;
     }
     for handed in left {
         log::warn!(
@@ -38,6 +50,17 @@ async fn acknowledge(inner: &Inner, agent: &str, stop: &Stop) -> Result<(), Erro
         failure::typing_lost(inner, handed.id);
     }
     failure::forget_settled(inner)
+}
+
+async fn written_down(
+    inner: &Inner,
+    notes: &[Message],
+    handed: &store::Handed,
+) -> Result<bool, Error> {
+    match &handed.transcript {
+        Some(end) => submitted::wrote_down(inner, notes, handed.id, end.clone()).await,
+        None => Ok(false),
+    }
 }
 
 fn take_back(inner: &Inner, agent: &str, stop: &Stop) -> Result<(), Error> {
@@ -55,24 +78,26 @@ fn take_back(inner: &Inner, agent: &str, stop: &Stop) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn settle_ended(inner: &Inner, agent: &str, attempt: i64) -> Result<(), Error> {
+pub(crate) async fn settle_unanswered(
+    inner: &Inner,
+    agent: &str,
+    attempt: i64,
+) -> Result<(), Error> {
     let left: Vec<store::Handed> = lock(&inner.store)
         .handed_to(agent)?
         .into_iter()
-        .filter(|handed| handed.attempt != attempt && !flight::is_owed(inner, agent, handed.id))
+        .filter(|handed| handed.attempt != attempt || !awaits(inner, handed))
+        .filter(|handed| !flight::is_owed(inner, agent, handed.id))
         .collect();
     if left.is_empty() {
         return Ok(());
     }
     let notes = lock(&inner.store).list_pending_to(agent)?;
     for handed in left {
-        let taken = match &handed.transcript {
-            Some(end) => submitted::wrote_down(inner, &notes, handed.id, end.clone()).await?,
-            None => false,
-        };
+        let taken = written_down(inner, &notes, &handed).await?;
         if taken && let Some(inbox) = inner.inbox.get() {
             crate::note_inbox::landed(inner, inbox.as_ref(), agent, &notes, &[handed.id]).await;
-        } else if !lock(&inner.store).hand_again(handed.id)? {
+        } else if handed.attempt != attempt && !lock(&inner.store).hand_again(handed.id)? {
             failure::typing_lost(inner, handed.id);
         }
     }
@@ -141,7 +166,7 @@ impl Messages {
         else {
             return Ok(StopHandover::default());
         };
-        settle_ended(inner, &p.id, attempt).await?;
+        settle_unanswered(inner, &p.id, attempt).await?;
         let reason = hand(inner, &p.id, at, &stop).await?;
         Ok(StopHandover {
             answer: reason.map_or_else(
@@ -180,6 +205,9 @@ async fn hand(
         {
             return Ok(None);
         }
+        let mut since = lock(&inner.handed);
+        since.retain(|_, at| at.elapsed() < GRACE);
+        since.extend(handed.iter().map(|id| (*id, tokio::time::Instant::now())));
     }
     if !empty_ids.is_empty() {
         confirm_ids(inner, agent, &empty_ids);

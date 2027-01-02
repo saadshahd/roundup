@@ -264,6 +264,42 @@ async fn u6296a_a_message_to_a_busy_receiver_shows_its_reason() {
 }
 
 #[tokio::test]
+async fn u6296b_a_message_to_a_stopped_receiver_shows_its_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, rail, inbox, _) = open(dir.path());
+    let inner = &messages.inner;
+    let idle = lock(&rail.nodes)[0].clone();
+    let mut stopped = idle.clone();
+    let door = stopped.door_mut().unwrap();
+    door.terminal_id = None;
+    door.status.as_mut().unwrap().kind = Kind::Done;
+    let mut stopped_idle = stopped.clone();
+    let door = stopped_idle.door_mut().unwrap();
+    door.has_conversation = true;
+    let status = door.status.as_mut().unwrap();
+    (status.kind, status.label) = (Kind::Idle, contracts::agent::STOPPED_LABEL.into());
+    let mut busy = idle.clone();
+    busy.door_mut().unwrap().status.as_mut().unwrap().kind = Kind::Working;
+    let note = pending(&messages, &Actor::daemon(), "when you run again");
+    let shown = || {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap().waiting
+    };
+
+    for (receiver, reason) in [
+        (stopped, Some(failure::RECEIVER_STOPPED)),
+        (stopped_idle, Some(failure::RECEIVER_STOPPED)),
+        (busy, Some(failure::BUSY_WORKING)),
+        (idle, None),
+    ] {
+        lock(&rail.nodes)[0] = receiver;
+        crate::nudge(inner, "m").await;
+        assert_eq!(shown().as_deref(), reason);
+    }
+    assert_eq!(written(&inbox), vec![vec![note.id]]);
+}
+
+#[tokio::test]
 async fn u6404a_a_stopped_receiver_gets_its_message_under_a_hold_and_a_running_one_does_not() {
     let dir = tempfile::tempdir().unwrap();
     let (messages, rail, inbox, _) = open(dir.path());

@@ -153,7 +153,10 @@ pub(crate) fn launch_with(
             serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
         );
     }
-    let stop_command = format!("{rup_quoted} stop-handover \"$ROUNDUP_AGENT_ID\"");
+    let stop_command = format!(
+        "p=$(cat); printf '%s' \"$p\" | {rup_quoted} signal \"$ROUNDUP_AGENT_ID\" >/dev/null 2>&1; \
+         printf '%s' \"$p\" | {rup_quoted} stop-handover \"$ROUNDUP_AGENT_ID\""
+    );
     hooks.entry("Stop".to_owned()).or_default().insert(
         0,
         serde_json::json!({"hooks": [{"type": "command", "command": stop_command, "timeout": HOOK_TIMEOUT}]}),
