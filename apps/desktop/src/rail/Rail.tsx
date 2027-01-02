@@ -602,14 +602,11 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   for (const element of [container, modesMount, laterMount]) registerKeys({ kind: "region", element }, [rename()]);
   registerKeys({ kind: "app" }, [rename(strandedRow), ...strandedRowKeys({ nodes: () => rail.nodes, ids: nodeIds, selected: rail.selected, collapsed: rail.collapsed, active: () => daemonExit() === null, toggle: rail.toggleCollapsed, go: next => { setSelected([next]); rail.select(next); focusRow(next); } })]);
 
-  createEffect(
-    rail.selected,
-    (id) => {
-      if (id === null || untrack(rail.restored)) return;
+  createEffect(rail.selected, (id) => {
+    if (id === null || untrack(rail.restored)) return;
 
-      queueMicrotask(() => rowElement(id)?.scrollIntoView({ block: "nearest" }));
-    },
-  );
+    queueMicrotask(() => rowElement(id)?.scrollIntoView({ block: "nearest" }));
+  });
 
   createEffect(regions, elements => elements.forEach(element => watchRegion(element, settleItems, () => ({ rows: treeRows(), ...dropRules }), moveTo, setFocused)));
 
