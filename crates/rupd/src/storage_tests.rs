@@ -312,7 +312,7 @@ async fn n16_all_stores_share_one_project_database() {
         .unwrap();
     retention
         .execute_batch(include_str!(
-            "../../storage/migrations/project/0130-one-delivery-row-per-retry.sql"
+            "../../storage/migrations/project/0132-one-delivery-row-per-retry.sql"
         ))
         .unwrap();
     expected.extend(
