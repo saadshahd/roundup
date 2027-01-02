@@ -672,7 +672,7 @@ impl Messages {
             )));
         }
         if let Some(inbox) = self.inner.inbox.get() {
-            inbox.clear_draft(&message.to);
+            inbox.clear_draft(&message.to).await;
         }
         delivery::deliver_pending(&self.inner, &message.to).await;
         ctx.touch(Verb::Wrote, &item(p.id))?;

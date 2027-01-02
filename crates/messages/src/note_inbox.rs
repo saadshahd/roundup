@@ -20,7 +20,7 @@ pub trait NoteInbox: Send + Sync {
         false
     }
     async fn submitted(&self, _agent: &str, _from: &Actor) {}
-    fn clear_draft(&self, _agent: &str) {}
+    async fn clear_draft(&self, _agent: &str) {}
     fn draft_idle_ms(&self, _agent: &str) -> Option<i64> {
         None
     }
@@ -105,8 +105,8 @@ impl NoteInbox for agents::Agents {
         }
     }
 
-    fn clear_draft(&self, agent: &str) {
-        agents::Agents::clear_draft(self, agent);
+    async fn clear_draft(&self, agent: &str) {
+        agents::Agents::clear_draft(self, agent).await;
     }
 
     fn draft_idle_ms(&self, agent: &str) -> Option<i64> {

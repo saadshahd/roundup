@@ -34,7 +34,7 @@ impl NoteInbox for Typist {
     async fn reads_input(&self, _: &str) -> bool {
         self.reads.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn clear_draft(&self, _: &str) {
+    async fn clear_draft(&self, _: &str) {
         self.clears
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         lock(&self.wait).take_if(|wait| *wait == agents::Wait::Draft);
