@@ -276,3 +276,82 @@ async fn ax13312c_idle_to_done_writes_no_note() {
         "{stored:#?}"
     );
 }
+
+async fn told_count(run: &Run, needle: &str) -> usize {
+    run.digests()
+        .await
+        .iter()
+        .filter(|m| m["body"].as_str().unwrap().contains(needle))
+        .count()
+}
+
+#[tokio::test]
+async fn ax13312c_a_finished_child_wakes_its_door_once() {
+    let run = Run::start_live().await;
+    run.let_settled_pass().await;
+    let door = run.as_door().await;
+    let job = run.spawn_job(&door, "job0").await;
+    run.open_todo(&job).await;
+    run.let_settled_passes(2).await;
+    run.calm().await;
+    let before = started(&run).len();
+    run.report_and_end(&job, "report of job0").await;
+    let turns = run.started_by_rupd(before, 1).await;
+    assert_eq!(turns.len(), 1, "{turns:#?}");
+    run.compared().await;
+    run.calm().await;
+    let notes = told_count(&run, "job0 is done").await;
+    assert_eq!(notes, 1, "{:#?}", run.digests().await);
+    let turns = started(&run).len();
+    run.let_settled_passes(2).await;
+    run.compared().await;
+    run.calm().await;
+    assert_eq!(told_count(&run, "job0 is done").await, notes);
+    assert_eq!(started(&run).len(), turns);
+}
+
+#[tokio::test]
+async fn ax13312c_a_later_question_still_wakes() {
+    let run = Run::start_live().await;
+    run.let_settled_pass().await;
+    let door = run.as_door().await;
+    let job = run.spawn_job(&door, "job0").await;
+    run.open_todo(&job).await;
+    run.let_settled_passes(2).await;
+    run.calm().await;
+    job.client
+        .request(
+            "message.send",
+            json!({"to":run.door,"kind":"note","body":"report of job0"}),
+        )
+        .await
+        .unwrap();
+    run.signal(&job.id, json!({"hook_event_name":"UserPromptSubmit"}))
+        .await;
+    run.signal(&job.id, json!({"hook_event_name":"Stop"})).await;
+    run.compared().await;
+    run.calm().await;
+    let before = told_count(&run, "job0").await;
+    run.signal(
+        &job.id,
+        json!({"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion"}),
+    )
+    .await;
+    wait(|| {
+        latest_snapshot(run.dir.path()).is_some_and(|v| {
+            v["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["id"] == job.id && n["status"]["kind"] == "needs-you")
+        })
+    })
+    .await;
+    run.compared().await;
+    run.calm().await;
+    assert!(
+        told_count(&run, "job0").await > before,
+        "{:#?}",
+        run.digests().await
+    );
+}
