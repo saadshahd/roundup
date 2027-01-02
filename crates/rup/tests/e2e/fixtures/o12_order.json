@@ -20,7 +20,7 @@
     {
       "match": {
         "toolCallId": "toolu_o12_spawn",
-        "toolResultContains": "\"parent\":\"1\""
+        "toolResultContains": "\"name\":\"fix the build\""
       },
       "response": {
         "content": "The build repair is assigned."

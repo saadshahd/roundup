@@ -196,8 +196,12 @@ async fn u3078g_removed_targets_are_never_substituted() {
         .request("rail.remove", json!({"id": e.report["author"]["id"]}))
         .await
         .unwrap();
+    let order = e.instruction(&e.progress().await)["order"].clone();
     e.client
-        .request("agent.spawn", json!({"cwd": e.project.dir.path(), "parent": e.home, "name": "Login", "order": e.report["instruction"]["order"]}))
+        .request(
+            "agent.spawn",
+            json!({"cwd": e.project.dir.path(), "parent": e.home, "name": "Login", "order": order}),
+        )
         .await
         .unwrap();
     let refused = e.resume("gone").await.unwrap_err();
