@@ -681,6 +681,9 @@ impl Shared {
         } {
             return self.queue_before_session(id, text).await;
         }
+        if first.is_none() {
+            self.wait_to_read_paste(id).await;
+        }
         let first_attempt = first.map(str::to_owned);
         let record_attempt = record.as_ref().and_then(|record| record.attempt.clone());
         let record_retry_enter = record.as_ref().is_some_and(|record| record.retry_enter);
