@@ -47,6 +47,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0129-message-replies.sql"),
             include_str!("../../storage/migrations/project/0130-message-handed.sql"),
             include_str!("../../storage/migrations/project/0131-message-typed-prompt.sql"),
+            include_str!("../../storage/migrations/project/0133-message-typed-after.sql"),
         ]
     };
     for step in sql {

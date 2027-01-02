@@ -81,26 +81,33 @@ impl Agents {
         permission_mode: Option<contracts::agent::PermissionMode>,
     ) -> Result<RailNode, RpcError> {
         let target = id.to_owned();
-        let (node, first) = self
+        let (node, first, given) = self
             .shared
             .on_state(here!(), move |state| -> Result<_, RpcError> {
                 let rail = state.rail();
                 let agent = crate::rail::agent_id(&target)?;
                 let node = rail.node(agent)?;
-                let first = if node.kind() == NodeKind::Workstream {
-                    crate::door::First::Saved
-                } else {
-                    let opening = order::opening(
-                        node.work().as_ref(),
-                        rail.spawn_prompt(agent)?.as_deref(),
-                        rail.pin(agent)?.as_ref(),
-                        rail.order_revision(agent)?.is_some(),
-                    );
-                    crate::door::First::Prompt(opening.unwrap_or_default())
-                };
-                Ok((node, first))
+                if node.kind() == NodeKind::Workstream {
+                    return Ok((node, crate::door::First::Saved, false));
+                }
+
+                let opening = order::opening(
+                    node.work().as_ref(),
+                    rail.spawn_prompt(agent)?.as_deref(),
+                    rail.pin(agent)?.as_ref(),
+                    rail.order_revision(agent)?.is_some(),
+                );
+                let given = opening.is_some();
+                let first = crate::door::First::Prompt(opening.unwrap_or_default());
+                Ok((node, first, given))
             })
             .await?;
+        if given {
+            self.shared
+                .wiring
+                .withdraw_first_order(id.to_owned())
+                .await?;
+        }
         let params = StartDoorParams {
             prompt: None,
             id: id.to_owned(),

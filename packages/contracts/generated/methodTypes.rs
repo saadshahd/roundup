@@ -57,6 +57,7 @@
     Method { name: "project.map", params: "null", result: "project_ProjectMap" },
     Method { name: "project.setModels", params: "project_ProjectModels", result: "null" },
     Method { name: "engines.status", params: "null", result: "engines_EnginesStatus" },
+    Method { name: "rail.tokens", params: "tokens_TokensParams", result: "tokens_WorkstreamTokens" },
     Method { name: "engines.setOn", params: "engines_SetEngineOn", result: "null" },
     Method { name: "engines.setOrder", params: "engines_SetEngineOrder", result: "null" },
     Method { name: "engines.signIn", params: "engines_EngineSignIn", result: "terminal_Opened" },

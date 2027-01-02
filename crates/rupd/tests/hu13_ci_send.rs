@@ -115,6 +115,26 @@ async fn hu13_a_stop_with_no_report_yet_pushes_the_ref_and_cancels_nothing() {
     assert!(gh_calls(&fake, "run cancel").is_empty());
 }
 
+#[test]
+fn hu13_a_stop_is_owed_while_another_part_of_the_daemon_writes() {
+    let (fake, data) = (FakeGithub::new(), tempfile::tempdir().unwrap());
+    let sender = sender(&fake, data.path());
+    sender.owe_start(&payload("k1", "h1")).unwrap();
+    let other = storage::connect(data.path()).unwrap();
+    other
+        .execute_batch("BEGIN IMMEDIATE; UPDATE ci_run SET repo = 'r'")
+        .unwrap();
+
+    let owed = std::thread::scope(|threads| {
+        let stop = threads.spawn(|| sender.owe_stop_of_hold("h1"));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        other.execute_batch("COMMIT").unwrap();
+        stop.join().unwrap()
+    });
+
+    assert_eq!(owed.unwrap(), 1);
+}
+
 #[tokio::test]
 async fn hu13_an_owed_send_survives_a_quit() {
     let (fake, data) = (FakeGithub::new(), tempfile::tempdir().unwrap());

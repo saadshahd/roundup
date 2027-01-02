@@ -717,7 +717,10 @@ impl Agents {
             socket.as_deref(),
             Some(&inbox),
         );
-        self.shared.keep_record().await;
+        self.shared
+            .keep_record()
+            .await
+            .map_err(|err| RpcError::internal(err.message))?;
         let spawned = self.shared.terminals.spawn_labelled(spawn, labels).await?;
         if attach == Attach::Now {
             let attached = (|| {

@@ -8,6 +8,9 @@ use crate::todo::{Comment, Todo};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct MoveToProjectParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
 }
 
@@ -16,6 +19,9 @@ pub struct MoveToProjectParams {
     description = "MC89: the Agent to move, and the Machine it moves to; `None` is this Mac."
 )]
 pub struct MoveToMachineParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     pub machine: Option<String>,
 }

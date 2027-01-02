@@ -355,3 +355,70 @@ async fn ax13312c_a_later_question_still_wakes() {
         run.digests().await
     );
 }
+
+impl Run {
+    fn heard(&self, body: &str) -> usize {
+        let projects = self.dir.path().join("config/projects");
+        std::fs::read_dir(projects)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|p| std::fs::read_dir(p.path()).into_iter().flatten().flatten())
+            .filter(|f| f.path().extension().is_some_and(|e| e == "jsonl"))
+            .filter_map(|f| std::fs::read_to_string(f.path()).ok())
+            .filter(|written| written.contains(DOOR_PROMPT))
+            .map(|written| super::user_turns_with(&written, body))
+            .sum()
+    }
+
+    async fn ask(&self, job: &Job, body: &str) {
+        job.client
+            .request(
+                "message.send",
+                json!({"to":self.door,"kind":"question","body":body}),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn asked_and_told(&self, body: &str) -> Job {
+        self.let_settled_pass().await;
+        let door = self.as_door().await;
+        let job = self.spawn_job(&door, "job0").await;
+        self.open_todo(&job).await;
+        self.calm().await;
+        self.ask(&job, body).await;
+        wait(|| self.heard(body) == 1).await;
+        self.calm().await;
+        job
+    }
+}
+
+#[tokio::test]
+async fn ax13312d_a_told_question_is_not_written_again() {
+    let run = Run::start_live().await;
+    let job = run.asked_and_told("which branch?").await;
+    let before = started(&run).len();
+    let digests = run.digests().await.len();
+    run.user
+        .request("todo.create", json!({"title":"pass"}))
+        .await
+        .unwrap();
+    run.signal(&job.id, json!({"hook_event_name":"UserPromptSubmit"}))
+        .await;
+    run.compared().await;
+    run.calm().await;
+    assert_eq!(started(&run).len(), before, "a turn started");
+    assert_eq!(run.digests().await.len(), digests, "a digest was written");
+    assert_eq!(run.heard("which branch?"), 1);
+}
+
+#[tokio::test]
+async fn ax13312d_a_different_question_still_wakes() {
+    let run = Run::start_live().await;
+    let job = run.asked_and_told("which branch?").await;
+    run.ask(&job, "which remote?").await;
+    wait(|| run.heard("which remote?") == 1).await;
+    run.calm().await;
+    assert_eq!(run.heard("which branch?"), 1);
+}

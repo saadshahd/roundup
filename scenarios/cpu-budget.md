@@ -28,11 +28,13 @@ The owner: "think how to solve our root causes of the problems". The 2026-12-05 
 
 **CB8787l a lagged Pad answer rescan reads only the replies.** Given the Pad answer subscriber (`start_pad_answer_clear`, `Pads::start_answer_clear`) that lags behind the event bus over a store of Messages, when it rescans, then it reads only the Messages that are replies (`reply_to` set) and without their bodies beyond what `clear_answered` uses, never `messages.history()`, and its reads and CPU stay the same, within 10%, as the reply count, with 100x the Messages that are not replies. Every reply that answers an open Pad need still clears it, as at 1x. Delete no stored Message. Test: `cb8787l_a_lagged_answer_rescan_costs_the_same_at_100x_the_messages` (`crates/rupd/tests`, one added row of the CB8787f suite, red on `main` where the rescan reads all of `history()`; the cleared needs are asserted equal at 1x and 100x).
 
+**CB8787m a tell pass steps every statement the same at 100x the store.** Given the seeded store of CB8787k, when `acts::tell` runs one pass, then each SQLite statement it prepares (the delivery listing `UNDELIVERED`, every Message lookup and every Pad lookup) reports the same VM step count at 1x and at 100x, so a statement that scans more rows at 100x fails even when it adds too little CPU to move the timing bound. The CPU bound of CB8787k keeps its 10% band. The marks stay equal at 1x and 100x. Test: `cb8787m_every_tell_statement_steps_the_same_at_100x_the_store` (`crates/rupd/src/cb8787_tests.rs`, one added row of the CB8787f suite; counts each statement's `VmStep` through the connection's profile hook, and asserts the per-statement counts equal at 1x and 100x).
+
 ## Verification
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `cargo nextest run -p rpc -p rupd -p rup -E 'test(cb8787)'` | exit 0, CB8787a–d, f, g and i–l selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p rpc -p rupd -p rup -E 'test(cb8787)'` | exit 0, CB8787a–d, f, g and i–m selected | command, exit code, failed test or missing selection |
 | `python3 tools/release/promote.test.py` | exit 0, CB8787e selected | command, exit code, failed test |
 | `pnpm --filter desktop exec vitest run -t cb8787g` | exit 0 | command, exit code, failed test |
 | `loop/rules.sh scenario-ids` | exit 0 | command, exit code, duplicate heading |

@@ -120,10 +120,13 @@ async fn open(
     let daemon = Arc::new(daemon);
     let (events, _) = daemon.subscribe();
     let socket = root.path().join("ext.sock");
-    tokio::spawn(crate::serve(
-        UnixListener::bind(&socket).unwrap(),
+    let listener = UnixListener::bind(&socket).unwrap();
+    let running = watchers.start(&daemon).await;
+    daemon.extensions.start(&daemon);
+    tokio::spawn(crate::connection::serve_watched(
+        listener,
         Arc::clone(&daemon),
-        watchers,
+        running,
     ));
     Fx {
         root,

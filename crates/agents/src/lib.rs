@@ -341,6 +341,12 @@ pub enum Handover {
     Unacked(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stored {
+    Waiting,
+    Read,
+}
+
 pub const TYPED_NOTE: &str = "the text was typed";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -553,6 +559,8 @@ pub use stop_handover::{StopRead, StopTurn, stop_fields, stop_turn};
 mod engines;
 mod inbox_reach;
 mod store;
+pub mod tokens;
+mod tokens_read;
 mod wiring;
 mod worktree_hold;
 mod worktree_wiring;

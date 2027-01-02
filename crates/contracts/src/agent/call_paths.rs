@@ -10,6 +10,9 @@ use super::{CompareTarget, OwnedGroupKey};
     description = "`agent.callPaths` params (CP1): without `language` the reply lists the languages."
 )]
 pub struct CallPathsParams {
+    #[serde(deserialize_with = "crate::agent::agent_id::deserialize")]
+    #[schemars(schema_with = "crate::agent::agent_id::schema")]
+    #[specta(type = String)]
     pub id: String,
     #[serde(default)]
     #[specta(optional, type = CompareTarget)]

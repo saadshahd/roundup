@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use contracts::ci::CiPayload;
 use rpc::RpcError;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::github;
 use crate::github_channel::git;
@@ -128,7 +128,9 @@ impl Sender {
 
     fn owe_stop(&self, filter: &str, key: impl rusqlite::ToSql) -> Result<usize, RpcError> {
         let mut db = self.db.lock();
-        let tx = db.transaction().map_err(internal)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(internal)?;
         let holds: Vec<String> = tx
             .prepare(&format!(
                 "SELECT DISTINCT hold FROM ci_run WHERE stopped = 0 AND {filter}"
