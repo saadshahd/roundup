@@ -309,6 +309,8 @@ import type { TodoId as todo_TodoId } from "./todo/TodoId";
 import type { TodoRow as todo_TodoRow } from "./todo/TodoRow";
 import type { UnreadComment as todo_UnreadComment } from "./todo/UnreadComment";
 import type { UpdateParams as todo_UpdateParams } from "./todo/UpdateParams";
+import type { TokensParams as tokens_TokensParams } from "./tokens/TokensParams";
+import type { WorkstreamTokens as tokens_WorkstreamTokens } from "./tokens/WorkstreamTokens";
 import type { AutoParams as workstream_AutoParams } from "./workstream/AutoParams";
 import type { ClearFinished as workstream_ClearFinished } from "./workstream/ClearFinished";
 import type { ClearFinishedParams as workstream_ClearFinishedParams } from "./workstream/ClearFinishedParams";
@@ -374,6 +376,7 @@ export type RpcMethods = {
   "project.map": { params: null; result: project_ProjectMap };
   "project.setModels": { params: project_ProjectModels; result: null };
   "engines.status": { params: null; result: engines_EnginesStatus };
+  "rail.tokens": { params: tokens_TokensParams; result: tokens_WorkstreamTokens };
   "engines.setOn": { params: engines_SetEngineOn; result: null };
   "engines.setOrder": { params: engines_SetEngineOrder; result: null };
   "engines.signIn": { params: engines_EngineSignIn; result: terminal_Opened };

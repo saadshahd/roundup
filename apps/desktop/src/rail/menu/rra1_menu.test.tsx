@@ -46,9 +46,9 @@ const queued = async () => {
   return mounted;
 };
 
-const WS_REST = [["Add ›", "Open in ›", "Copy link", "Share ›"], ["Rename", "Regenerate name", "Settings ›"], ["Remove"]];
+const WS_REST = [["Add ›", "Open in ›", "Copy link", "Share ›", "Tokens"], ["Rename", "Regenerate name", "Settings ›"], ["Remove"]];
 
-const UNSTARTED_REST = [["Add ›", "Open in ›", "Share ›"], ["Settings ›"], ["Remove"]];
+const UNSTARTED_REST = [["Add ›", "Open in ›", "Share ›", "Tokens"], ["Settings ›"], ["Remove"]];
 
 const PUT_AWAY = ["Settle", "Snooze ›"];
 
@@ -102,7 +102,7 @@ describe("rra1 the Rail row menu", () => {
     open("a");
     const rail = app.shownMenus.at(-1)?.items.map(item => [item.id, item.group]);
 
-    expect(rail).toEqual([["snooze", "1"], ["stop", "1"], ["restart", "1"], ["pick-up", "1"], ["call-it-a-day", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["rename", "4"], ["regenerate-name", "4"], ["settings", "4"], ["remove", "5"]]);
+    expect(rail).toEqual([["snooze", "1"], ["stop", "1"], ["restart", "1"], ["pick-up", "1"], ["call-it-a-day", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["tokens", "3"], ["rename", "4"], ["regenerate-name", "4"], ["settings", "4"], ["remove", "5"]]);
 
     const pad = await openShelf([padOf("notes", USER)]);
     fireEvent.contextMenu((await screen.findByText("notes")).closest("[data-shelf-row]") ?? document.body, { clientX: 120, clientY: 80 });

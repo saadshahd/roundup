@@ -45,7 +45,7 @@ describe("u2694 the Rail's system menu", () => {
 
     open("g");
 
-    expect(app.menuLabels()).toEqual([copy.snooze, copy.startDoor, copy.addMenu, copy.openInMenu, copy.shareWith, copy.settingsMenu, copy.remove]);
+    expect(app.menuLabels()).toEqual([copy.snooze, copy.startDoor, copy.addMenu, copy.openInMenu, copy.shareWith, copy.tokensMenu, copy.settingsMenu, copy.remove]);
     expect(entry(app, copy.openInMenu).children?.map(child => child.label)).toEqual([copy.finder, copy.editorApp]);
     expect(entry(app, copy.settingsMenu).children?.map(child => child.label)).toEqual([copy.alertsAt("All"), copy.alertsAt("Default"), copy.alertsAt("Quiet"), copy.phoneAccess]);
   });
@@ -81,7 +81,7 @@ describe("u2694 the Rail's system menu", () => {
 
     open("w");
 
-    expect(app.menuLabels()).toEqual([...actions, copy.addMenu, copy.openInMenu, copy.copyLink, copy.shareWith, copy.rename, ...(can_resume ? [copy.regenerateName] : []), copy.settingsMenu, copy.remove]);
+    expect(app.menuLabels()).toEqual([...actions, copy.addMenu, copy.openInMenu, copy.copyLink, copy.shareWith, copy.tokensMenu, copy.rename, ...(can_resume ? [copy.regenerateName] : []), copy.settingsMenu, copy.remove]);
     expect(entry(app, copy.openInMenu).children?.map(child => child.label)).toEqual([copy.finder, copy.editorApp]);
     expect(entry(app, copy.shareWith).children?.map(child => child.label)).toEqual([copy.withSomeone]);
     expect(entry(app, copy.settingsMenu).children?.map(child => child.label)).toEqual([copy.alertsAt("All"), copy.alertsAt("Default"), copy.alertsAt("Quiet"), copy.phoneAccess, ...(offersYolo ? [copy.skipPermissions] : [])]);
@@ -329,7 +329,7 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
 it.each([
   {
     name: "Workstream row",
-    expected: [["snooze", "1"], ["stop", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["rename", "4"], ["settings", "4"], ["remove", "5"]],
+    expected: [["snooze", "1"], ["stop", "1"], ["add", "3"], ["open-in", "3"], ["copy-menu", "3"], ["share-menu", "3"], ["tokens", "3"], ["rename", "4"], ["settings", "4"], ["remove", "5"]],
     receivers: ["a"],
     mount: async () => {
       const { app } = await mountRail([door("w", "idle", "ready"), agent("a", "idle", "ready")]);
@@ -349,7 +349,7 @@ it.each([
   },
   {
     name: "Workstream row waiting on a Todo",
-    expected: [["snooze", "1"], ["start-now", "1"], ["dequeue", "1"], ["add", "3"], ["open-in", "3"], ["share-menu", "3"], ["settings", "4"], ["remove", "5"]],
+    expected: [["snooze", "1"], ["start-now", "1"], ["dequeue", "1"], ["add", "3"], ["open-in", "3"], ["share-menu", "3"], ["tokens", "3"], ["settings", "4"], ["remove", "5"]],
     receivers: [],
     mount: async () => {
       const { app, connected } = await mountRail([workstream("first"), workstream("middle", { order: 1 }), workstream("last", { order: 2 })]);

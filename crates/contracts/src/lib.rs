@@ -43,6 +43,7 @@ pub mod share;
 pub mod terminal;
 pub mod text;
 pub mod todo;
+pub mod tokens;
 pub mod workstream;
 
 pub use common::*;

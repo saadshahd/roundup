@@ -815,6 +815,14 @@ impl Agents {
         self.engines_view().await
     }
 
+    async fn rail_tokens(
+        &self,
+        _ctx: &Ctx,
+        p: contracts::tokens::TokensParams,
+    ) -> Result<contracts::tokens::WorkstreamTokens, RpcError> {
+        self.tokens_view(p).await
+    }
+
     async fn models_list(&self, _ctx: &Ctx) -> Result<contracts::project::ModelList, RpcError> {
         // The Adapter's static table: no Project item is read, so no Touch is written to `project.db`.
         Ok(models::list())

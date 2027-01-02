@@ -121,6 +121,7 @@ export const copy = {
   moveUp: "Move up",
   moveDown: "Move down",
   minimise: "Minimise",
+  tokens: "Tokens",
   close: "Close",
   settle: "Settle",
   snooze: "Snooze",
