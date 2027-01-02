@@ -1,4 +1,8 @@
+use std::ops::ControlFlow;
+
 use super::*;
+
+const LOOK_AGAIN: Duration = Duration::from_secs(1);
 
 impl crate::core::State<'_> {
     fn start_screen(&self, id: &str) -> Option<Vec<String>> {
@@ -86,4 +90,25 @@ pub(super) fn ended_run_answer(
         Observation::Signal(payload) if payload["hook_event_name"] == "SessionEnd" => Ok(None),
         _ => Err(RpcError::not_found(format!("{name} has ended"))),
     }
+}
+
+pub(super) fn next_look(
+    shared: &Shared,
+    looked: Result<Option<i64>, RpcError>,
+) -> ControlFlow<(), Option<Instant>> {
+    match looked {
+        Ok(tick_at) => ControlFlow::Continue(tick_after(shared, tick_at)),
+        Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => ControlFlow::Break(()),
+        Err(err) => {
+            log::warn!("agents: {REGISTERED}: {err}");
+            ControlFlow::Continue(Some(Instant::now() + LOOK_AGAIN))
+        }
+    }
+}
+
+fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
+    tick_at.map(|at| {
+        let wait = u64::try_from(at - (shared.clock)()).unwrap_or(0);
+        Instant::now() + Duration::from_millis(wait)
+    })
 }

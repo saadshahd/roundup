@@ -20,6 +20,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 const REST: Duration = Duration::from_secs(300);
+const SHUFFLE: u32 = 20_000;
 const LIMIT: Duration = Duration::from_hours(4);
 
 #[derive(Clone, Debug)]
@@ -30,6 +31,7 @@ pub struct Request {
     pub bin: Option<PathBuf>,
     pub habits: bool,
     pub team: Vec<Engine>,
+    pub shuffle: bool,
 }
 
 impl Request {
@@ -61,6 +63,9 @@ impl Request {
         }
         if self.habits {
             line += " --habits";
+        }
+        if self.shuffle {
+            line += " --shuffle";
         }
         if let Some(bin) = &self.bin {
             line += &format!(" --bin {}", bin.display());
@@ -135,6 +140,7 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
     let begun = Instant::now();
     let mut world = World::new(&Config {
         seed: request.seed,
+        shuffle: if request.shuffle { SHUFFLE } else { 0 },
         power_loss: request
             .faults
             .iter()
@@ -178,6 +184,7 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
             failed_turn: 3,
             compacts: 4,
             refuses_resume: 5,
+            slow_to_end: 15,
             notes_run_prompt_hook: stage.chance(50),
         }
     } else {
@@ -266,8 +273,16 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
         }
     }
     violations.extend(stuck(&ledger, &shown));
+    let place = stage.world.borrow().logs();
+    let data = place.with_file_name("root/home/.roundup");
+    let frozen = request
+        .faults
+        .iter()
+        .any(|fault| fault.harm == Harm::Freeze);
+    if !frozen {
+        violations.extend(refused_save(&data.join("rupd.log")));
+    }
     if let Some(folder) = logs {
-        let place = stage.world.borrow().logs();
         copy(&place, folder);
         for (own, name) in [
             (".roundup", "data"),
@@ -319,6 +334,13 @@ pub fn run(request: &Request, logs: Option<&Path>) -> Outcome {
         violations,
         trace,
     }
+}
+
+fn refused_save(log: &Path) -> Option<String> {
+    let log = std::fs::read(log).ok()?;
+    let log = String::from_utf8_lossy(&log);
+    let line = log.lines().find(|line| line.contains("is locked"))?;
+    Some(format!("roundup did not save something: {line}"))
 }
 
 fn push(list: &mut Value, item: Value) {

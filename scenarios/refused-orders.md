@@ -23,6 +23,8 @@ Module: `crates/agents` (`steer.rs` delivery, retry), `crates/rupd` (restart, fa
 
 **R8883h a program without hooks gives up the kept order when it says `done`.** Narrows R8883f. Given a kept first order and a program whose hooks never fire, so that no Signal tells of its prompts, when the program reports `done`, which it says only of work that it was given, then the order counts as taken and the Rail keeps it no longer, so the next start does not give it again. `idle` or `working` is no such word: a program shows an empty prompt before it takes the order, and a stopped or failed turn may have done nothing of it, so the order stays kept. Test: `r8883h_a_codex_without_hooks_gives_up_its_kept_order_when_it_says_done` in `crates/agents`.
 
+**R8883i an order read in a later Attempt is submitted.** Given an instruction whose Message still waits when its Workstream is resumed, so that the Message moves to the new Attempt, when the new Attempt takes it, then the delivery that the Message was made for is `submitted`, though it belongs to the ended Attempt. It stayed `prepared` or `uncertain`, so the Rail could say that an order which arrived had not, and `message.report` was refused for want of a submitted instruction. Test: `r8883i_a_first_order_read_in_a_later_attempt_is_submitted` in `crates/messages`.
+
 ## Not
 
 - No order is written twice into a session that already took it (R8883a).

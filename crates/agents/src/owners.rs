@@ -481,16 +481,15 @@ impl Agents {
             .shared
             .on_state(here!(), move |state| {
                 let rail = state.rail();
+                let agent = crate::rail::agent_id(&wire)?;
+                let ordered = rail.first_instruction(agent, attempt.as_str())?.is_some();
                 let unreceived = adapter.delivers_prompt()
-                    && rail.first_instruction_unreceived(
-                        crate::rail::agent_id(&wire)?,
-                        attempt.as_str(),
-                    )?;
+                    && rail.first_instruction_unreceived(agent, attempt.as_str())?;
                 let finished = crate::rail_view::finished_of(&rail, &wire).unwrap_or_default();
-                Ok::<_, crate::rail::error::StoreError>((finished, unreceived))
+                Ok::<_, crate::rail::error::StoreError>((finished, ordered, unreceived))
             })
             .await;
-        let (finished, launch_unreceived) = match read {
+        let (finished, ordered, launch_unreceived) = match read {
             Ok(read) => read,
             Err(error) => {
                 log::warn!("agents: {id} is not reattached, its first order was not read: {error}");
@@ -515,7 +514,7 @@ impl Agents {
             stored.attempt.clone(),
             spawned.id.clone(),
             cwd,
-            stored.input_started,
+            stored.input_started || ordered,
             launch_unreceived,
         );
         let (wire, placed_attempt, terminal, channel) = (

@@ -90,6 +90,29 @@ async fn a8686d_a_removed_agent_keeps_no_transcript_watch() {
     assert!(inbox.transcripts.lock().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn tg20_a_claude_code_conversation_ends_where_its_hooks_say() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared
+        .rail()
+        .save_conversation(crate::rail::agent_id(&id).unwrap(), "c-1", "/p")
+        .unwrap();
+    let path = dir.path().join("c-1.jsonl");
+    std::fs::write(&path, "{}\n").unwrap();
+    shared
+        .events
+        .inbox
+        .scan(&id, &json!({"transcript_path": path}));
+
+    let end = owner_agents(Arc::clone(&shared), dir.path())
+        .transcript_end(&id)
+        .await
+        .unwrap();
+
+    assert_eq!((end.path.as_str(), end.bytes), (path.to_str().unwrap(), 3));
+}
+
 #[test]
 fn tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained() {
     use crate::events::InboxState;

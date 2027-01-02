@@ -134,7 +134,11 @@ async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
 async fn oa10_opencode_saves_session_and_resumes_through_the_daemon() {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("launches");
-    let project = start(&[("FAKE_OPENCODE_LAUNCH_LOG", log.to_str().unwrap())]);
+    let data = scratch.path().join("xdg");
+    let project = start(&[
+        ("FAKE_OPENCODE_LAUNCH_LOG", log.to_str().unwrap()),
+        ("XDG_DATA_HOME", data.to_str().unwrap()),
+    ]);
     let client = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
     let read_launch = |index: usize| {
@@ -193,6 +197,7 @@ async fn oa10_opencode_saves_session_and_resumes_through_the_daemon() {
         )
         .await
         .unwrap();
+    seed_store(&data, &cwd, session);
     client
         .request("agent.stop", json!({"id": id}))
         .await

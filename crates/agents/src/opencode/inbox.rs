@@ -13,8 +13,12 @@ pub(crate) const NO_SESSION: &str = "no session";
 pub(crate) const ID_PREFIX: &str = "msg_rup_";
 
 pub(crate) fn message_id(session: &str, message: u32) -> String {
+    format!("{}{message}", ids_of(session))
+}
+
+pub(super) fn ids_of(session: &str) -> String {
     let session = session.strip_prefix("ses_").unwrap_or(session);
-    format!("{ID_PREFIX}{session}_{message}")
+    format!("{ID_PREFIX}{session}_")
 }
 
 pub(crate) fn socket_path(temp: &Path, plugin_dir: &Path) -> Option<PathBuf> {

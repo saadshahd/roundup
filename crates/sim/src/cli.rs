@@ -77,6 +77,8 @@ struct Place {
     #[arg(long)]
     habits: bool,
     #[arg(long)]
+    shuffle: bool,
+    #[arg(long)]
     at: Vec<u64>,
     #[arg(long)]
     fault: Vec<Harm>,
@@ -99,6 +101,7 @@ impl Place {
             bin: self.bin,
             habits: self.habits,
             team: self.team,
+            shuffle: self.shuffle,
         }
     }
 }

@@ -164,7 +164,13 @@ impl Daemon {
         }
     }
 
-    pub(crate) fn forget_typed_prompt(&self, from: &contracts::Actor, params: &Value) {
+    pub(crate) fn answer_typed_prompt(&self, from: &contracts::Actor, params: &Value) {
+        if let Some((messages, agent, text)) = self.typed_prompt(params) {
+            messages.answer_typed_prompt(from, agent, text);
+        }
+    }
+
+    pub(super) fn forget_typed_prompt(&self, from: &contracts::Actor, params: &Value) {
         if let Some((messages, agent, text)) = self.typed_prompt(params) {
             messages.forget_typed_prompt(from, agent, text);
         }

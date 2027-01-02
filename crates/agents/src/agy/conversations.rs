@@ -11,8 +11,10 @@ pub(crate) fn has_conversation(
 ) -> io::Result<bool> {
     let home = var("HOME").ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home"))?;
     let all = PathBuf::from(home).join(CONVERSATIONS);
-    std::fs::read_dir(&all)?;
-    all.join(id).try_exists()
+    match std::fs::read_dir(&all) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        read => read.and_then(|_| all.join(id).try_exists()),
+    }
 }
 
 pub(crate) fn transcript(var: impl Fn(&str) -> Option<OsString>, id: &str) -> Option<PathBuf> {
@@ -28,8 +30,13 @@ mod tests {
     fn rd11831d_only_a_conversation_that_agy_holds_can_be_resumed() {
         let home = tempfile::tempdir().unwrap();
         let var = |name: &str| (name == "HOME").then(|| home.path().as_os_str().to_owned());
+        assert!(!has_conversation(var, "id-1").unwrap());
+        let all = home.path().join(CONVERSATIONS);
+        std::fs::create_dir_all(all.parent().unwrap()).unwrap();
+        std::fs::write(&all, "").unwrap();
         assert!(has_conversation(var, "id-1").is_err());
-        std::fs::create_dir_all(home.path().join(CONVERSATIONS).join("id-1")).unwrap();
+        std::fs::remove_file(&all).unwrap();
+        std::fs::create_dir_all(all.join("id-1")).unwrap();
         assert!(has_conversation(var, "id-1").unwrap());
         assert!(!has_conversation(var, "id-2").unwrap());
     }

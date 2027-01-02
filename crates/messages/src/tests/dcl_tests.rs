@@ -301,7 +301,7 @@ async fn u6296b_a_message_to_a_stopped_receiver_shows_its_reason() {
 }
 
 #[tokio::test]
-async fn b42a_a_wake_note_outlives_the_end_of_its_receiver() {
+async fn b42a_a_wake_and_an_update_on_a_child_outlive_the_end_of_their_receiver() {
     let dir = tempfile::tempdir().unwrap();
     let (messages, rail, _, _) = open(dir.path());
     let inner = &messages.inner;
@@ -321,6 +321,14 @@ async fn b42a_a_wake_note_outlives_the_end_of_its_receiver() {
             ids: vec!["b".into()],
         },
     );
+    let update = note(
+        "[digest] c is done",
+        Payload::Digest {
+            entries: Vec::new(),
+            stands_for: 1,
+            as_of: Vec::new(),
+        },
+    );
     let other = note("[settled] c", Payload::Note);
 
     let running = lock(&rail.nodes)[0].clone();
@@ -333,16 +341,22 @@ async fn b42a_a_wake_note_outlives_the_end_of_its_receiver() {
     crate::on_status(inner, "m", "1", "9", Kind::Error).await;
     let status = |id: u32| lock(&inner.store).get(id).unwrap().unwrap().status;
     assert_eq!(
-        (status(wake), status(other)),
-        (MessageStatus::Pending, MessageStatus::Dropped)
+        [status(wake), status(update), status(other)],
+        [
+            MessageStatus::Pending,
+            MessageStatus::Pending,
+            MessageStatus::Dropped
+        ]
     );
 
     let mut resumed = running;
     resumed.door_mut().unwrap().attempt = contracts::agent::Ordinal::parse("2");
     lock(&rail.nodes)[0] = resumed;
     crate::on_status(inner, "m", "2", "1", Kind::Working).await;
-    assert_eq!(status(wake), MessageStatus::Pending);
-    assert_eq!(lock(&inner.store).bound(wake).unwrap().0, 2);
+    for kept in [wake, update] {
+        assert_eq!(status(kept), MessageStatus::Pending);
+        assert_eq!(lock(&inner.store).bound(kept).unwrap().0, 2);
+    }
 }
 
 #[tokio::test]

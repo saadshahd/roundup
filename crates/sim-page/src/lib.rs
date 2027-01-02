@@ -197,6 +197,7 @@ pub struct Page {
     pub effects: AtomicU64,
     pub graves: AtomicU64,
     pub pulse: AtomicU64,
+    pub typed: AtomicU32,
     pub slow: [Slow; SLOW],
     pub faults: [Fault; FAULTS],
     pub armed: [AtomicU64; SLOTS / 64],

@@ -157,8 +157,8 @@ pub async fn run(root: PathBuf, socket: PathBuf) {
     run_on(root, socket, true).await;
 }
 
-pub async fn run_after(root: PathBuf, socket: PathBuf, former: Option<PathBuf>) {
-    if let Some(former) = former {
+pub async fn run_after(root: PathBuf, socket: PathBuf, former: Vec<PathBuf>) {
+    for former in former {
         drain_queue(&rpc::spool::queue(&root, &former), &socket).await;
     }
     run(root, socket).await;

@@ -146,6 +146,7 @@ pub struct Core {
     stage: Rc<Stage>,
     terminals: RefCell<BTreeMap<String, Rc<Terminal>>>,
     started: Cell<u32>,
+    slow_to_end: u64,
 }
 
 type Answer = Result<Value, Value>;
@@ -155,11 +156,12 @@ fn failure(kind: &str, message: String) -> Value {
 }
 
 impl Core {
-    pub fn new(stage: &Rc<Stage>) -> Rc<Self> {
+    pub fn new(stage: &Rc<Stage>, slow_to_end: u64) -> Rc<Self> {
         Rc::new(Self {
             stage: Rc::clone(stage),
             terminals: RefCell::default(),
             started: Cell::new(0),
+            slow_to_end,
         })
     }
 
@@ -370,6 +372,9 @@ impl Core {
     }
 
     async fn end(&self, terminal: &Terminal) {
+        if self.stage.chance(self.slow_to_end) {
+            self.stage.pause(1_000..15_000).await;
+        }
         drop(
             self.stage
                 .world

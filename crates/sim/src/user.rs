@@ -362,6 +362,20 @@ impl User {
         list.unwrap_or_default()
     }
 
+    pub async fn waits_unsaid(&self) -> bool {
+        let tree = self.0.app.ask("rail.tree", json!({})).await;
+        let tree = tree.unwrap_or_default();
+        let rows = nodes(&tree);
+        let said = |id: &Value| {
+            rows.iter()
+                .any(|row| row["id"] == *id && !row["unreachable"].is_null())
+        };
+        let messages = self.list().await;
+        messages.as_array().into_iter().flatten().any(|message| {
+            message["status"] == "pending" && message["waiting"].is_null() && !said(&message["to"])
+        })
+    }
+
     async fn order(&self, id: OrderId, method: &str, params: Value) {
         let town = &self.0;
         for attempt in 0..5 {

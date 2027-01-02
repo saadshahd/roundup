@@ -101,7 +101,7 @@ async fn sp8684l_what_hooks_left_for_the_daemon_before_is_heard_by_the_next_one(
     let own = json!({"id": "a1:2", "method": "agent.signal", "params": {"report": "a1:2"}});
     rpc::spool::append(&rpc::spool::queue(&root, &now), "a1:2", &own.to_string()).unwrap();
 
-    tokio::spawn(rupd::drain::run_after(root.clone(), now, Some(former)));
+    tokio::spawn(rupd::drain::run_after(root.clone(), now, vec![former]));
     let mut look = tokio::time::interval(Duration::from_millis(10));
     tokio::time::timeout(Duration::from_secs(3), async {
         while applied.lock().len() < 2 {

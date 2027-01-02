@@ -90,7 +90,7 @@ async fn op5_an_unacked_handover_awaits_its_receipt_and_types_nothing() {
 async fn op7_a_message_opencode_kept_is_not_given_again() {
     for (stored, typed) in [
         (Stored::Read, Vec::new()),
-        (Stored::Waiting, vec![QUEUE_WAITS.to_owned()]),
+        (Stored::Waiting, vec![submitted::QUEUE_WAITS.to_owned()]),
     ] {
         let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
         let kept = messages.send(&ctx, note("hello")).await.unwrap().id;
@@ -102,4 +102,25 @@ async fn op7_a_message_opencode_kept_is_not_given_again() {
         assert_eq!(*lock(&typist.typed), typed, "{stored:?}");
         assert_eq!(status(&messages, kept).0, MessageStatus::Delivered);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn op8_a_queue_that_a_stop_left_waiting_goes_on_at_the_next_rest() {
+    let (messages, typist, ids) = three_queued(vec![Handover::Delivered; 3]).await;
+    for id in ids {
+        assert_eq!(status(&messages, id).0, MessageStatus::Delivered);
+    }
+    typist
+        .queue_waits
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    assert!(
+        lock(&typist.typed).is_empty(),
+        "its turn has yet to show in its Status"
+    );
+
+    for _ in 0..2 {
+        crate::delivery::on_status(&messages.inner, "agy-1", "2", "1", Kind::Idle).await;
+    }
+    assert_eq!(*lock(&typist.typed), [submitted::QUEUE_WAITS]);
 }

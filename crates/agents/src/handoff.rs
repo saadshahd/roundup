@@ -646,7 +646,12 @@ impl Agents {
         if let Some(started) = started {
             started(&fresh, &details);
         }
-        self.shared.retire(Actor::user(), id).await?;
+        if let Err(error) = self.shared.retire(Actor::user(), id).await {
+            log::warn!(
+                "agents: {id} stays on the Rail beside {}: {error}",
+                fresh.id
+            );
+        }
         Ok(fresh)
     }
 }

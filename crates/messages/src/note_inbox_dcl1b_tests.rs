@@ -121,6 +121,38 @@ async fn rd11831e_a_withdrawn_order_is_not_given_again() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn r8883i_a_first_order_read_in_a_later_attempt_is_submitted() {
+    let (messages, rail, typist, ctx) = idle_agy(Channel::Up).await;
+    lock(&messages.inner.store)
+        .db
+        .execute_batch(
+            "INSERT INTO instruction_revisions(revision, agent, work) VALUES (70, 'agy-1', '{}');
+             INSERT INTO instruction_deliveries(revision, attempt, text, state, first)
+             VALUES (70, '1', 'first', 'prepared', 1);",
+        )
+        .unwrap();
+    typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+    let order = messages.send(&ctx, note("first")).await.unwrap();
+
+    lock(&rail.nodes)[0].door_mut().unwrap().attempt = contracts::agent::Ordinal::first().next();
+    typist
+        .late
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    crate::delivery::on_status(&messages.inner, "agy-1", "2", "1", Kind::Idle).await;
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+
+    let store = lock(&messages.inner.store);
+    let got = store.get(order.id).unwrap().unwrap();
+    assert_eq!(got.status, MessageStatus::Delivered);
+    let row = store.db.query_row(
+        "SELECT state, message FROM instruction_deliveries",
+        [],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)),
+    );
+    assert_eq!(row.unwrap(), ("submitted".to_owned(), order.id));
+}
+
+#[tokio::test(start_paused = true)]
 async fn ax11208f_a_hook_leaves_an_urgent_message_already_on_its_way() {
     let (messages, _typist, ctx, typed, waiting) = typed_and_waiting().await;
     lock(&messages.inner.urgent).extend([typed, waiting]);

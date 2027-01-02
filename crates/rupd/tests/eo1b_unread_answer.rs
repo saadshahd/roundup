@@ -30,6 +30,11 @@ async fn submits(run: &child_run::Run, count: usize) {
     .unwrap_or_else(|_| panic!("the Agent never took prompt {count}"));
 }
 
+async fn rested(run: &child_run::Run) {
+    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
+    idle(run).await;
+}
+
 async fn held(run: &child_run::Run) -> Vec<Value> {
     run.user
         .request("message.list", json!({"to": run.child}))
@@ -50,8 +55,7 @@ async fn eo1b_a_prompt_resent_after_the_caller_hung_up_is_typed_once() {
         std::fs::write(project.join("hot-cpu"), "0").unwrap();
     })
     .await;
-    idle(&run).await;
-    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
+    rested(&run).await;
     let prompt = json!({"id":run.child,"text":TEXT});
     hang_up_after(&run, "agent.prompt", &prompt).await;
     submits(&run, 1).await;
@@ -59,8 +63,11 @@ async fn eo1b_a_prompt_resent_after_the_caller_hung_up_is_typed_once() {
     run.user.request("agent.prompt", &prompt).await.unwrap();
     assert_eq!(submitted(&run).await, 1, "the resend typed the text again");
     assert!(held(&run).await.is_empty(), "the resend became a Message");
+    rested(&run).await;
     run.user.request("agent.prompt", &prompt).await.unwrap();
     submits(&run, 2).await;
+    rested(&run).await;
+    assert_eq!(submitted(&run).await, 2, "a prompt was typed twice");
     run.finish().await;
 }
 

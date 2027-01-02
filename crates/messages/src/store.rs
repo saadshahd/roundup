@@ -71,7 +71,7 @@ pub(crate) struct Restart {
 pub(crate) struct Keep {
     pub(crate) rebind: Option<Binding>,
     pub(crate) notes: bool,
-    pub(crate) wakes: bool,
+    pub(crate) owed: bool,
 }
 
 pub(crate) struct Store {
@@ -786,8 +786,12 @@ impl Store {
             }
             let note =
                 keep.notes && message.kind == MessageKind::Note && message.from == Actor::daemon();
-            let wake = keep.wakes && matches!(self.payload(message.id)?, Payload::Wake { .. });
-            if note || wake || self.in_flight(message.id)? {
+            let owed = keep.owed
+                && matches!(
+                    self.payload(message.id)?,
+                    Payload::Wake { .. } | Payload::Digest { .. }
+                );
+            if note || owed || self.in_flight(message.id)? {
                 if let Some(at) = keep.rebind {
                     self.bind(message.id, at)?;
                     if self.in_flight(message.id)? && self.handed(message.id)?.is_none() {

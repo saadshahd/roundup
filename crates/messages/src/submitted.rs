@@ -8,6 +8,9 @@ const ENOUGH: usize = 200;
 
 pub(crate) const RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 
+pub(crate) const QUEUE_WAITS: &str = "[from rupd]\nYour last run ended before you read a Message that waits in \
+your queue. You get it next, so there is nothing to do for this line.";
+
 fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -73,6 +76,13 @@ impl Messages {
         }
     }
 
+    pub fn answer_typed_prompt(&self, from: &Actor, agent: &str, text: &str) {
+        let answered = lock(&self.inner.store).answer_typed_prompt(from, agent, text);
+        if let Err(err) = answered {
+            log_failure("answer_typed_prompt", &err.to_string());
+        }
+    }
+
     pub fn recovered_prompt(
         &self,
         from: &Actor,
@@ -103,7 +113,12 @@ impl Messages {
             return;
         };
         let has_inbox = inbox.has_inbox(agent).await;
-        let taken = submitted(inner, agent, &squash(prompt), has_inbox);
+        let over = load_rail_nodes(inner).await.is_ok_and(|nodes| {
+            nodes
+                .iter()
+                .any(|node| node.id == agent && crate::delivery::ended(node))
+        });
+        let taken = submitted(inner, agent, &squash(prompt), has_inbox, over);
         match taken {
             Ok(notes) if !notes.is_empty() => {
                 let ids: Vec<u32> = notes.iter().map(|note| note.id).collect();
@@ -121,6 +136,7 @@ fn submitted(
     agent: &str,
     prompt: &str,
     has_inbox: bool,
+    over: bool,
 ) -> Result<Vec<Message>, Error> {
     let store = lock(&inner.store);
     for body in store.typed_prompts(agent)? {
@@ -130,11 +146,17 @@ fn submitted(
     }
     let pending = store.list_pending_to(agent)?;
     let payloads = store.payloads(&pending)?;
+    let looked_up: Vec<u32> = if over {
+        store.typed_after(agent)?.iter().map(|it| it.id).collect()
+    } else {
+        Vec::new()
+    };
     let typing = lock(&inner.typing);
     let mut taken = Vec::new();
     for (note, body) in pending.iter().zip(pushes::bodies_of(&pending, &payloads)) {
         let by_hand = store.typed_by_hand(note.id)?;
         if !typing.contains(&note.id)
+            && !looked_up.contains(&note.id)
             && if has_inbox {
                 by_hand
             } else {
@@ -151,6 +173,25 @@ fn submitted(
         }
     }
     Ok(taken)
+}
+
+pub(crate) async fn settle_answered(inner: &Inner, to: Option<(&str, i64)>) -> Result<(), Error> {
+    let answered = lock(&inner.store).answered(to)?;
+    for prompt in answered {
+        let kept = conversation_holds(prompt.end, squash(&prompt.body), true).await?;
+        let mut store = lock(&inner.store);
+        if kept {
+            store.forget_typed_prompt(&prompt.from, &prompt.to, &prompt.body)?;
+            continue;
+        }
+        let binding = to.map_or(prompt.binding, |(_, attempt)| (attempt, 0));
+        store.atomically(|store| {
+            let (from, at) = (&prompt.from, prompt.at);
+            let id = store.hold_typed_prompt(from, &prompt.to, &prompt.body, at, binding)?;
+            to.map_or(Ok(false), |_| store.resend(id))
+        })?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn settle_written_down(inner: &Inner, agent: &str) -> Result<(), Error> {
@@ -192,11 +233,20 @@ pub(crate) async fn wrote_down(
         return Ok(false);
     };
     let body = squash(&note_inbox::quote_header_lines(&body));
+    conversation_holds(end, body, by_hand).await
+}
+
+async fn conversation_holds(
+    end: TranscriptEnd,
+    body: String,
+    by_hand: bool,
+) -> Result<bool, Error> {
+    let path = end.path.clone();
     let read = agents::lane::unlaned()
         .blocking(move || later_lines_hold(&end, &body, by_hand))
         .await;
     Ok(read.unwrap_or_else(|err| {
-        log::warn!("messages: the conversation that Message {id} went to cannot be read: {err}");
+        log::warn!("messages: the conversation {path} cannot be read: {err}");
         false
     }))
 }
@@ -276,4 +326,19 @@ pub(crate) async fn submit_left(
         Err(_) => failure::hold(inner, &left, Some(failure::RECEIVER_BUSY)),
     }
     Ok(())
+}
+
+pub(crate) async fn wake_queue(inner: &Inner, agent: &str, at: store::Binding) {
+    let Some(inbox) = inner.inbox.get() else {
+        return;
+    };
+    if lock(&inner.queued).get(agent) == Some(&at) || !inbox.queue_waits(agent).await {
+        return;
+    }
+    match inbox.prompt(agent, QUEUE_WAITS).await {
+        Ok(()) | Err(agents::PromptError::NotAccepted { .. }) => {
+            lock(&inner.queued).insert(agent.to_owned(), at);
+        }
+        Err(err) => log::warn!("messages: the queue of {agent} still waits: {err}"),
+    }
 }

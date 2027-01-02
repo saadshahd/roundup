@@ -1,5 +1,7 @@
 #![deny(clippy::too_many_lines)]
 
+use std::ops::ControlFlow;
+
 use super::*;
 use crate::agent::{self, fold};
 use crate::core::here;
@@ -500,6 +502,12 @@ impl Shared {
                 failed.get_or_insert(err);
             }
         }
+        if facts.prompt
+            && let Some(status) = &run.view().status
+            && let Err(err) = self.save_status(id, run.attempt(), status)
+        {
+            log::warn!("agents: could not keep {id}'s Status: {err}");
+        }
         if run.view().compactions != before_compactions {
             self.rail_view
                 .compactions_rev
@@ -846,14 +854,13 @@ pub(super) async fn watch(
     attempt: Ordinal,
     mut events: Receiver<Arc<EventData>>,
 ) {
-    let mut tick = match shared
+    let polled = shared
         .poll_processes(&id, &attempt, None, Duration::ZERO)
-        .await
-    {
-        Ok(tick_at) => tick_after(&shared, tick_at),
-        Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
-        Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
+        .await;
+    let ControlFlow::Continue(mut tick) = next_look(&shared, polled) else {
+        return;
     };
+    let mut exit = None;
     let polled = shared.table_read_of(&id);
     let mut screen_read = tokio::time::interval(START_SCREEN_READ);
     screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -871,44 +878,43 @@ pub(super) async fn watch(
                 None => continue,
             },
             () = polled.notified() => {
-                match shared.poll_processes(&id, &attempt, None, Duration::ZERO).await {
-                    Ok(tick_at) => tick = tick_after(&shared, tick_at),
-                    Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
-                    Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
-                }
+                let polled = shared.poll_processes(&id, &attempt, None, Duration::ZERO).await;
+                let ControlFlow::Continue(next) = next_look(&shared, polled) else {
+                    return;
+                };
+                tick = next;
                 continue;
             }
             event = events.recv() => match event.map(Arc::unwrap_or_clone) {
                 Ok(EventData::TerminalTitle(title)) => Observation::Title(title.title),
-                Ok(EventData::TerminalExited(exited)) => Observation::Exit { code: exited.code },
+                Ok(EventData::TerminalExited(exited)) => {
+                    exit = Some(exited.code);
+                    Observation::Exit { code: exited.code }
+                }
                 Ok(_) | Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => return,
             },
-            () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
+            () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => {
+                exit.map_or(Observation::Tick, |code| Observation::Exit { code })
+            }
         };
-        let exited = matches!(observation, Observation::Exit { .. });
         let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
             ps_table::MAX_AGE
         } else {
             Duration::ZERO
         };
-        let tick_at = match shared
+        let looked = match shared
             .observe_on_core(Actor::daemon(), &id, &attempt, observation)
             .await
         {
-            Ok(tick_at) => tick_at,
-            Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
-            Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
+            Ok(_) if exit.is_some() => return,
+            Ok(tick_at) => shared.poll_processes(&id, &attempt, tick_at, max_age).await,
+            Err(err) => Err(err),
         };
-        if exited {
+        let ControlFlow::Continue(next) = next_look(&shared, looked) else {
             return;
-        }
-        let tick_at = match shared.poll_processes(&id, &attempt, tick_at, max_age).await {
-            Ok(tick_at) => tick_at,
-            Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
-            Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
         };
-        tick = tick_after(&shared, tick_at);
+        tick = next;
     }
 }
 
@@ -916,13 +922,6 @@ fn slash_gate(gate: &Mutex<bool>) -> Result<bool, RpcError> {
     gate.lock()
         .map(|written| *written)
         .map_err(|_| RpcError::internal("slash-command write gate lock is poisoned"))
-}
-
-fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
-    tick_at.map(|at| {
-        let wait = u64::try_from(at - (shared.clock)()).unwrap_or(0);
-        Instant::now() + Duration::from_millis(wait)
-    })
 }
 
 #[cfg(test)]
@@ -945,6 +944,7 @@ mod ga11485b_tests;
 #[cfg(test)]
 mod ph12787_tests;
 mod poll;
+use poll::next_look;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

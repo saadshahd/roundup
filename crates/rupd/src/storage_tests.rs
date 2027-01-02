@@ -316,6 +316,11 @@ async fn n16_all_stores_share_one_project_database() {
             "../../storage/migrations/project/0132-one-delivery-row-per-retry.sql"
         ))
         .unwrap();
+    retention
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0134-instruction-outcome-by-message.sql"
+        ))
+        .unwrap();
     expected.extend(
         standalone::schema(&retention)
             .into_iter()

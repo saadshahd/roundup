@@ -55,6 +55,7 @@ pub struct Habits {
     pub failed_turn: u64,
     pub compacts: u64,
     pub refuses_resume: u64,
+    pub slow_to_end: u64,
     pub notes_run_prompt_hook: bool,
 }
 
@@ -116,7 +117,7 @@ impl Town {
             app,
             project: 0,
             stage: Rc::clone(stage),
-            core: Core::new(stage),
+            core: Core::new(stage, habits.slow_to_end),
             ledger: Rc::default(),
             trace,
             plans: Rc::default(),
@@ -201,6 +202,15 @@ impl Town {
         names
             .filter(|child| self.parent(child).as_deref() == Some(name))
             .collect()
+    }
+
+    pub fn waits_for_a_report(&self, name: &str) -> bool {
+        self.ledger.borrow().orders.iter().any(|order| {
+            order.kind == Kind::Report
+                && order.to == name
+                && order.accepted()
+                && order.reached.is_empty()
+        })
     }
 
     pub fn give(&self, from: &str, to: &str, kind: Kind, text: &str, then: Vec<Act>) -> OrderId {

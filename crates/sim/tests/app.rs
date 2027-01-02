@@ -110,7 +110,7 @@ fn sim21_the_app_opens_roundup_again_and_its_terminals_live_on() {
     let cwd = project.to_str().unwrap().to_owned();
     let mut pool = LocalPool::new();
     let stage = Stage::new(world, &pool, 1);
-    let core = Core::new(&stage);
+    let core = Core::new(&stage, 0);
     let mut joined = joins(&stage);
     let (serves, player) = (Rc::clone(&core), Rc::clone(&stage));
     stage.play(async move {
