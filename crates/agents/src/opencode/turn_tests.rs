@@ -183,6 +183,7 @@ fn signalled(events: &str) -> Option<Vec<Value>> {
         r#"const plugin = (await import({plugin:?})).default;
 const one = async (events) => {{
   const hooks = await plugin.server({{}});
+  await hooks.config({{}});
   for (const [type, properties] of events) {{
     if (type === "chat.message") await hooks[type](properties, {{ parts: [{{ type: "text", text: "go" }}] }});
     else if (type === "text") await hooks["experimental.text.complete"]({{ sessionID: properties.id }}, {{ text: properties.text }});

@@ -372,8 +372,10 @@ pub(super) fn plugin_script(
          }};\n\
          \n\
          export const RoundupSignal = async (input) => {{\n\
-         \x20 if ({idle_at_start}) turn.ready();\n\
          \x20 return {{\n\
+         \x20   config: async () => {{\n\
+         \x20     if ({idle_at_start}) turn.ready();\n\
+         \x20   }},\n\
          \x20   event: async ({{ event }}) => {{\n\
          \x20     turn.oneX(event);\n\
          \x20     if (event?.type !== \"session.idle\") return;\n\

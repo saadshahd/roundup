@@ -166,7 +166,6 @@ process.exit(0);
         .unwrap()
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
-        .filter(|signal: &serde_json::Value| signal["type"] == "session.idle")
         .collect();
     let told: Vec<_> = told.iter().map(|each| each["text"].as_str()).collect();
     assert_eq!(told, [Some("answer a1"), Some("answer b1")]);
