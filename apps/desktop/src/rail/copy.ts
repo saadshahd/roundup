@@ -214,7 +214,7 @@ export const copy = {
   removeProcessLoss: (name: string) => `Stop the running program for ${name}. Its live Terminal input cannot be restored.`,
   remove: sharedCopy.remove,
   shareMenu: "Share…",
-  tokensMenu: "Tokens",
+  tokensMenu: sharedCopy.tokens,
   tokensDoor: "Own Agent",
   tokensAgents: (count: number) => `Agents (${count})`,
   tokensLimits: "Share of limit",

@@ -67,7 +67,7 @@ export const copy = {
   leaderShortInbox: "Inbox",
   openTheInbox: "Open the Inbox",
   leaderShortResume: "Resume work",
-  leaderShortTokens: "Tokens",
+  leaderShortTokens: sharedCopy.tokens,
   showTokens: "Show token use",
   resumeUnfinishedWork: sharedCopy.resumeUnfinished,
   leaderWaitsForAKey: "More keys…",

@@ -56,7 +56,7 @@ export const TokensSheet = (props: { workstream: string; onClose: () => void; fi
         <ul class="tokens-sheet" aria-label={copy.tokensLimits}>
           <For each={tokens().engines}>{engine => <For each={engine.limits}>{limit => <li>
             <span>{copy.tokensLimitName(engine.label, limit.label)}</span>
-            <span>{limit.share === null ? amount(engine.tokens) : copy.tokensShare(limit.share)}</span>
+            <span class="tokens-sheet-value">{limit.share === null ? amount(engine.tokens) : copy.tokensShare(limit.share)}</span>
           </li>}</For>}</For>
         </ul>
         <Dialog.Description>{copy.tokensNote}</Dialog.Description>

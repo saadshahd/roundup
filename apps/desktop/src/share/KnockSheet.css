@@ -103,7 +103,7 @@
 }
 
 .tokens-sheet dd,
-.tokens-sheet li span:last-child {
+.tokens-sheet-value {
   text-align: end;
 }
 
