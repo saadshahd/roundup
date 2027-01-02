@@ -44,6 +44,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0107-message-urgent.sql"),
             include_str!("../../storage/migrations/project/0114-wait-ends.sql"),
             include_str!("../../storage/migrations/project/0126-message-question-indexes.sql"),
+            include_str!("../../storage/migrations/project/0129-message-replies.sql"),
         ]
     };
     for step in sql {
@@ -309,7 +310,7 @@ async fn n16_all_stores_share_one_project_database() {
         .unwrap();
     retention
         .execute_batch(include_str!(
-            "../../storage/migrations/project/0128-one-delivery-row-per-retry.sql"
+            "../../storage/migrations/project/0130-one-delivery-row-per-retry.sql"
         ))
         .unwrap();
     expected.extend(

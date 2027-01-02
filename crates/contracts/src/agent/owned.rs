@@ -53,4 +53,21 @@ pub struct CompareFileParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub from: Option<String>,
+    #[schemars(
+        description = "WHC3b: read one part of a Workstream's record, read from stored blobs, with no checkout."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = CompareRecord)]
+    pub record: Option<CompareRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(
+    description = "WHC3b: a listed part by its repository and the blob ids of its two sides; `null` is a side where the file did not exist."
+)]
+pub struct CompareRecord {
+    pub repo: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
 }

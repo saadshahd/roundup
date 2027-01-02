@@ -1,6 +1,6 @@
 mod hook;
 mod inbox;
-mod launch;
+pub(crate) mod launch;
 mod limit;
 mod models;
 mod sign_in;

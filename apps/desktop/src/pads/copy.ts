@@ -144,7 +144,7 @@ export const copy = {
   /** @prose */
   pickEarlier: (lead: string) => `✓ ${lead} · earlier · click another option to change`,
   pickLead: (letter: string, changed: boolean) => (changed ? `Changed to ${letter}` : `Picked ${letter}`),
-  notSent: (why: string) => `Not sent: ${why}`,
+  notSent: sharedCopy.notSent,
   notCleared: (why: string) => `Not cleared: ${why}`,
   sentBody: (text: string, source: string, joint = "in") => `${text} ${joint} “${source}”`,
   /** @prose */

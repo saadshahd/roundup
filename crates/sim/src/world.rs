@@ -199,10 +199,7 @@ impl World {
             .env_clear()
             .env(
                 "PATH",
-                format!(
-                    "{}:/usr/local/bin:/usr/bin:/bin",
-                    root.join("bin").display()
-                ),
+                format!("{}:/usr/bin:/bin", root.join("bin").display()),
             )
             .env("HOME", root.join("home"))
             .env("TMPDIR", root.join("tmp"))
@@ -219,6 +216,8 @@ impl World {
     }
 
     pub fn start(&mut self, command: &mut Command) -> io::Result<Running> {
+        resident::lock_file(&self.shim);
+        resident::lock_file(Path::new(command.get_program()));
         proc::prepare(command);
         let running = proc::start(command)?;
         self.started.push(running.pid);
