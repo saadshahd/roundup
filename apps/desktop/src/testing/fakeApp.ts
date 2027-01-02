@@ -66,6 +66,7 @@ const emptyReads: Handlers = {
   "workstream.queue": () => ({ entries: [] }),
   "project.resources": ({ id }) => ({ id, memory_bytes: -1, cpu_percent: -1, disk_bytes: null }),
   "models.list": () => ({ engines: [{ id: "test-engine", label: "Claude Code", models: [{ id: "test-model", label: "Offered model" }], efforts: [] }] }),
+  "rail.tokens": () => ({ total: 0, at_least: false, door: 0, agents: { count: 0, tokens: 0 }, engines: [] }),
   "engines.status": () => ({ pick: null, wait: null, engines: [], read_at: null, sessions: [], counting_since: null }),
   "terminal.scheme": () => null,
   "todo.list": () => [],
