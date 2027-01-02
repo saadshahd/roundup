@@ -35,11 +35,11 @@ impl Unread {
         request: &Value,
         replies: &mpsc::UnboundedSender<Frame>,
         run: impl Future<Output = Option<Frame>>,
-    ) {
+    ) -> bool {
         let key = serde_json::json!([actor.kind, actor.id, request["method"], request["params"]])
             .to_string();
         let slot = Arc::clone(self.0.lock().entry(key).or_default());
-        {
+        let was_read = {
             let mut unread = slot.lock().await;
             let answer = match unread.take().filter(Kept::is_fresh) {
                 Some(kept) => Some(kept.answer),
@@ -58,8 +58,11 @@ impl Unread {
                         at: Instant::now(),
                     });
                 }
+                was_read
+            } else {
+                false
             }
-        }
+        };
         drop(slot);
         self.0.lock().retain(|_, slot| {
             Arc::strong_count(slot) > 1
@@ -67,5 +70,6 @@ impl Unread {
                     .try_lock()
                     .is_ok_and(|unread| unread.as_ref().is_some_and(Kept::is_fresh))
         });
+        was_read
     }
 }

@@ -79,12 +79,20 @@ fn attach() -> &'static Page {
         Relaxed,
     );
     ROOT_DEVICE.store(path::root_device(page), Relaxed);
+    stay_in_memory();
     random::enter();
     wait::accept_signals();
     direct::catch();
     widen();
     unsafe { libc::pthread_atfork(None, None, Some(forked)) };
     page
+}
+
+fn stay_in_memory() {
+    let pages = libc::MCL_CURRENT | libc::MCL_FUTURE | libc::MCL_ONFAULT;
+    if unsafe { sys!(SYS_mlockall, pages) } != 0 {
+        die("the kernel does not lock the memory of a program");
+    }
 }
 
 fn widen() {

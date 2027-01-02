@@ -579,6 +579,9 @@ impl Daemon {
             return Self::typed_waiting(first);
         }
         let links_pr = policy::links_pr(method, &params);
+        if row.after == After::PromptQueue {
+            self.record_typed_prompt(conn, &params).await?;
+        }
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn | After::PadPick => true,
@@ -620,8 +623,10 @@ impl Daemon {
                 return self.hold_typed_prompt(conn, &params, refused).await;
             }
             After::PromptQueue if let Err(refused) = &outcome => {
+                self.forget_typed_prompt(&conn.actor, &params);
                 return self.queue_refused_prompt(conn, &params, refused).await;
             }
+            After::PromptQueue => self.take_typed_prompt(&params).await,
             After::TodoCreate | After::PadCreate if conn.actor.kind == ActorKind::Agent => {
                 return self
                     .home_in_workstream(row.after == After::PadCreate, &conn.actor, outcome?)

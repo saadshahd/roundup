@@ -1,8 +1,9 @@
 use super::ay19_tests::{Typist, idle_agy, note};
 use super::*;
 use contracts::agent::Channel;
-use contracts::message::StopHandoverParams;
+use contracts::message::{StopHandoverParams, TranscriptEnd};
 use serde_json::json;
+use std::io::Write;
 
 async fn mid_turn() -> (
     Messages,
@@ -24,6 +25,28 @@ fn set_kind(rail: &crate::inbox::tests::BatchRail, kind: Kind) {
 }
 
 async fn stop(messages: &Messages, turn: &str, continued: bool) -> Value {
+    let last = lock(&messages.inner.store)
+        .handed_to("agy-1")
+        .unwrap()
+        .into_iter()
+        .map(|handed| handed.asked_at + 1)
+        .max();
+    let asked_at = last.unwrap_or_default().max((messages.inner.clock)());
+    ask(messages, turn, continued, asked_at, false).await
+}
+
+async fn give_up(messages: &Messages, turn: &str) {
+    let asked_at = lock(&messages.inner.store).handed_to("agy-1").unwrap()[0].asked_at;
+    ask(messages, turn, false, asked_at, true).await;
+}
+
+async fn ask(
+    messages: &Messages,
+    turn: &str,
+    continued: bool,
+    asked_at: i64,
+    gave_up: bool,
+) -> Value {
     let ctx = Ctx {
         actor: Actor {
             kind: ActorKind::Agent,
@@ -33,12 +56,37 @@ async fn stop(messages: &Messages, turn: &str, continued: bool) -> Value {
         bus: Bus::new(),
         touches: Arc::new(provenance::Touches::in_memory().unwrap()),
     };
+    let path = transcript(messages);
+    let bytes = i64::try_from(std::fs::metadata(&path).unwrap().len()).unwrap();
+    let path = path.to_str().unwrap().to_owned();
     let params = StopHandoverParams {
         id: "agy-1".into(),
         attempt: contracts::agent::Ordinal::first(),
-        payload: json!({"turn_id": turn, "stop_hook_active": continued}),
+        payload: json!({
+            "hook_event_name": "Stop",
+            "turn_id": turn,
+            "stop_hook_active": continued,
+        }),
+        asked_at,
+        gave_up,
+        transcript: Some(TranscriptEnd { path, bytes }),
     };
     messages.stop_handover(&ctx, params).await.unwrap().answer
+}
+
+fn transcript(messages: &Messages) -> std::path::PathBuf {
+    let db = lock(&messages.inner.store).db.path().unwrap().to_owned();
+    let path = std::path::Path::new(&db).with_file_name("rollout.jsonl");
+    if !path.exists() {
+        std::fs::write(&path, format!("{}\n", json!({"text": "[from you]\none"}))).unwrap();
+    }
+    path
+}
+
+fn next_attempt(rail: &crate::inbox::tests::BatchRail) {
+    let mut nodes = lock(&rail.nodes);
+    let door = nodes[0].door_mut().unwrap();
+    door.attempt = door.attempt.as_ref().and_then(|at| at.next());
 }
 
 fn status(messages: &Messages, id: u32) -> (MessageStatus, Option<String>) {
@@ -104,6 +152,29 @@ async fn ch3_only_the_same_turn_continued_acknowledges_a_handover() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn ch3_a_word_that_cannot_be_saved_never_gives_the_message_again() {
+    let (messages, rail, typist, ctx) = mid_turn().await;
+    let one = messages.send(&ctx, note("one")).await.unwrap().id;
+    stop(&messages, "t1", false).await;
+    let sql = |text: &str| lock(&messages.inner.store).db.execute_batch(text).unwrap();
+    sql("CREATE TEMP TRIGGER full BEFORE UPDATE ON messages
+         BEGIN SELECT RAISE(ABORT, 'disk is full'); END");
+    assert_eq!(stop(&messages, "t1", true).await, json!({}));
+    assert_eq!(stop(&messages, "t2", false).await, json!({}));
+    set_kind(&rail, Kind::Idle);
+    typist.now.fetch_add(
+        failure::RECEIPT_GRACE_MS,
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    assert!(lock(&typist.typed).is_empty());
+
+    sql("DROP TRIGGER full");
+    failure::sweep(&messages.inner).await;
+    assert_eq!(status(&messages, one), (MessageStatus::Delivered, None));
+}
+
+#[tokio::test(start_paused = true)]
 async fn ch4_typing_skips_a_handed_message_until_the_grace_ends() {
     let (messages, rail, typist, ctx) = mid_turn().await;
     let one = messages.send(&ctx, note("one")).await.unwrap().id;
@@ -137,4 +208,83 @@ async fn ch3_the_engines_word_delivers_even_after_a_failed_retyping() {
 
     assert_eq!(stop(&messages, "t1", true).await, json!({}));
     assert_eq!(status(&messages, one), (MessageStatus::Delivered, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn ch8_a_restarted_daemon_knows_what_a_stop_handed_over() {
+    let (messages, rail, typist, ctx) = mid_turn().await;
+    let one = messages.send(&ctx, note("one")).await.unwrap().id;
+    stop(&messages, "t1", false).await;
+    drop(messages);
+
+    let (messages, _ctx) = super::ay19_tests::open(&rail, &typist);
+    set_kind(&rail, Kind::Idle);
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    assert!(lock(&typist.typed).is_empty());
+    assert_eq!(
+        status(&messages, one),
+        (MessageStatus::Pending, Some(handover::HANDED.to_owned()))
+    );
+    assert_eq!(stop(&messages, "t1", true).await, json!({}));
+    assert_eq!(status(&messages, one), (MessageStatus::Delivered, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn ch8_a_handover_the_hook_never_printed_is_given_again_as_new() {
+    let (messages, rail, typist, ctx) = mid_turn().await;
+    let one = messages.send(&ctx, note("one")).await.unwrap().id;
+    stop(&messages, "t1", false).await;
+    drop(messages);
+
+    let (messages, _ctx) = super::ay19_tests::open(&rail, &typist);
+    give_up(&messages, "t1").await;
+    set_kind(&rail, Kind::Idle);
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    assert_eq!(*lock(&typist.typed), ["[from you]\none"]);
+    assert_eq!(status(&messages, one).0, MessageStatus::Delivered);
+}
+
+#[tokio::test(start_paused = true)]
+async fn ch8_a_new_attempt_gets_only_what_the_ended_engine_did_not_take() {
+    let line = |text: &str| format!("{}\n", json!({"payload": {"content": [{"text": text}]}}));
+    for (wrote, typed) in [
+        ("<hook_prompt>[from you]\none</hook_prompt>", vec![]),
+        ("[from you]\none more", vec!["[from you, resent]\none"]),
+    ] {
+        let (messages, rail, typist, ctx) = mid_turn().await;
+        let id = messages.send(&ctx, note("one")).await.unwrap().id;
+        stop(&messages, "t1", false).await;
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(transcript(&messages))
+            .unwrap();
+        file.write_all(line(wrote).as_bytes()).unwrap();
+        next_attempt(&rail);
+        set_kind(&rail, Kind::Idle);
+        let at = crate::delivery::binding(&lock(&rail.nodes)[0]);
+        lock(&messages.inner.store)
+            .release_restart("agy-1", "", at)
+            .unwrap();
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(*lock(&typist.typed), typed);
+        assert_eq!(status(&messages, id).0, MessageStatus::Delivered);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn ch8_a_stop_answered_after_its_hook_gave_up_hands_nothing_over() {
+    let (messages, _rail, _typist, ctx) = mid_turn().await;
+    let one = messages.send(&ctx, note("one")).await.unwrap().id;
+    let typing = messages.inner.delivery.write().await;
+    let told = ask(&messages, "t1", false, 5, true);
+    tokio::time::timeout(std::time::Duration::from_secs(1), told)
+        .await
+        .expect("the hook's word waits for no typing");
+    drop(typing);
+    assert_eq!(ask(&messages, "t1", false, 5, false).await, json!({}));
+    assert!(!lock(&messages.inner.store).in_flight(one).unwrap());
+    assert_eq!(
+        ask(&messages, "t1", false, 6, false).await,
+        block("[from you]\none")
+    );
 }

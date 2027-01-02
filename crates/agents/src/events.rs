@@ -292,6 +292,11 @@ impl Shared {
         observed
     }
 
+    fn wakes_by_hook(&self, id: &str, observation: &Observation) -> bool {
+        matches!(observation, Observation::Signal(payload)
+            if crate::core::State::of(self).hooks_wake(id, payload))
+    }
+
     fn observe_locked(
         &self,
         actor: Actor,
@@ -302,9 +307,7 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
-        let agy_signal =
-            matches!(&observation, Observation::Signal(payload) if crate::core::State::of(self).hooks_wake(id, payload))
-                .then(|| actor.clone());
+        let agy_signal = self.wakes_by_hook(id, &observation).then(|| actor.clone());
         let _after = AfterGuards(self);
         let mut rail = Some(self.rail());
         let (prompt, tick_at) = {
@@ -946,8 +949,8 @@ mod ae11666_tests;
 mod ae11804_tests;
 mod inbox;
 mod later;
-pub use inbox::InboxObserver;
 pub(crate) use inbox::InboxState;
+pub use inbox::{InboxObserver, PromptObserver};
 pub(crate) use later::{AfterGuards, Job, Later};
 #[cfg(test)]
 mod ph12787_tests;

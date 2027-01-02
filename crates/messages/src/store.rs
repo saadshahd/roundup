@@ -7,6 +7,10 @@ use contracts::Actor;
 use contracts::message::{Message, MessageKind, MessageStatus, Reason};
 use rpc::OpenError;
 
+mod handed;
+pub(crate) use handed::Handed;
+mod restarts;
+mod typed_prompt;
 mod wakes;
 
 pub(crate) use receivers::SeenReceiver;
@@ -182,36 +186,6 @@ impl Store {
             .execute(
                 "INSERT INTO message_restarts(agent,key,before,prompt) VALUES (?,?,?,?)",
                 params![agent, key, before, prompt],
-            )
-            .map_err(Error::internal)?;
-        Ok(())
-    }
-
-    pub(crate) fn end_restart(&self, agent: &str) -> Result<(), Error> {
-        self.db
-            .execute(
-                "UPDATE message_restarts SET released=-1 WHERE agent=? AND released IS NULL",
-                [agent],
-            )
-            .map_err(Error::internal)?;
-        Ok(())
-    }
-
-    pub(crate) fn record_restart_note(&self, agent: &str, key: &str, id: u32) -> Result<(), Error> {
-        self.db
-            .execute(
-                "UPDATE message_restarts SET note=? WHERE agent=? AND key=?",
-                params![id, agent, key],
-            )
-            .map_err(Error::internal)?;
-        Ok(())
-    }
-
-    pub(crate) fn publish_restart_note(&self, agent: &str, key: &str) -> Result<(), Error> {
-        self.db
-            .execute(
-                "UPDATE message_restarts SET published=1 WHERE agent=? AND key=?",
-                params![agent, key],
             )
             .map_err(Error::internal)?;
         Ok(())
@@ -415,6 +389,16 @@ impl Store {
             .prepare(
                 "SELECT id, from_actor, to_id, kind, body, reply_to, status, reason, at
                  FROM messages ORDER BY id",
+            )
+            .and_then(|mut stmt| stmt.query_map([], row_to_message)?.collect())
+            .map_err(Error::internal)
+    }
+
+    pub(crate) fn replies(&self) -> Result<Vec<Message>, Error> {
+        self.db
+            .prepare(
+                "SELECT id, from_actor, to_id, kind, '', reply_to, status, reason, at
+                 FROM messages INDEXED BY messages_replies WHERE reply_to IS NOT NULL ORDER BY id",
             )
             .and_then(|mut stmt| stmt.query_map([], row_to_message)?.collect())
             .map_err(Error::internal)
@@ -751,6 +735,7 @@ impl Store {
                     )
                     .map_err(Error::internal)?;
                 store.clear_flight(id)?;
+                store.forget_handed(id)?;
                 if changed == 1 {
                     confirmed.push(store.get(id)?.ok_or_else(|| {
                         Error::internal("message vanished right after it was updated")
@@ -799,7 +784,9 @@ impl Store {
             {
                 if let Some(at) = rebind {
                     self.bind(message.id, at)?;
-                    self.clear_flight(message.id)?;
+                    if self.handed(message.id)?.is_none() {
+                        self.clear_flight(message.id)?;
+                    }
                 }
                 continue;
             }

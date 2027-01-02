@@ -120,6 +120,29 @@ pub struct StopHandoverParams {
     pub attempt: crate::agent::Ordinal,
     #[specta(type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
     pub payload: serde_json::Value,
+    #[schemars(description = "When the hook ran, in ms since the epoch: it names this Stop.")]
+    #[specta(type = specta_typescript::Number)]
+    pub asked_at: i64,
+    #[schemars(
+        description = "CH8: the hook asked for Messages at this Stop and printed none, since no answer reached it. It is given none now."
+    )]
+    #[serde(default)]
+    #[specta(optional)]
+    pub gave_up: bool,
+    #[schemars(
+        description = "The conversation file the Stop payload names, and its size at this Stop: what comes later shows whether the Engine took the hand-over."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub transcript: Option<TranscriptEnd>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptEnd {
+    pub path: String,
+    #[specta(type = specta_typescript::Number)]
+    pub bytes: i64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]

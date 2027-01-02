@@ -31,6 +31,11 @@ pub(crate) fn prepare(command: &mut Command) {
                 rlim_max: 65536,
             };
             libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit);
+            let no_dump = libc::rlimit {
+                rlim_cur: 1,
+                rlim_max: 1,
+            };
+            libc::setrlimit(libc::RLIMIT_CORE, &raw const no_dump);
             real_time(PROGRAM_PRIORITY)
         });
     }

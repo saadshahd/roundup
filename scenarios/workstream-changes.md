@@ -1,6 +1,6 @@
 # Workstream changes: the Workstream's row shows what its Agents handed to it (WHC1a–WHC4c)
 
-Module: `crates/agents` (`src/worktree/`, `src/tool_git.rs`, `src/opencode/launch.rs`, Rail store, a new migration), `packages/contracts/` and every caller, `apps/desktop/src` (`rail/`, `changes/`). Ids: WHC1a, WHC1b, WHC1c, WHC1d, WHC2a, WHC2b, WHC2c, WHC2d, WHC2e, WHC3a, WHC3b, WHC4a, WHC4b, WHC4c. Work Issue: #13462. Observer: Rust tests on temporary git repositories and recorded hook payloads for Parts 1 to 3; Vitest against the fake App for Part 4. None starts a real Engine.
+Module: `crates/agents` (`src/worktree/`, `src/tool_git.rs`, `src/opencode/launch.rs`, Rail store, a new migration), `packages/contracts/` and every caller, `apps/desktop/src` (`rail/`, `changes/`). Ids: WHC1a, WHC1b, WHC1c, WHC1d, WHC2a, WHC2b, WHC2c, WHC2d, WHC2e, WHC3a, WHC3b, WHC4a, WHC4b, WHC4c, WHC4d. Work Issue: #13462. Observer: Rust tests on temporary git repositories and recorded hook payloads for Parts 1 to 3; Vitest against the fake App for Part 4. None starts a real Engine.
 
 Owner: the Workstream's Door owns the changes its Agents hand to it. While an Agent works, its own Rail row shows what it changed; when its turn ends, those changes join the Workstream's record, which never depends on git state. A Mode collects nothing: it is fire and forget plus query on demand.
 
@@ -84,6 +84,8 @@ No new method.
 **WHC4b view.** Given a file two Agents changed in two checkouts, when the view opens, then its title is `Changes: <Workstream name>`, the file is one row naming both, and its diff shows one part per checkout, each naming its Agent. A note goes to the Door, belongs to one part, and is found again by that part's ids. The view calls no method that reads a live checkout through `group` (`agent.repeatScan` and the rest of U7955a) and offers no control that needs one, opening the editor and fetching the remote's main included. Test: `whc4b_one_row_names_each_agent_and_shows_each_part`.
 
 **WHC4c refresh.** Given a Workstream row on the Rail, with or without an icon, then the record is read once when the row first draws, and once more when a turn ends in any Agent below it, a Door write ends, or an Agent below it is removed, restored, cleared or moved; with no such event it is not read again. Test: `whc4c_the_record_is_read_on_events_only`.
+
+**WHC4d a sent note is judged by its own part.** Given a file with two parts (two checkouts) and a note already sent from part 2, when part 1 draws, then the note is not drawn in part 1 and is not marked outdated there; part 2 draws it, judged against part 2's own reader and revisions. Given part 2's file then changes on disk, then the note is marked outdated in part 2 only. Test: `whc4d_a_sent_note_belongs_to_its_own_part`.
 
 Out of scope: a redesign of the Changes view or the Rail, any other content in the record (PRs, commits, reports), a way to clear it by hand, and Agents on a Machine or in CI.
 

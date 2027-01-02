@@ -428,6 +428,53 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
+    pub async fn enter(&self, id: &str) -> Result<(), PromptError> {
+        let target = id.to_owned();
+        let (name, terminal) = self
+            .shared
+            .on_state(here!(), move |state| {
+                let name = state
+                    .rail()
+                    .name_or_gone(&target)
+                    .map_err(|error| PromptError::Rail(error.into()))?;
+                match state.runs().slot(&target) {
+                    Some(Slot::Running(run))
+                        if !run.ended()
+                            && !run.closing()
+                            && !run.view().ended
+                            && !run.relaunching() =>
+                    {
+                        match &run.view().status {
+                            Some(status) if crate::takes_typing(status) => {
+                                Ok((name, run.terminal_id().to_owned()))
+                            }
+                            status => Err(PromptError::Busy {
+                                id: target.clone(),
+                                name,
+                                kind: status.as_ref().map_or(Kind::Working, |s| s.kind),
+                            }),
+                        }
+                    }
+                    _ => Err(PromptError::NotFound {
+                        id: target.clone(),
+                        name,
+                    }),
+                }
+            })
+            .await?;
+        self.shared
+            .terminals
+            .write_when_clear(&terminal, crate::TYPING_QUIET, |writer| {
+                writer
+                    .write_all(b"\r")
+                    .and_then(|()| writer.flush())
+                    .map_err(|err| RpcError::unknown_outcome(format!("Enter not written: {err}")))
+            })
+            .await
+            .map_err(PromptError::Rail)?
+            .map_err(|wait| Refusal::Wait(wait).error(id, name))
+    }
+
     pub async fn take_preface(&self, id: &str) -> Option<&'static str> {
         let key = id.to_owned();
         self.shared
@@ -696,6 +743,7 @@ impl Shared {
                     text: text.to_owned(),
                     first: first_attempt.clone(),
                     verbatim,
+                    message: guarded,
                     record_attempt: record_attempt.clone(),
                     has_record,
                     retry_enter: record_retry_enter,
