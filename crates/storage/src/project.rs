@@ -90,6 +90,38 @@ pub fn revision(db: &Connection) -> rusqlite::Result<u64> {
     Ok(others.unsigned_abs() + db.total_changes())
 }
 
+#[cfg(feature = "test-support")]
+type Hook = fn(rusqlite::trace::TraceEvent<'_>);
+
+#[cfg(feature = "test-support")]
+static WATCHED: std::sync::Mutex<Vec<(std::path::PathBuf, Hook)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "test-support")]
+pub fn watch(dir: &Path, hook: Hook) {
+    if let Ok(mut watched) = WATCHED.lock() {
+        watched.push((
+            std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf()),
+            hook,
+        ));
+    }
+}
+
+#[cfg(feature = "test-support")]
+pub fn observe(db: &Connection) {
+    let Some(path) = db.path().map(std::path::PathBuf::from) else {
+        return;
+    };
+    if let Ok(watched) = WATCHED.lock()
+        && let Some((_, hook)) = watched.iter().find(|(dir, _)| path.starts_with(dir))
+    {
+        db.trace_v2(
+            rusqlite::trace::TraceEventCodes::SQLITE_TRACE_PROFILE,
+            Some(*hook),
+        );
+    }
+}
+
 pub fn connect(dir: &Path) -> rusqlite::Result<Connection> {
     let path = dir.join("project.db");
     let key = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
@@ -119,7 +151,12 @@ pub fn connect(dir: &Path) -> rusqlite::Result<Connection> {
         remember(key.clone(), &path, &db);
         Ok(db)
     };
-    run().map_err(|e| {
+    let opened = run();
+    #[cfg(feature = "test-support")]
+    if let Ok(db) = &opened {
+        observe(db);
+    }
+    opened.map_err(|e| {
         if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ReadOnly) {
             return error(format!(
                 "{}: attempt to write a readonly database. The file or its folder is read-only; make it writable (chmod u+w on {} and its folder), then reopen the Project. Its data is kept.",

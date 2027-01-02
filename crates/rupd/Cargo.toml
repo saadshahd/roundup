@@ -76,6 +76,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 rusqlite = { workspace = true, features = ["trace"] }
+storage = { path = "../storage", features = ["test-support"] }
 stats_alloc = "0.1"
 notify = "8"
 rusqlite_migration.workspace = true

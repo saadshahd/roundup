@@ -6,6 +6,8 @@ mod project;
 pub use codec::{Json, Word};
 pub use image::memory;
 pub use project::{connect, fixture, migrations, revision};
+#[cfg(feature = "test-support")]
+pub use project::{observe, watch};
 
 mod added {
     include!(concat!(env!("OUT_DIR"), "/added_migrations.rs"));

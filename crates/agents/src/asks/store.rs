@@ -12,6 +12,8 @@ impl Store {
             "agents.db"
         });
         let db = Connection::open(&path)?;
+        #[cfg(feature = "test-support")]
+        storage::observe(&db);
         db.busy_timeout(Duration::from_secs(5))?;
         let placement = serde_json::to_string(&Place::Unclear {
             question: "roundup restarted before placing this".into(),
