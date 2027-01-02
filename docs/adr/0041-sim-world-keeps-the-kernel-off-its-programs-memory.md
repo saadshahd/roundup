@@ -4,7 +4,7 @@ The order of the threads in a sim world is fixed only while a thread leaves its 
 
 | What made a thread wait | What stops it |
 | --- | --- |
-| `kcompactd` moved a page of a program while a thread touched it (`migration_entry_wait`) | `isolate::outside` writes `0` to `vm.compaction_proactiveness` and `vm.compact_unevictable_allowed`; the shim locks each program's memory with `mlockall` |
+| `kcompactd` moved a page of a program while a thread touched it (`migration_entry_wait`) | `isolate::set_machine` writes `0` to `vm.compaction_proactiveness` and `vm.compact_unevictable_allowed`; the shim locks each program's memory with `mlockall` |
 | A program that crashed waited for the helper that reads its core dump, an ordinary process, so the world took all as asleep and moved its clock | `RLIMIT_CORE` is 1, at which Linux starts no helper; at 0 it still does |
 | A program outside the world, on another CPU, read the same page of `git` or a system library at once, and the world's thread waited for the lock on that page (`filemap_fault`, `filemap_read`) | Each world gets its own copies of those files: `isolate::own_files` mounts them over the originals, in the world's mounts only. SIM12 runs with no other test beside it (`.config/nextest.toml`), since worlds still share `rupd` |
 

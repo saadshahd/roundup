@@ -71,9 +71,14 @@ fn check(result: i32) -> io::Result<()> {
     }
 }
 
-fn take_cpu() -> (usize, File) {
+fn allowed_cpus() -> libc::cpu_set_t {
     let mut set = unsafe { std::mem::zeroed::<libc::cpu_set_t>() };
     unsafe { libc::sched_getaffinity(0, size_of_val(&set), &raw mut set) };
+    set
+}
+
+fn take_cpu() -> (usize, File) {
+    let set = allowed_cpus();
     let mut locks: Vec<_> = (0..libc::CPU_SETSIZE as usize)
         .rev()
         .filter(|cpu| unsafe { libc::CPU_ISSET(*cpu, &set) })
@@ -116,7 +121,11 @@ fn schedule(thread: libc::pid_t, policy: i32, priority: i32) -> io::Result<()> {
 fn pin(cpu: usize) -> io::Result<()> {
     let mut set = unsafe { std::mem::zeroed::<libc::cpu_set_t>() };
     unsafe { libc::CPU_SET(cpu, &mut set) };
-    check(unsafe { libc::sched_setaffinity(0, size_of_val(&set), &raw const set) })
+    allow(0, &set)
+}
+
+fn allow(thread: libc::pid_t, cpus: &libc::cpu_set_t) -> io::Result<()> {
+    check(unsafe { libc::sched_setaffinity(thread, size_of_val(cpus), cpus) })
 }
 
 fn serves(cpu: usize) -> bool {
@@ -131,13 +140,13 @@ fn serves(cpu: usize) -> bool {
         let thread = told.recv().expect("the probe names itself");
         let served = told.recv_timeout(Duration::from_secs(1)).is_ok();
         if !served {
-            let _ = schedule(thread, libc::SCHED_OTHER, 0);
+            let _ = allow(thread, &allowed_cpus());
         }
         served
     })
 }
 
-fn outside(mut command: Command) -> i32 {
+fn set_machine() {
     for (path, value) in [
         ("/proc/sys/kernel/sched_rt_runtime_us", "-1"),
         ("/proc/sys/vm/compaction_proactiveness", "0"),
@@ -145,6 +154,10 @@ fn outside(mut command: Command) -> i32 {
     ] {
         set(path, value).unwrap_or_else(|error| fail(&format!("cannot set {path}"), &error));
     }
+}
+
+fn outside(mut command: Command) -> i32 {
+    set_machine();
     let (cpu, _lock) = take_cpu();
     command.env(STAGE, "1").env(CPU, cpu.to_string());
     let runner = std::process::id();
@@ -380,7 +393,8 @@ mod tests {
     }
 
     #[test]
-    fn sim29_a_cpu_that_keeps_a_real_time_thread_waiting_is_found() {
+    fn sim30_a_held_cpu_fails_the_probe_and_returns() {
+        set_machine();
         let (cpu, _lock) = take_cpu();
         let over = AtomicBool::new(false);
         let (tell, told) = mpsc::channel();
