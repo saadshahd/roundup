@@ -105,9 +105,9 @@ fn ro5_ended_matches_the_old_four_option_test() {
                         None => (None, false, false),
                     };
                     let old = ((!rev || st.is_none()) && !term)
-                        || st.as_ref().is_some_and(|s| {
-                            s.kind == Kind::Done || (s.kind == Kind::Error && !term)
-                        });
+                        || st
+                            .as_ref()
+                            .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error) && !term);
                     assert_eq!(ended(&n), old, "{kind:?} {st:?} {revision} {terminal}");
                 }
             }

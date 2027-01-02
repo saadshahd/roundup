@@ -48,6 +48,7 @@ pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
 pub(crate) const AWAITING_RECEIPT: &str = "typed; waiting for the receiver to start its turn";
+pub(crate) const TAKEN_UP_MS: i64 = 30_000;
 
 pub(crate) const RECEIPT_GRACE_MS: i64 = 2 * 60_000;
 
@@ -85,6 +86,9 @@ pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
     let mut pending = runtime::IdSet::default();
     pending.extend(lock(&inner.store).pending_all()?.into_iter().map(|m| m.id));
     lock(&inner.waiting).retain(|id| pending.contains(&id));
+    lock(&inner.failures)
+        .entered
+        .retain(|id, _| pending.contains(id));
     Ok(())
 }
 
@@ -108,6 +112,8 @@ pub(crate) struct Failures {
     since: HashMap<String, i64>,
     seen: HashSet<String>,
     written: HashSet<String>,
+    entered: HashMap<u32, i64>,
+    gave_up: HashMap<String, i64>,
     misses: HashMap<String, u32>,
     write_fails: HashMap<String, u32>,
     shown: HashSet<String>,
@@ -122,6 +128,8 @@ impl Default for Failures {
             since: HashMap::new(),
             seen: HashSet::new(),
             written: HashSet::new(),
+            entered: HashMap::new(),
+            gave_up: HashMap::new(),
             misses: HashMap::new(),
             write_fails: HashMap::new(),
             shown: HashSet::new(),
@@ -136,6 +144,17 @@ impl Default for Failures {
 }
 
 impl Failures {
+    pub(crate) fn hook_gave_up(&mut self, agent: &str, asked_at: i64) {
+        let last = self.gave_up.entry(agent.to_owned()).or_insert(asked_at);
+        *last = asked_at.max(*last);
+    }
+
+    pub(crate) fn hook_has_gone(&self, agent: &str, asked_at: i64) -> bool {
+        self.gave_up
+            .get(agent)
+            .is_some_and(|last| *last >= asked_at)
+    }
+
     fn forget(&mut self, agent: &str) {
         self.cause.remove(agent);
         self.typed.remove(agent);
@@ -221,17 +240,46 @@ pub(crate) fn restore(
     id: u32,
     restored: &mut crate::runtime::IdSet,
 ) -> Result<Restored, Error> {
-    if lock(&inner.inbox_written).contains_key(&id) || !store.written_in_live(agent, id, at)? {
+    if lock(&inner.inbox_written).contains_key(&id) {
         return Ok(Restored::Absent);
     }
     if store.typed_by_hand(id)? {
-        typed_unreceipted(inner, agent, at, &[id]);
+        if is_lost(inner, id) {
+            typed_unreceipted(inner, agent, at, &[id]);
+        }
         return Ok(Restored::Typed);
+    }
+    if !store.written_in_live(agent, id, at)? {
+        return Ok(Restored::Absent);
     }
     restored.insert(id);
     lock(&inner.inbox_written).insert(id, at.0);
     wrote(inner, agent);
     Ok(Restored::Written)
+}
+
+pub(crate) fn entered(inner: &Inner, ids: &[u32]) {
+    let now = (inner.clock)();
+    let mut failures = lock(&inner.failures);
+    failures.entered.extend(ids.iter().map(|id| (*id, now)));
+    drop(failures);
+    hold(inner, ids, Some(AWAITING_RECEIPT));
+}
+
+pub(crate) fn typing_lost(inner: &Inner, id: u32) {
+    lock(&inner.failures).entered.insert(id, i64::MIN);
+}
+
+pub(crate) fn owes_enter(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
+    !has_receipt_record(inner, agent, at, id) && !lock(&inner.failures).entered.contains_key(&id)
+}
+
+pub(crate) fn is_lost(inner: &Inner, id: u32) -> bool {
+    let now = (inner.clock)();
+    lock(&inner.failures)
+        .entered
+        .get(&id)
+        .is_some_and(|since| now.saturating_sub(*since) >= TAKEN_UP_MS)
 }
 
 pub(crate) async fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
@@ -461,10 +509,21 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
                 break;
             }
         }
-        let eligible = !parked
-            && nodes
-                .iter()
-                .any(|node| node.id == agent && delivery::takes_now(node));
+        let typed = delivery::is_typed(inner, &agent).await;
+        let resting = nodes
+            .iter()
+            .find(|node| node.id == agent && delivery::takes_now(node, typed))
+            .filter(|_| !parked);
+        let eligible = resting.is_some();
+        let left = match resting {
+            Some(node) => {
+                let at = delivery::binding(node);
+                !crate::submitted::left_unsubmitted(inner, &agent, at)
+                    .await?
+                    .is_empty()
+            }
+            None => false,
+        };
         any_eligible |= eligible;
         let stored = lock(&inner.store)
             .list_pending_to(&agent)?
@@ -484,12 +543,13 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
             let mut failures = lock(&inner.failures);
             let seen = !failures.seen.insert(agent.clone());
             if eligible {
+                let first_look = !failures.since.contains_key(&agent);
                 let since = *failures.since.entry(agent.clone()).or_insert(if seen {
                     now
                 } else {
                     stored.min(now)
                 });
-                if now - since >= wait_of(&failures, &agent, stuck) {
+                if first_look && left || now - since >= wait_of(&failures, &agent, stuck) {
                     failures.since.insert(agent.clone(), now);
                     if failures.written.contains(&agent) {
                         let misses = failures.misses.entry(agent.clone()).or_insert(0);
@@ -550,22 +610,11 @@ impl Messages {
             .await?
             .ok_or_else(|| Error::not_found(format!("actor {agent}")))?;
         let at = crate::delivery::binding(&node);
-        let store = self.store()?;
-        let message = store.insert(
-            from,
-            agent,
-            MessageKind::Note,
-            text,
-            None,
-            MessageStatus::Pending,
-            None,
-            (self.inner.clock)(),
-            at,
-            &crate::pushes::Payload::Note,
-        )?;
-        store.record_flight(message.id, store::TYPED_BY_HAND)?;
-        typed_unreceipted(&self.inner, agent, at, &[message.id]);
-        Ok(message.id)
+        let id = self
+            .store()?
+            .hold_typed_prompt(from, agent, text, (self.inner.clock)(), at)?;
+        typed_unreceipted(&self.inner, agent, at, &[id]);
+        Ok(id)
     }
 
     pub fn awaits_typed_receipt(&self, agent: &str, id: u32) -> bool {
