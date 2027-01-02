@@ -107,7 +107,7 @@ impl Acts {
         ids
     }
 
-    async fn tell(&self) {
+    pub(crate) async fn tell(&self) {
         let Ok(rail) = self.reader.rail().await else {
             return;
         };

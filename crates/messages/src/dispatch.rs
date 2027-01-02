@@ -135,6 +135,24 @@ impl Messages {
 }
 
 impl Messages {
+    pub fn last_question_from(&self, agent: &str) -> Result<Option<Message>, Error> {
+        Ok(self.store()?.questions_from(agent, true)?.pop())
+    }
+
+    pub fn questions_from(&self, agent: &str) -> Result<Vec<Message>, Error> {
+        self.store()?.questions_from(agent, false)
+    }
+
+    pub fn replies_to(&self, id: u32) -> Result<Vec<Message>, Error> {
+        self.store()?.replies_to(id)
+    }
+
+    pub fn pending(&self) -> Result<Vec<Message>, Error> {
+        self.store()?.pending_all()
+    }
+}
+
+impl Messages {
     pub fn history(&self) -> Result<Vec<Message>, Error> {
         self.store()?.list()
     }

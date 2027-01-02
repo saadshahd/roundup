@@ -4,7 +4,9 @@ use crate::model::contains;
 use crate::town::{Act, Town, YOU};
 use crate::trace::{Note, plain};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::time::Duration;
 
 const AWAY: &str = "roundup is not running";
 
@@ -119,7 +121,239 @@ impl User {
         Some(order)
     }
 
-    async fn list(&self) -> Value {
+    pub async fn reply(&self, name: &str, text: &str, then: Vec<Act>) {
+        let Some(id) = self.find(name).await else {
+            return;
+        };
+        for _ in 0..20 {
+            let list = self.list().await;
+            let mut open = list.as_array().into_iter().flatten();
+            let question = open.find(|message| {
+                message["kind"] == "question"
+                    && message["to"] == "you"
+                    && message["from"]["id"] == id.as_str()
+            });
+            if let Some(question) = question {
+                let order = self.0.give(YOU, name, Kind::Answer, text, then);
+                let message =
+                    json!({"to": id, "kind": "note", "body": text, "replyTo": question["id"]});
+                self.order(order, "message.send", message).await;
+                return;
+            }
+            self.0.stage.pause(LOOK).await;
+        }
+    }
+
+    pub async fn take_back(&self, order: OrderId) -> bool {
+        let town = &self.0;
+        let Some(message) = town.ledger.borrow().orders[order].message() else {
+            return false;
+        };
+        town.tell(Note::new(YOU, "take it back").order(order));
+        let answer = town.app.ask("message.drop", json!({"id": message})).await;
+        let done = answer.is_ok_and(|message| message["status"] == "dropped");
+        if done {
+            town.ledger.borrow_mut().orders[order].taken_back = Some(town.stage.now());
+        }
+        let says = if done {
+            "says that it is taken back"
+        } else {
+            "says that it is too late to take it back"
+        };
+        town.tell(Note::new("roundup", says).to(YOU).order(order));
+        done
+    }
+
+    pub async fn take_all_back(&self, name: &str) {
+        let Some(id) = self.find(name).await else {
+            return;
+        };
+        let town = &self.0;
+        town.tell(Note::new(YOU, "take back all that waits for it").to(name));
+        let answer = town.app.call("message.dropUnsent", json!({"id": id})).await;
+        let now = town.stage.now();
+        for order in &mut town.ledger.borrow_mut().orders {
+            let Some(message) = order.message().filter(|_| order.to == name) else {
+                continue;
+            };
+            match &answer {
+                Ok(gone) if contains(gone, "id", &message.into()) => order.taken_back = Some(now),
+                Err(Failure::Cut(_)) => order.maybe_taken_back = true,
+                _ => {}
+            }
+        }
+    }
+
+    pub async fn shown_wait(&self, name: &str) -> Option<Value> {
+        let tree = self.0.app.ask("rail.tree", json!({})).await.ok()?;
+        node(&tree, name)?["waits"].get(0).cloned()
+    }
+
+    pub async fn press(&self, method: &str, name: &str, words: &str) -> Option<Value> {
+        let id = self.find(name).await?;
+        self.0.tell(Note::new(YOU, words).to(name));
+        self.0.app.call(method, json!({"id": id})).await.ok()
+    }
+
+    pub async fn call(&self, method: &str, params: Value, words: &str) -> Option<Value> {
+        self.0.tell(Note::new(YOU, words));
+        self.0.app.call(method, params).await.ok()
+    }
+
+    pub async fn start_agent(&self, name: &str, parent: Option<&str>, text: &str, then: Vec<Act>) {
+        let order = self.0.give(YOU, name, Kind::First, text, then);
+        let project = &self.0.app.project;
+        let call = json!({"cwd": project, "name": name, "parent": parent, "prompt": text});
+        self.order(order, "agent.spawn", call).await;
+        self.find(name).await;
+    }
+
+    pub async fn ask(&self, name: &str, text: &str, then: Vec<Act>) {
+        self.resume(name).await;
+        let order = self.0.give(YOU, name, Kind::Ask, text, then);
+        let call = json!({"text": format!("@{name} {text}")});
+        self.order(order, "ask.send", call).await;
+    }
+
+    pub async fn start_todo(
+        &self,
+        name: &str,
+        text: &str,
+        start: Value,
+        then: Vec<Act>,
+    ) -> Option<u64> {
+        let town = &self.0;
+        let mut todo = None;
+        while todo.is_none() {
+            town.app.served().await.then_some(())?;
+            let made = town
+                .app
+                .call(
+                    "todo.create",
+                    json!({"title": format!("Todo for {name}"), "body": text}),
+                )
+                .await;
+            todo = made.ok().and_then(|made| made["id"].as_u64());
+            if todo.is_none() {
+                town.stage.pause(LOOK).await;
+            }
+        }
+        let order = town.give(YOU, name, Kind::First, text, then);
+        let call = json!({"id": todo, "name": name, "start": start});
+        self.order(order, "todo.startWorkstream", call).await;
+        self.find(name).await;
+        todo
+    }
+
+    pub async fn open_mode(&self, name: &str, text: &str, then: Vec<Act>) -> bool {
+        let mut id = self.find(name).await;
+        while id.is_none() {
+            if !self.0.app.served().await {
+                return false;
+            }
+            let call = json!({"name": name, "prompt": text});
+            drop(self.0.app.call("agent.createMode", call).await);
+            self.0.stage.pause(500..2_000).await;
+            id = self.find(name).await;
+        }
+        let order = self.0.give(YOU, name, Kind::First, text, then);
+        let call = json!({"id": id, "request": text});
+        self.order(order, "agent.restartMode", call).await;
+        true
+    }
+
+    pub async fn change_mode(&self, name: &str, text: &str, then: Vec<Act>) {
+        let Some(id) = self.find(name).await else {
+            return;
+        };
+        let words = format!("change its first order to \"{text}\"");
+        let changed = json!({"id": id, "prompt": text});
+        if self
+            .call("agent.setModePrompt", changed, &words)
+            .await
+            .is_none()
+        {
+            return;
+        }
+        let order = self.0.give(YOU, name, Kind::First, text, then);
+        let call = json!({"id": id, "request": text});
+        self.order(order, "agent.restartMode", call).await;
+    }
+
+    pub async fn call_it_a_day(&self, scope: &str) -> BTreeSet<String> {
+        let town = &self.0;
+        let mut notes = BTreeSet::new();
+        let call = json!({"scope": scope});
+        self.call("agent.callItADay", call, "call it a day").await;
+        for _ in 0..180 {
+            town.stage.after(Duration::from_secs(1)).await;
+            let pads = town.app.ask("pad.list", json!({})).await;
+            let pads = pads.unwrap_or_default();
+            let names = pads.as_array().into_iter().flatten();
+            notes.extend(names.filter_map(|pad| pad["name"].as_str().map(str::to_owned)));
+        }
+        notes
+    }
+
+    pub async fn pick_up(
+        &self,
+        scope: &str,
+        names: &[&str],
+        notes: &BTreeSet<String>,
+        then: Vec<Act>,
+    ) {
+        let town = &self.0;
+        let tree = town.app.ask("rail.tree", json!({})).await;
+        let tree = tree.unwrap_or_default();
+        let mut firsts = Vec::new();
+        for name in names {
+            let noted = |old: &&Value| {
+                let id = old["id"].as_str().unwrap_or_default();
+                let called = old["name"].as_str().unwrap_or_default();
+                let number = called.strip_prefix(name).map(str::trim_start);
+                number.is_some_and(|number| number.bytes().all(|byte| byte.is_ascii_digit()))
+                    && ended(old)
+                    && notes.contains(&format!("note-{id}"))
+            };
+            let Some(old) = nodes(&tree).into_iter().find(noted) else {
+                continue;
+            };
+            let text = town
+                .ledger
+                .borrow()
+                .first(name)
+                .map(|order| order.text.clone());
+            let new = format!("Continues {}", old["name"].as_str().unwrap_or(name));
+            let text = text.expect("an agent has a first order");
+            let order = town.give(YOU, &new, Kind::First, &text, then.clone());
+            firsts.push((order, new, old["id"].clone()));
+        }
+        let call = json!({"scope": scope});
+        let picked = town.app.call("agent.pickUp", call).await;
+        for (order, new, old) in firsts {
+            let answer = match &picked {
+                Ok(reply) if contains(&reply["failed"], "id", &old) => {
+                    Answer::Refused(format!("it did not start: {}", reply["failed"]))
+                }
+                Ok(reply) => {
+                    if let Some(new) = node(&reply["started"], &new) {
+                        town.learn(new);
+                    }
+                    Answer::Accepted(reply.clone())
+                }
+                Err(Failure::Refused(why)) => Answer::Refused(why.clone()),
+                Err(why) => Answer::Unknown(format!("{why:?}")),
+            };
+            town.answer(order, answer);
+        }
+    }
+
+    async fn asks(&self) -> Value {
+        let list = self.0.app.ask("ask.list", json!({})).await;
+        list.unwrap_or_default()
+    }
+
+    pub async fn list(&self) -> Value {
         let list = self.0.app.ask("message.list", json!({})).await;
         list.unwrap_or_default()
     }
@@ -171,6 +405,10 @@ impl User {
             return node(&tree, &order.to)
                 .is_some_and(|node| !node["attempt"].is_null() && !ended(node));
         }
+        if order.kind == Kind::Ask {
+            let typed = format!("@{} {}", order.to, order.text);
+            return contains(&self.asks().await, "text", &typed.into());
+        }
         contains(&self.list().await, "body", &order.text.into())
     }
 }
@@ -190,7 +428,19 @@ fn start_button(node: &Value) -> Option<&'static str> {
     (ended(node) && node["can_resume"] == true).then_some("agent.resume")
 }
 
-fn node<'a>(tree: &'a Value, name: &str) -> Option<&'a Value> {
+fn nodes(tree: &Value) -> Vec<&Value> {
+    let inner: Vec<&Value> = match tree {
+        Value::Object(fields) => fields.values().collect(),
+        Value::Array(items) => items.iter().collect(),
+        _ => Vec::new(),
+    };
+    let own = tree.get("id").and(tree.get("name")).map(|_| tree);
+    own.into_iter()
+        .chain(inner.into_iter().flat_map(nodes))
+        .collect()
+}
+
+pub fn node<'a>(tree: &'a Value, name: &str) -> Option<&'a Value> {
     match tree {
         Value::Object(fields)
             if fields.get("name").is_some_and(|found| found == name)

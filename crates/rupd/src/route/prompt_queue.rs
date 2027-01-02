@@ -167,7 +167,7 @@ impl Daemon {
         };
         let reply_to = params.get("replyTo").and_then(Value::as_u64);
         let first = messages
-            .history()
+            .pending()
             .map_err(|err| RpcError::internal(err.to_string()))?
             .into_iter()
             .find(|m| {

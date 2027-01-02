@@ -625,6 +625,7 @@ impl Shared {
             }
             Effect::Exit => {
                 run.exit();
+                Self::hand_off_later(later, id);
                 if let Some(rail) = rail {
                     let agent = crate::rail::agent_id(id)?;
                     rail.detach_terminal(agent)?;
@@ -655,11 +656,11 @@ impl Shared {
                 }
             }
             Effect::Publish(status) => {
-                let (owned, attempt, kept) =
-                    (id.to_owned(), run.attempt().to_owned(), status.clone());
+                Self::hand_off_on_end(later, id, status.kind);
+                let (who, run_id, kept) = (id.to_owned(), run.attempt().to_owned(), status.clone());
                 later.push(Box::new(move |shared| {
-                    if let Err(err) = shared.save_status(&owned, &attempt, &kept) {
-                        log::warn!("agents: could not keep {owned}'s Status: {err}");
+                    if let Err(err) = shared.save_status(&who, &run_id, &kept) {
+                        log::warn!("agents: could not keep {who}'s Status: {err}");
                     }
                     Ok(())
                 }));
@@ -866,17 +867,14 @@ pub(super) async fn watch(
         Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
     };
     let polled = shared.table_read_of(&id);
-    let mut screen_read = tokio::time::interval(START_SCREEN_READ);
-    screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut agent_read = tokio::time::interval(OPEN_AGENT_READ);
-    agent_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut command_read = tokio::time::interval(OPEN_COMMAND_READ);
-    command_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut screen_read = poll::every(START_SCREEN_READ);
+    let mut agent_read = poll::every(OPEN_AGENT_READ);
+    let mut command_read = poll::every(OPEN_COMMAND_READ);
     let mut quiet_read = crate::screen_ask::interval();
     let mut stretch = crate::screen_ask::Stretch::default();
     let mut was_reading = true;
     loop {
-        let reading = shared.start_screen(&id).is_some();
+        let reading = shared.start_screen_on_core(&id).await.is_some();
         if reading && !was_reading {
             screen_read.reset_after(SCREEN_SETTLE);
         }
@@ -888,7 +886,7 @@ pub(super) async fn watch(
                 shared.screen_ask_step(&id, &attempt, &mut stretch).await;
                 continue;
             }
-            _ = screen_read.tick(), if reading => match shared.start_screen(&id) {
+            _ = screen_read.tick(), if reading => match shared.start_screen_on_core(&id).await {
                 Some(lines) => Observation::Screen(lines),
                 None => continue,
             },

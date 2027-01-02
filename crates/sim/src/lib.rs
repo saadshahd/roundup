@@ -23,6 +23,7 @@ mod resident;
 pub mod run;
 pub mod stage;
 pub mod stand_in;
+pub mod sweep;
 pub mod town;
 pub mod trace;
 mod user;

@@ -1,6 +1,12 @@
 use super::*;
 use crate::program_turn::{LoggedCommand, Subagent};
 
+pub(super) fn every(period: Duration) -> tokio::time::Interval {
+    let mut ticks = tokio::time::interval(period);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    ticks
+}
+
 impl Shared {
     pub(super) fn table_read_of(&self, id: &str) -> Arc<tokio::sync::Notify> {
         let mut polls = self
@@ -14,8 +20,10 @@ impl Shared {
     pub(crate) fn wake_table_read(&self, id: &str) {
         self.table_read_of(id).notify_one();
     }
+}
 
-    pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
+impl crate::core::State<'_> {
+    fn start_screen(&self, id: &str) -> Option<Vec<String>> {
         let terminal = match self.runs().slot(id) {
             Some(Slot::Running(run))
                 if !run.ended()
@@ -26,10 +34,19 @@ impl Shared {
             }
             _ => return None,
         };
-        self.terminals
+        self.shared()
+            .terminals
             .read_screen(&terminal, None)
             .ok()
             .map(|screen| screen.lines)
+    }
+}
+
+impl Shared {
+    pub(super) async fn start_screen_on_core(self: &Arc<Self>, id: &str) -> Option<Vec<String>> {
+        let id = id.to_owned();
+        self.on_state(here!(), move |state| state.start_screen(&id))
+            .await
     }
 
     pub(super) fn open_agents(&self, id: &str) -> Vec<Subagent> {

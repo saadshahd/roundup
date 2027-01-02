@@ -4,6 +4,7 @@ use std::io::{self, Error};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, exit};
 use std::sync::atomic::Ordering::SeqCst;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const STAGE: &str = "SIM_STAGE";
@@ -72,8 +73,18 @@ fn take_cpu() -> (usize, File) {
             (cpu, file)
         })
         .collect();
-    let free = first_free(&locks);
-    locks.swap_remove(free)
+    loop {
+        if locks.is_empty() {
+            let none = Error::other("no CPU of this machine runs a real-time thread");
+            fail("cannot take a CPU", &none);
+        }
+        let free = first_free(&locks);
+        let (cpu, file) = locks.swap_remove(free);
+        if serves(cpu) {
+            return (cpu, file);
+        }
+        eprintln!("sim: CPU {cpu} left a real-time thread waiting for 1 s, so it is not used");
+    }
 }
 
 fn first_free(locks: &[(usize, File)]) -> usize {
@@ -83,6 +94,36 @@ fn first_free(locks: &[(usize, File)]) -> usize {
         }
         std::thread::park_timeout(Duration::from_millis(50));
     }
+}
+
+fn schedule(thread: libc::pid_t, policy: i32, priority: i32) -> io::Result<()> {
+    let mut wanted = unsafe { std::mem::zeroed::<libc::sched_param>() };
+    wanted.sched_priority = priority;
+    check(unsafe { libc::sched_setscheduler(thread, policy, &raw const wanted) })
+}
+
+fn pin(cpu: usize) -> io::Result<()> {
+    let mut set = unsafe { std::mem::zeroed::<libc::cpu_set_t>() };
+    unsafe { libc::CPU_SET(cpu, &mut set) };
+    check(unsafe { libc::sched_setaffinity(0, size_of_val(&set), &raw const set) })
+}
+
+fn serves(cpu: usize) -> bool {
+    let (tell, told) = mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let _ = tell.send(unsafe { libc::gettid() });
+            let _ = pin(cpu).and_then(|()| schedule(0, libc::SCHED_FIFO, 1));
+            std::thread::park_timeout(Duration::from_millis(1));
+            let _ = tell.send(0);
+        });
+        let thread = told.recv().expect("the probe names itself");
+        let served = told.recv_timeout(Duration::from_secs(1)).is_ok();
+        if !served {
+            let _ = schedule(thread, libc::SCHED_OTHER, 0);
+        }
+        served
+    })
 }
 
 fn outside(mut command: Command) -> i32 {
@@ -130,7 +171,7 @@ fn mount(kind: &std::ffi::CStr, at: &std::ffi::CStr, flags: libc::c_ulong) -> io
 }
 
 pub(crate) fn begin() -> io::Result<()> {
-    priority(libc::SCHED_OTHER, 0)?;
+    schedule(0, libc::SCHED_OTHER, 0)?;
     fresh_place()?;
     real_time(WORLD_PRIORITY)
 }
@@ -251,21 +292,14 @@ fn pulse() -> u64 {
 }
 
 pub(crate) fn behind_all<Out>(wait: impl FnOnce() -> Out) -> io::Result<Out> {
-    priority(libc::SCHED_OTHER, 0)?;
+    schedule(0, libc::SCHED_OTHER, 0)?;
     let out = wait();
     real_time(WORLD_PRIORITY)?;
     Ok(out)
 }
 
 pub(crate) fn real_time(level: i32) -> io::Result<()> {
-    priority(libc::SCHED_FIFO, level)
-}
-
-fn priority(policy: i32, level: i32) -> io::Result<()> {
-    let param = libc::sched_param {
-        sched_priority: level,
-    };
-    check(unsafe { libc::sched_setscheduler(0, policy, &raw const param) })
+    schedule(0, libc::SCHED_FIFO, level)
 }
 
 fn settle_in() -> io::Result<()> {
@@ -294,6 +328,7 @@ fn settle_in() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
     fn sim29_a_world_takes_the_first_cpu_that_comes_free() {
@@ -313,5 +348,27 @@ mod tests {
                 assert_eq!(first_free(&locks), first);
             });
         }
+    }
+
+    #[test]
+    fn sim29_a_cpu_that_keeps_a_real_time_thread_waiting_is_found() {
+        let (cpu, _lock) = take_cpu();
+        let over = AtomicBool::new(false);
+        let (tell, told) = mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                pin(cpu).unwrap();
+                schedule(0, libc::SCHED_FIFO, 50).unwrap();
+                tell.send(()).unwrap();
+                while !over.load(Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            });
+            told.recv().unwrap();
+            let served = serves(cpu);
+            over.store(true, Ordering::Relaxed);
+            assert!(!served);
+        });
+        assert!(serves(cpu));
     }
 }

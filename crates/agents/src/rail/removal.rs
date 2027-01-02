@@ -41,6 +41,7 @@ impl From<RailNode> for Position {
 
 impl Rail {
     pub fn remove(&mut self, id: AgentId) -> Result<(), StoreError> {
+        self.hand_off(&[id.to_string()])?;
         self.remember_names()?;
         let tx = self.db.transaction()?;
         let nodes = load(&tx)?;
@@ -67,6 +68,7 @@ impl Rail {
         apply: impl FnOnce(&rusqlite::Transaction, &mut contracts::agent::Removal) -> Result<T, E>,
     ) -> Result<T, StoreError> {
         use rusqlite::session::{Session, invert_strm};
+        self.hand_off_below(id)?;
         self.remember_names()?;
         self.db.pragma_update(None, "foreign_keys", true)?;
         let tx = self
@@ -79,6 +81,7 @@ impl Rail {
                 "instruction_homes",
                 "deliverables",
                 "workstream_queue",
+                "workstream_changes",
             ] {
                 graph.attach(Some(table))?;
             }
@@ -89,6 +92,10 @@ impl Rail {
         let before = load(&tx)?;
         let out = apply(&tx, removal).map_err(Into::<StoreError>::into)?;
         Self::remove_graph(&tx, id, removal)?;
+        tx.execute(
+            "DELETE FROM workstream_changes WHERE workstream_id=?",
+            [id.to_string()],
+        )?;
         if let Some(((actor, operation), mut graph)) = retained.take() {
             let mut removed: Vec<_> = removal
                 .removed
