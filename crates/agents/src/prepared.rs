@@ -99,7 +99,7 @@ fn invalid(message: impl Into<String>) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, message)
 }
 
-impl Shared {
+impl crate::core::State<'_> {
     pub(super) fn prepared_mode(&self) -> Result<Option<Prepared>, RpcError> {
         let rail = self.rail();
         if !rail.get_worktrees()?.on {
