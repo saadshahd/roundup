@@ -423,7 +423,8 @@
 .rail-row .action-slot[data-slot="report"]:empty,
 [data-slot="report"]:not(:empty) + [data-slot="todos"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
-.rail-row[data-marks="none"] .action-slot:is([data-slot="todos"], [data-slot="changes"]) { display: none; }
+.rail-row[data-marks="none"] .action-slot[data-slot="todos"] { display: none; }
+.rail-row[data-marks="none"]:not([data-changes]) .action-slot[data-slot="changes"] { display: none; }
 .rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; min-inline-size: calc(var(--rail-slot) * 3); }
 .rail-row:has(.action-slot[data-slot="pr"]) .row-end { min-inline-size: calc(var(--rail-slot) * 2); }
 .row-icons .action-slot[data-slot="restart"]:empty { display: none; }

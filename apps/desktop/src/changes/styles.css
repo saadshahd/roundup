@@ -206,3 +206,5 @@
 .app-popover.selection-bar.selection-bar button[data-button="icon"] {
   --button-surface: var(--transparent);
 }
+.module-part { margin: 0; padding: var(--space-3) var(--space-5) 0; color: var(--grey); font: inherit; }
+.changes-row-agents { flex: none; color: var(--grey); }
