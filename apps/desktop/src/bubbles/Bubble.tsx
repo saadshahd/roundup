@@ -60,6 +60,7 @@ export const Bubble = (props: {
   screens: Screens;
   name: string;
   place: Place;
+  chosen(): Place;
   placed: boolean;
   origin: { left: number; top: number };
   extent(): Extent;
@@ -128,6 +129,7 @@ export const Bubble = (props: {
     start.stopPropagation();
 
     const from = place();
+    const kept = props.chosen();
     const target = start.currentTarget;
     let pointer = { x: start.clientX, y: start.clientY };
     let pending: number | null = null;
@@ -153,7 +155,7 @@ export const Bubble = (props: {
 
       if (pending !== null) cancelAnimationFrame(pending);
 
-      if (restore) props.setPlace(id(), from);
+      if (restore) props.setPlace(id(), kept);
       else if (pending !== null) apply();
       pending = null;
 
@@ -210,7 +212,7 @@ export const Bubble = (props: {
     if (!(press instanceof PointerEvent) || press.button !== 0 || (target instanceof Element && target.closest(".terminal-tab-pair"))) return;
 
     if (props.preparing) props.toggleMinimised(id());
-    else if (!place().min) props.setPlace(id(), { ...place(), min: true });
+    else if (!place().min) props.setPlace(id(), { ...props.chosen(), min: true });
   };
 
   return (
@@ -222,10 +224,10 @@ export const Bubble = (props: {
           <section class="bubble" data-bubble={id()} role="group" aria-label={props.name || copy.newTerminal} hidden={place().min}
             style={{ left: `${place().x}px`, top: `${place().y}px`, width: `${place().w}px`, height: `${place().h}px` }}>
             <header class="bubble-header" tabindex="0" ref={header} onContextMenu={(event) => props.menu(event)} onPointerDown={(event) => offButton(event, () => drag(event, (from, dx, dy) => clamped({ ...from, x: from.x + dx, y: from.y + dy }, props.extent())))}
-              onDblClick={(event) => offButton(event, () => props.setPlace(id(), toggledFill(place(), props.extent())))}>
+              onDblClick={(event) => offButton(event, () => props.setPlace(id(), toggledFill(place(), props.extent(), props.chosen())))}>
               <span class="bubble-name">{props.name}</span>
               <BubbleControls filled={isFilled(place(), props.extent())} minimise={() => props.toggleMinimised(id())}
-                toggleFill={() => props.setPlace(id(), toggledFill(place(), props.extent()))} close={() => void props.close(id())} />
+                toggleFill={() => props.setPlace(id(), toggledFill(place(), props.extent(), props.chosen()))} close={() => void props.close(id())} />
             </header>
             <div class={["bubble-body", { "drop-over": dropOver() }]} data-bubble-open={!place().min ? "true" : undefined} tabindex="-1" ref={mount()} />
           </section>

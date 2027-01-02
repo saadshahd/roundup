@@ -192,7 +192,7 @@ const closeNothing = async (): Promise<void> => {};
 it.each(["agent", "door", "bubble"])("u5552d_text_and_image_use_the_focused_emulator %s", async kind => {
   const { app, connected, screens, input } = await mount(kind);
 
-  if (kind === "bubble") render(() => <ToastHost><ConnectedProjectContext value={connected}><Bubble id="t-a" screens={screens} name="Shell" place={{ x: 0, y: 0, w: 600, h: 400, min: false }} placed origin={{ left: 0, top: 0 }} extent={() => ({ width: 800, height: 600 })} setPlace={() => {}} readOnly={() => false} close={closeNothing} menu={() => {}} toggleMinimised={() => {}} /></ConnectedProjectContext></ToastHost>);
+  if (kind === "bubble") render(() => <ToastHost><ConnectedProjectContext value={connected}><Bubble id="t-a" screens={screens} name="Shell" place={{ x: 0, y: 0, w: 600, h: 400, min: false }} chosen={() => ({ x: 0, y: 0, w: 600, h: 400, min: false })} placed origin={{ left: 0, top: 0 }} extent={() => ({ width: 800, height: 600 })} setPlace={() => {}} readOnly={() => false} close={closeNothing} menu={() => {}} toggleMinimised={() => {}} /></ConnectedProjectContext></ToastHost>);
   const target = kind === "bubble" ? document.querySelector<HTMLTextAreaElement>(".bubble textarea")! : input();
   target.focus();
   pasteEvent(target, "hello");

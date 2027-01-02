@@ -147,6 +147,12 @@ export const Bubbles = (props: {
 
   const placeOf = (id: string): Place => places()[id] ?? defaultPlace(extent());
 
+  const fitted = (id: string): Place => {
+    origin();
+
+    return clamped(placeOf(id), extent());
+  };
+
   let lastSelected: string | null | undefined;
   let lastFocused = resumed.lastFocused;
 
@@ -242,10 +248,6 @@ export const Bubbles = (props: {
       setOrigin((prior) => (prior.left === corner.left && prior.top === corner.top && prior.width === corner.width && prior.height === corner.height ? prior : { left: corner.left, top: corner.top, width: corner.width, height: corner.height }));
 
       if (corner.width <= 0 || corner.height <= 0) return;
-      const prior = untrack(places);
-      const next = Object.fromEntries(Object.entries(prior).map(([id, place]) => [id, clamped(place, untrack(extent))]));
-
-      if (!samePlaces(next, prior)) commitPlaces(next);
 
       setMeasured(true);
     };
@@ -709,7 +711,7 @@ export const Bubbles = (props: {
       <For each={bubbleKeys()}>{key => {
         const id = () => reserved()[key] ?? idOfKey(key);
 
-        return <Bubble id={id()} preparing={reserved()[key] === null} hostRef={(host, settled) => model.arrive(key, { host, settled })} screens={props.screens} name={shown().find(terminal => terminal.id === id()) ? nameFor(shown().find(terminal => terminal.id === id())!) : ""} place={placeOf(id())} placed={places()[id()] !== undefined} origin={origin()} extent={extent} setPlace={setPlace} readOnly={readOnly} close={terminal => reserved()[key] === null ? Promise.resolve(abortOpening(new DOMException(copy.terminalPreparationCancelled))) : close(terminal)} menu={event => bubbleMenus.get(id())?.(event)} toggleMinimised={terminal => { if (reserved()[key] === null) abortOpening(); else toggleMinimised(terminal); }} />;
+        return <Bubble id={id()} preparing={reserved()[key] === null} hostRef={(host, settled) => model.arrive(key, { host, settled })} screens={props.screens} name={shown().find(terminal => terminal.id === id()) ? nameFor(shown().find(terminal => terminal.id === id())!) : ""} place={fitted(id())} chosen={() => placeOf(id())} placed={places()[id()] !== undefined} origin={origin()} extent={extent} setPlace={setPlace} readOnly={readOnly} close={terminal => reserved()[key] === null ? Promise.resolve(abortOpening(new DOMException(copy.terminalPreparationCancelled))) : close(terminal)} menu={event => bubbleMenus.get(id())?.(event)} toggleMinimised={terminal => { if (reserved()[key] === null) abortOpening(); else toggleMinimised(terminal); }} />;
       }}</For>
       <Portal mount={bar() ?? parkedTabs}>
         <div class="terminal-tabs-host" data-flat-bar="">

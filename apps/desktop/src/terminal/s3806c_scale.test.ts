@@ -101,7 +101,7 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
       value: connected,
       get children() {
         return createComponent(Bubble, {
-          id: "t-a", screens, name: "Shell", get place() { return place(); }, placed: true,
+          id: "t-a", screens, name: "Shell", get place() { return place(); }, chosen: () => place(), placed: true,
           origin: { left: 0, top: 0 }, extent: () => ({ width: 1000, height: 800 }),
           setPlace() {}, readOnly: () => false, close: async () => {}, menu() {}, toggleMinimised() {},
         });

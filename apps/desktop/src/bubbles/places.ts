@@ -72,8 +72,8 @@ export const isFilled = (place: Place, extent: Extent): boolean => {
   return place.x === fill.x && place.y === fill.y && place.w === fill.w && place.h === fill.h;
 };
 
-export const toggledFill = (place: Place, extent: Extent): Place => {
-  if (!isFilled(place, extent)) return { ...place, ...fillOf(extent), restore: { x: place.x, y: place.y, w: place.w, h: place.h } };
+export const toggledFill = (place: Place, extent: Extent, back: Rect = place): Place => {
+  if (!isFilled(place, extent)) return { ...place, ...fillOf(extent), restore: { x: back.x, y: back.y, w: back.w, h: back.h } };
 
   if (place.restore === undefined) return place;
 
