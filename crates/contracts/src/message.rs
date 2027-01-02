@@ -197,6 +197,12 @@ pub struct ProgressParams {
     #[serde(default)]
     pub project: String,
     pub id: String,
+    #[schemars(
+        description = "Leave out by default: the result then holds each report without the order the Agent was sent. Set true to also read every instruction revision (the order) and each delivery's id, revision, attempt and state."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub order: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -210,6 +216,18 @@ pub struct ResultTarget {
     #[serde(deserialize_with = "revision_text")]
     #[specta(type = String)]
     pub revision: crate::Text<1024>,
+}
+
+fn revision_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Id(String),
+        Revision { revision: String },
+    }
+    Ok(match Stored::deserialize(d)? {
+        Stored::Id(id) | Stored::Revision { revision: id } => id,
+    })
 }
 
 fn revision_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
@@ -461,7 +479,9 @@ pub struct ResultReport {
     pub attempt: String,
     pub home: Option<String>,
     pub request: ReportParams,
-    pub instruction: crate::agent::InstructionRevision,
+    #[serde(alias = "instruction", deserialize_with = "revision_id")]
+    #[specta(type = String)]
+    pub instruction_revision: String,
     pub publication: Option<crate::deliverable::Deliverable>,
 }
 

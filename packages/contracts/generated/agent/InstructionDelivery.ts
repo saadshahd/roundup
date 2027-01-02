@@ -5,7 +5,7 @@ export type InstructionDelivery = {
 	id: string,
 	revision: string,
 	attempt: string,
-	text: string,
+	text?: string,
 	state: agent$InstructionState.InstructionState,
 	cause?: string,
 };

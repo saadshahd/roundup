@@ -611,6 +611,8 @@ pub struct InstructionDelivery {
     pub id: String,
     pub revision: String,
     pub attempt: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[specta(optional)]
     pub text: String,
     pub state: InstructionState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
