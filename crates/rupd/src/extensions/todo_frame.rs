@@ -132,6 +132,12 @@ impl Host {
 
     pub(super) async fn tell_unheard(&self, dir: &str, child: &Child) {
         let actor = node_id(dir);
+        let owns_todos = self
+            .state
+            .lock()
+            .loaded
+            .get(dir)
+            .is_some_and(|loaded| loaded.granted.contains(&Capability::TodosOwn));
         let missed: Vec<ToExtension> = {
             let mut unheard = self.unheard.lock();
             let (mine, rest) = unheard.drain(..).partition(|(id, _)| *id == actor);
@@ -140,6 +146,9 @@ impl Host {
         };
         let ended = missed.iter().any(is_end);
         for frame in missed {
+            if !owns_todos && matches!(frame, ToExtension::Agent { .. }) {
+                continue;
+            }
             let _ = child.send(&frame).await;
         }
         if ended {

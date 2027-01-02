@@ -34,6 +34,28 @@ pub(crate) fn has_session(var: &impl Fn(&str) -> Option<OsString>, id: &str) -> 
     holds.reduce(|one: bool, other| one || other)
 }
 
+pub(crate) fn stored(
+    var: &impl Fn(&str) -> Option<OsString>,
+    session: &str,
+    message: u32,
+) -> Option<crate::Stored> {
+    let db = open(var)?;
+    let id = super::inbox::message_id(session, message);
+    [
+        ("session_message", crate::Stored::Read),
+        ("session_inbox", crate::Stored::Waiting),
+    ]
+    .into_iter()
+    .find_map(|(table, stored)| {
+        db.query_row(
+            &format!("SELECT 1 FROM {table} WHERE id = ?1"),
+            [&id],
+            |_| Ok(stored),
+        )
+        .ok()
+    })
+}
+
 pub(crate) fn session_of(var: &impl Fn(&str) -> Option<OsString>, cwd: &Path) -> Option<String> {
     let db = open(var)?;
     let cwd = cwd.to_str()?;

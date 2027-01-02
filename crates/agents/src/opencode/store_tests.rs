@@ -90,3 +90,20 @@ fn oa13_a_missing_store_leaves_no_conversation_and_resume_refuses() {
     assert_eq!(store::session_of(&var, Path::new("/w/a")), None);
     assert_eq!(store::session_of(&|_: &str| None, Path::new("/w/a")), None);
 }
+
+#[test]
+fn op7_the_store_tells_a_waiting_message_from_a_read_one() {
+    let (home, var) = store_with("session_v2", &[]);
+    let db = rusqlite::Connection::open(home.path().join("opencode/opencode.db")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE session_inbox (id TEXT); CREATE TABLE session_message (id TEXT);
+         INSERT INTO session_inbox VALUES ('msg_rup_abc_3');
+         INSERT INTO session_message VALUES ('msg_rup_abc_2');",
+    )
+    .unwrap();
+    let stored = |session, message| super::store::stored(&var, session, message);
+    assert_eq!(stored("ses_abc", 2), Some(crate::Stored::Read));
+    assert_eq!(stored("ses_abc", 3), Some(crate::Stored::Waiting));
+    assert_eq!(stored("ses_abc", 4), None);
+    assert_eq!(stored("ses_other", 3), None);
+}

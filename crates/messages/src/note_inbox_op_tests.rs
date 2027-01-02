@@ -85,3 +85,21 @@ async fn op5_an_unacked_handover_awaits_its_receipt_and_types_nothing() {
     }
     assert!(lock(&messages.inner.store).in_flight(ids[0]).unwrap());
 }
+
+#[tokio::test(start_paused = true)]
+async fn op7_a_message_opencode_kept_is_not_given_again() {
+    for (stored, typed) in [
+        (Stored::Read, Vec::new()),
+        (Stored::Waiting, vec![QUEUE_WAITS.to_owned()]),
+    ] {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+        let kept = messages.send(&ctx, note("hello")).await.unwrap().id;
+        *lock(&typist.stored) = Some(stored);
+        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
+
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+
+        assert_eq!(*lock(&typist.typed), typed, "{stored:?}");
+        assert_eq!(status(&messages, kept).0, MessageStatus::Delivered);
+    }
+}

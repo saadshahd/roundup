@@ -55,6 +55,7 @@ pub struct Fixture {
 }
 
 const INBOX_LOG: &str = "inbox.log";
+pub const WITHDRAWN: &str = "withdrawn.txt";
 
 pub fn fake_claude(dir: &Path, body: &str) -> String {
     let path = dir.join("fake-claude");
@@ -91,6 +92,8 @@ fn open_over(
     terminals: Arc<Terminals>,
 ) -> (Agents, Arc<Terminals>) {
     let log = dir.join(INBOX_LOG);
+    let withdrawn = dir.join(WITHDRAWN);
+    let wiring = wiring.with_withdrawn(move |id| std::fs::write(&withdrawn, id).unwrap());
     let wiring = wiring.with_inbox(move |id, text| {
         use std::io::Write;
         let line = json!({"to": id, "body": text}).to_string();

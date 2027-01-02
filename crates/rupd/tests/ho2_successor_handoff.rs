@@ -31,6 +31,15 @@ async fn worker(run: &mut Run) {
         .await
         .unwrap();
     run.child = node["id"].as_str().unwrap().to_owned();
+    run.terminal = node["terminal_id"].clone();
+}
+
+async fn listening_worker(run: &mut Run) {
+    worker(run).await;
+    let mut look = tokio::time::interval(std::time::Duration::from_millis(20));
+    while !run.screen().await.contains("READY") {
+        look.tick().await;
+    }
 }
 
 async fn pend(run: &Run, kind: &str, body: &str) -> u64 {
@@ -88,7 +97,7 @@ async fn pick_up(run: &Run) -> String {
 #[tokio::test]
 async fn ho2_a_pending_reply_rides_in_the_successors_first_prompt() {
     let mut run = Run::start().await;
-    worker(&mut run).await;
+    listening_worker(&mut run).await;
     pend(&run, "note", "Use the blue picker").await;
     end_with_note(&run).await;
     let b = pick_up(&run).await;
@@ -111,7 +120,7 @@ async fn ho2_a_pending_reply_rides_in_the_successors_first_prompt() {
 #[tokio::test]
 async fn ho2_only_undelivered_messages_are_carried_once_in_id_order() {
     let mut run = Run::start().await;
-    worker(&mut run).await;
+    listening_worker(&mut run).await;
     pend(&run, "note", "alpha answer").await;
     pend(&run, "note", "beta answer").await;
     end_with_note(&run).await;
@@ -145,8 +154,8 @@ async fn ho2a_an_unread_first_order_is_the_successors_order_and_no_reply() {
 #[tokio::test]
 async fn ho2_no_successor_carries_nothing() {
     let mut run = Run::start().await;
-    worker(&mut run).await;
-    pend(&run, "note", "unread reply").await;
+    listening_worker(&mut run).await;
+    let reply = pend(&run, "note", "unread reply").await;
     end_with_note(&run).await;
     let before = tree(&run).await.len();
     std::fs::remove_file(run.dir.path().join("claude")).unwrap();
@@ -157,6 +166,11 @@ async fn ho2_no_successor_carries_nothing() {
     assert!(failed.is_err(), "the start fails");
     assert_eq!(tree(&run).await.len(), before, "no successor starts");
     let listed = run.user.request("message.list", json!({})).await.unwrap();
-    let message = &listed.as_array().unwrap()[0];
+    let message = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["id"] == reply)
+        .unwrap();
     assert_ne!(message["status"], "delivered", "{message}");
 }

@@ -825,10 +825,7 @@ impl Shared {
                         before(&agent)?;
                     }
                     if let (Some(shared), Some(delivery)) = (&retaining, &retained_delivery) {
-                        shared.rail().instruction_state(
-                            delivery,
-                            contracts::agent::InstructionState::Uncertain,
-                        )?;
+                        shared.keep_typing(delivery)?;
                     }
                     claude_code::submit::write_submitted(writer, &bytes, slash_written.as_deref())
                         .map_err(|err| {

@@ -309,6 +309,63 @@ async fn ch8_a_handover_the_conversation_holds_is_never_given_again() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn tg20_a_typed_message_the_conversation_holds_is_never_typed_again() {
+    for taken in [true, false] {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+        transcript(&messages);
+        let one = messages.send(&ctx, note("one")).await.unwrap().id;
+        if taken {
+            write_down(&messages, "[from you]\none");
+        }
+
+        next_attempt(&rail);
+        crate::delivery::on_status(&messages.inner, "agy-1", "2", "1", Kind::Idle).await;
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+
+        let typed = lock(&typist.typed).clone();
+        if taken {
+            assert_eq!(typed, ["[from you]\none"]);
+            assert_eq!(status(&messages, one), (MessageStatus::Delivered, None));
+        } else {
+            assert_eq!(typed, ["[from you]\none", "[from you, resent]\none"]);
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn tg20_a_prompt_typed_by_hand_is_looked_up_by_the_lead_in_too() {
+    let lead_in = agents::claude_code::LEAD_IN;
+    for (stored, taken) in [(format!("{lead_in}yes"), true), ("yes".to_owned(), false)] {
+        let (messages, rail, typist, _ctx) = idle_agy(Channel::Up).await;
+        transcript(&messages);
+        let user = Actor::user();
+        messages
+            .record_typed_prompt(&user, "agy-1", "yes")
+            .await
+            .unwrap();
+        write_down(&messages, &stored);
+        let id = messages
+            .hold_typed_prompt(&user, "agy-1", "yes")
+            .await
+            .unwrap();
+
+        next_attempt(&rail);
+        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::delivery::on_status(&messages.inner, "agy-1", "2", "1", Kind::Idle).await;
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+
+        let typed = lock(&typist.typed).clone();
+        if taken {
+            assert!(typed.is_empty());
+            assert_eq!(status(&messages, id), (MessageStatus::Delivered, None));
+        } else {
+            assert_eq!(typed, ["[from you, resent]\nyes"]);
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn ch4_a_macs_sleep_ends_no_grace() {
     let (messages, rail, typist, ctx) = mid_turn().await;
     messages.send(&ctx, note("one")).await.unwrap();

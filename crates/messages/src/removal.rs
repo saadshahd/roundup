@@ -35,17 +35,34 @@ impl Messages {
         ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<Vec<Message>, Error> {
+        self.drop_where(ctx, &p.id, Reason::Removed, |store, id| {
+            Ok(!store.in_flight(id)? || !failure::may_arrive(&self.inner, &p.id, id))
+        })
+        .await
+    }
+
+    pub async fn withdraw_first_order(&self, ctx: &Ctx, agent: &str) -> Result<(), Error> {
+        self.drop_where(ctx, agent, Reason::Replaced, Store::is_first_order)
+            .await
+            .map(drop)
+    }
+
+    async fn drop_where(
+        &self,
+        ctx: &Ctx,
+        agent: &str,
+        reason: Reason,
+        drops: impl Fn(&Store, u32) -> Result<bool, Error>,
+    ) -> Result<Vec<Message>, Error> {
         let _delivery = self.inner.delivery.write().await;
         let dropped = self.store()?.atomically(|store| {
             let mut dropped = Vec::new();
-            for message in store.list_pending_to(&p.id)? {
-                if store.in_flight(message.id)?
-                    && failure::may_arrive(&self.inner, &p.id, message.id)
-                {
+            for message in store.list_pending_to(agent)? {
+                if !drops(store, message.id)? {
                     continue;
                 }
                 store.clear_flight(message.id)?;
-                if store.drop_pending(message.id, Reason::Removed)? {
+                if store.drop_pending(message.id, reason)? {
                     dropped.push(message.id);
                 }
             }
@@ -65,7 +82,7 @@ impl Messages {
             }
         }
         failure::forget_settled(&self.inner)?;
-        failure::settle(&self.inner, &p.id)?;
+        failure::settle(&self.inner, agent)?;
         for message in &dropped {
             ctx.touch(Verb::Wrote, &item(message.id))?;
             ctx.emit(EventData::MessageDropped(message.clone().into()));
@@ -75,6 +92,16 @@ impl Messages {
 }
 
 impl Store {
+    fn is_first_order(&self, id: u32) -> Result<bool, Error> {
+        self.db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM instruction_deliveries WHERE first = 1 AND ?1 IN (message, stored))",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(Error::internal)
+    }
+
     pub(crate) fn drop_pending(&self, id: u32, reason: Reason) -> Result<bool, Error> {
         let changed = self
             .db
