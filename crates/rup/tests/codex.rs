@@ -118,3 +118,41 @@ async fn ca3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it()
     );
     assert_eq!(seen[2].1, "needs permission");
 }
+
+#[tokio::test]
+async fn ay36_a_prompt_to_a_starting_codex_agent_is_typed_once_when_it_reads_input() {
+    let scratch = tempfile::tempdir().unwrap();
+    let prompt_log = scratch.path().join("prompts");
+    let reports = scratch.path().join("reports");
+    std::fs::write(&reports, r#"[{"osc":"7501;state=idle:app=codex"}]"#).unwrap();
+    let project = start(&[
+        ("FAKE_CODEX_REPLAY", reports.to_str().unwrap()),
+        ("FAKE_SLOW_TUI_PROMPT_LOG", prompt_log.to_str().unwrap()),
+        ("FAKE_SLOW_TUI_DELAY_MS", "1500"),
+    ]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let node = client
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "codex", "prompt": null}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+
+    let answer = client
+        .request("agent.prompt", json!({"id": id, "text": "the board notes"}))
+        .await;
+
+    let log = daemon::poll_until("the prompt typed", async || {
+        let log = std::fs::read_to_string(&prompt_log).unwrap_or_default();
+        log.contains("the board notes").then_some(log)
+    })
+    .await;
+    assert_eq!(
+        log.matches("the board notes").count(),
+        1,
+        "{log} {answer:?}"
+    );
+}

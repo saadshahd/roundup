@@ -3,6 +3,7 @@
 use sim::{Action, Class, Config, Event, Plan, World, faults, isolate, when};
 use std::fs;
 use std::io::{Read, Write};
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{ExitStatus, Stdio};
@@ -10,6 +11,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 
 const HOUR: Duration = Duration::from_hours(1);
+const PAGE: usize = 4096;
+const PAGES: usize = 4096;
 
 unsafe extern "C" {
     fn pthread_cond_timedwait(
@@ -186,6 +189,25 @@ fn probe() {
             let age = wall_clock().duration_since(written).unwrap();
             println!("> {}", age.as_secs());
         }
+        "crash" => std::process::abort(),
+        "memory" => unsafe {
+            let at = libc::mmap(
+                std::ptr::null_mut(),
+                PAGES * PAGE,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            );
+            assert_ne!(at, libc::MAP_FAILED);
+            libc::madvise(at, PAGES * PAGE, libc::MADV_NOHUGEPAGE);
+            at.write_bytes(1, PAGES * PAGE);
+            for page in (1..PAGES).step_by(2) {
+                assert_eq!(libc::munmap(at.add(page * PAGE), PAGE), 0);
+            }
+            println!("> {}", at as usize);
+            wait(HOUR);
+        },
         "talk" => {
             let mut stream =
                 std::os::unix::net::UnixStream::connect(std::env::var("TO").unwrap()).unwrap();
@@ -314,6 +336,67 @@ fn sim4_the_same_seed_gives_the_same_bytes_and_the_same_run() {
     };
     assert_eq!(run(1), run(1));
     assert_ne!(run(1), run(2));
+}
+
+fn entries<const N: usize>(path: &str, first: u64) -> [u64; N] {
+    let mut bytes = vec![0; N * 8];
+    fs::File::open(path)
+        .unwrap()
+        .read_exact_at(&mut bytes, first * 8)
+        .unwrap();
+    let (entries, _) = bytes.as_chunks::<8>();
+    std::array::from_fn(|index| u64::from_ne_bytes(entries[index]))
+}
+
+#[test]
+fn sim12_the_kernel_leaves_the_memory_of_a_program_in_place() {
+    if !isolate::enter_test("sim12_the_kernel_leaves_the_memory_of_a_program_in_place") {
+        return;
+    }
+    const MLOCKED: u64 = 1 << 33;
+    let mut world = World::new(&Config::default());
+    let pid = start(&mut world, "memory", &[]);
+    assert_eq!(world.run_until(Some(HOUR / 2)), Event::Time);
+    let at: usize = printed(&world)[0].parse().unwrap();
+    let frames = || {
+        let mapped = entries::<PAGES>(&format!("/proc/{pid}/pagemap"), (at / PAGE) as u64);
+        let kept = mapped.iter().step_by(2);
+        kept.map(|entry| entry & ((1 << 55) - 1))
+            .collect::<Vec<_>>()
+    };
+    let before = frames();
+    let free_to_move = before
+        .iter()
+        .filter(|frame| entries::<1>("/proc/kpageflags", **frame)[0] & MLOCKED == 0)
+        .count();
+    assert_eq!(free_to_move, 0, "pages that the kernel may move");
+    fs::write("/proc/sys/vm/compact_memory", "1").unwrap();
+    let after = frames();
+    let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert_eq!(moved, 0, "pages that the kernel moved");
+}
+
+#[test]
+fn sim12_a_world_shares_no_common_program_file_with_the_machine() {
+    if !isolate::enter_test("sim12_a_world_shares_no_common_program_file_with_the_machine") {
+        return;
+    }
+    let machine = fs::metadata("/usr").unwrap().dev();
+    for file in ["/usr/bin/git", "/lib/x86_64-linux-gnu/libc.so.6"] {
+        assert_ne!(fs::metadata(file).unwrap().dev(), machine, "{file}");
+    }
+}
+
+#[test]
+fn sim12_a_crash_waits_for_no_core_dump() {
+    if !isolate::enter_test("sim12_a_crash_waits_for_no_core_dump") {
+        return;
+    }
+    let mut world = World::new(&Config::default());
+    start(&mut world, "crash", &[]);
+    let status = ends(&mut world);
+    assert_eq!(status.signal(), Some(libc::SIGABRT));
+    assert!(!status.core_dumped());
 }
 
 #[test]

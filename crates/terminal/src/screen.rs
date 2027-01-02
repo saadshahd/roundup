@@ -6,6 +6,7 @@ pub(super) struct ScreenState {
     pub(super) log: Arc<Mutex<output::Log>>,
     pub(super) cursors: std::collections::HashMap<String, u64>,
     pub(super) snapshot_available: bool,
+    pub(super) found: bool,
     pub(super) scrollback_rows: usize,
     pub(super) cols: u16,
     pub(super) rows: u16,
@@ -44,6 +45,10 @@ impl ScreenEngine {
         self.0.screen_mut().set_scrollback_len(keep);
     }
 
+    pub(super) fn bracketed_paste(&self) -> bool {
+        self.0.screen().bracketed_paste()
+    }
+
     pub(super) fn visible_rows(&self) -> Vec<String> {
         let (_, cols) = self.0.screen().size();
         self.0.screen().rows(0, cols).collect()
@@ -79,6 +84,7 @@ impl ScreenState {
             log: Arc::default(),
             cursors: Default::default(),
             snapshot_available,
+            found: false,
             scrollback_rows,
             cols,
             rows,
@@ -215,6 +221,19 @@ pub(super) fn snapshot_size_supported(cols: u16, rows: u16) -> bool {
 }
 
 impl Terminals {
+    pub fn takes_paste(&self, id: &str) -> bool {
+        self.screen(id).is_ok_and(|screen| {
+            screen
+                .locked("terminal screen lock")
+                .is_ok_and(|mut state| {
+                    state.found
+                        || state
+                            .ensure_parser()
+                            .is_some_and(|parser| parser.bracketed_paste())
+                })
+        })
+    }
+
     pub fn catch_up(
         &self,
         params: &contracts::terminal::CatchUpParams,

@@ -11,6 +11,7 @@ use crate::inbox::tests::{BatchInbox, BatchRail, live, pending};
 struct Gated {
     inner: BatchInbox,
     input_started: AtomicBool,
+    enters: std::sync::atomic::AtomicUsize,
 }
 
 #[async_trait::async_trait]
@@ -23,6 +24,10 @@ impl crate::NoteInbox for Gated {
     }
     async fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {
         self.inner.write(agent, notes).await
+    }
+    async fn enter(&self, _: &str) -> Result<(), agents::PromptError> {
+        self.enters.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -196,6 +201,47 @@ async fn eo1c_a_prompt_typed_by_hand_is_not_written_after_a_restart() {
     }
     assert!(writes(&inbox).is_empty());
     assert_eq!(messages.failure_to_show("m"), Some(failure::UNCONFIRMED));
+}
+
+#[tokio::test]
+async fn tg18_a_prompt_cut_off_mid_typing_is_submitted_and_its_retry_types_nothing() {
+    for taken in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let user = Actor::user();
+        {
+            let (messages, ..) = open(dir.path());
+            for text in ["the answer", "answered"] {
+                messages
+                    .record_typed_prompt(&user, "m", text)
+                    .await
+                    .unwrap();
+            }
+            messages.forget_typed_prompt(&user, "m", "answered");
+            if taken {
+                messages
+                    .confirm_submitted("m", "Follow this instruction: the answer")
+                    .await;
+            }
+        }
+        let (messages, inbox, _) = open(dir.path());
+        for _ in 0..2 {
+            crate::delivery::deliver_pending(&messages.inner, "m").await;
+        }
+        assert_eq!(inbox.enters.load(Ordering::SeqCst), usize::from(!taken));
+        messages
+            .confirm_submitted(
+                "m",
+                "Follow this instruction: <pasted_content id=\"x\">the answer</pasted_content>",
+            )
+            .await;
+        assert!(writes(&inbox).is_empty());
+
+        let retry = |text| messages.recovered_prompt(&user, "m", text).unwrap();
+        assert!(retry("answered").is_none());
+        let earlier = retry("the answer").unwrap();
+        assert_eq!(earlier.status, MessageStatus::Delivered);
+        assert!(retry("the answer").is_none());
+    }
 }
 
 #[tokio::test]

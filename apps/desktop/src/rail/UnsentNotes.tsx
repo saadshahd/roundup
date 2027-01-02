@@ -138,7 +138,10 @@ const Card = (props: {
       if (!pinned) return null;
 
       return connected.app.rpc("message.sendNow", { id: pinned.id }).then(
-        () => null,
+        ({ waiting }) =>
+          waiting && waiting !== "typed; waiting for the receiver to start its turn"
+            ? copy.unsentNotSent(waiting)
+            : null,
         (error) =>
           error instanceof Error ? plainFailure(error) : String(error),
       );

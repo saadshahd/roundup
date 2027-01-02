@@ -91,6 +91,38 @@ async fn rd11831_an_exit_after_a_killed_stop_marks_the_current_attempt_ended() {
     assert_eq!(pending.await.unwrap().unwrap().id, node.id);
 }
 
+#[tokio::test]
+async fn rd11831b_a_resumed_agent_at_rest_takes_a_message_before_any_prompt() {
+    let script = format!(
+        "case \"$*\" in *--resume*) {} ;; *) until [ -e \"$(dirname \"$0\")/quit\" ]; do sleep 0.02; done;; esac",
+        crate::common::GATED
+    );
+    let f = Arc::new(Fixture::running(&script));
+    let node = started(&f).await;
+    signal(&f, &node.id, "SessionEnd").await;
+    exit_program(&f, &node, "quit").await;
+    let before = f.attempt(&node.id).await;
+    let pending = {
+        let (f, id) = (Arc::clone(&f), node.id.clone());
+        tokio::spawn(async move { f.resume(&id).await })
+    };
+    f.until_attempt_changed(&node.id, &before).await;
+    f.session_start(&node.id, CONVERSATION, "resume")
+        .await
+        .unwrap();
+    pending.await.unwrap().unwrap();
+    crate::common::star(f.dir.path());
+    crate::steer::start(&f, &node.id).await;
+
+    let taken = {
+        let (f, id) = (Arc::clone(&f), node.id.clone());
+        tokio::spawn(async move { f.agents.prompt(&id, agents::Steer::Message("hi")).await })
+    };
+    assert!(crate::steer::until_typed(&f, 2).await.contains("hi"));
+    signal(&f, &node.id, "UserPromptSubmit").await;
+    assert_eq!(taken.await.unwrap(), Ok(()));
+}
+
 async fn started_again(f: &Fixture, id: &str) -> RailNode {
     f.tree().await.into_iter().find(|n| n.id == id).unwrap()
 }

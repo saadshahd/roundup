@@ -32,17 +32,26 @@ impl Agents {
                 let rail = state.rail();
                 let agent = crate::rail::agent_id(&target)?;
                 let node = rail.node(agent)?;
-                Ok((node.kind() == NodeKind::Agent
-                    && models::adapter(node.engine().as_deref()).ok()
-                        == Some(models::Adapter::ClaudeCode))
-                .then(|| rail.conversation(agent))
-                .transpose()?
-                .flatten())
+                if node.kind() != NodeKind::Agent {
+                    return Ok(None);
+                }
+                let saved = rail.conversation(agent)?;
+                Ok(models::adapter(node.engine().as_deref()).ok().zip(saved))
             })
             .await?;
         match saved {
-            Some((conversation, _)) => Ok(!self.launcher.has_transcript(&conversation).await?),
-            None => Ok(false),
+            Some((models::Adapter::ClaudeCode, (conversation, _))) => {
+                Ok(!self.launcher.has_transcript(&conversation).await?)
+            }
+            Some((models::Adapter::Codex, (conversation, _))) => {
+                let holds = crate::lane::unlaned()
+                    .blocking(move || {
+                        crate::codex::has_session(|name| std::env::var_os(name), &conversation)
+                    })
+                    .await;
+                Ok(holds.is_ok_and(|holds| !holds))
+            }
+            _ => Ok(false),
         }
     }
 

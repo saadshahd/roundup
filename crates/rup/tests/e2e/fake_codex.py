@@ -19,6 +19,7 @@ import sys
 import time
 
 from osc_replay import replay
+from slow_tui import read_late
 
 
 def unknown_flag(argv):
@@ -61,6 +62,8 @@ if log:
             + "\n"
         )
 
+read_late(os.environ.get("FAKE_CODEX_REPLAY"))
+print("\x1b[?2004h", end="", flush=True)
 replay_path = os.environ.get("FAKE_CODEX_REPLAY")
 if replay_path:
     replay(replay_path)

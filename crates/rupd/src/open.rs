@@ -189,6 +189,15 @@ impl Daemon {
                 messages.confirm_inbox(id, ids);
             }
         }));
+        let prompted = Arc::downgrade(&opened);
+        agents.observe_prompts(Arc::new(move |id, prompt| {
+            let (messages, id, prompt) = (prompted.upgrade(), id.to_owned(), prompt.to_owned());
+            Box::pin(async move {
+                if let Some(messages) = messages {
+                    messages.confirm_submitted(&id, &prompt).await;
+                }
+            })
+        }));
         let _ = messages.set(Arc::clone(&opened));
         daemon.register(opened);
         let placement = Arc::new(agents.placement_call());

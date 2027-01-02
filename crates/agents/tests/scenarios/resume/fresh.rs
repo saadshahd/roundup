@@ -26,7 +26,7 @@ async fn u8825b_a_resume_with_no_saved_conversation_starts_fresh_with_the_order(
     let spawned = f
         .call(
             "agent.spawn",
-            json!({"cwd": f.dir.path(), "parent": null, "order": order}),
+            json!({"cwd": f.dir.path(), "parent": null, "order": order, "name": "builder"}),
         )
         .await
         .unwrap();
@@ -50,4 +50,8 @@ async fn u8825b_a_resume_with_no_saved_conversation_starts_fresh_with_the_order(
     assert_eq!(f.until_inbox(2).await[1].1, first);
     let argv = crate::common::until_file(&f.dir.path().join("argv.txt")).await;
     assert!(!argv.contains("--resume"), "{argv}");
+    crate::steer::signal(&f, &node.id, "UserPromptSubmit").await;
+    let tree = f.tree().await;
+    let node = tree.iter().find(|n| n.id == node.id).unwrap();
+    assert_eq!(node.base.name, "builder");
 }

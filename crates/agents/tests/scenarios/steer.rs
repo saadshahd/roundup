@@ -966,3 +966,18 @@ async fn a26b_no_connection_types_the_prompt_at_the_bound() {
     assert!(inbox[0].1.contains("build it"), "{:?}", inbox[0].1);
     assert_ne!(first_delivery(&f, &id).await.0, "refused");
 }
+
+#[tokio::test]
+async fn tg17_enter_alone_submits_what_is_in_the_input_line() {
+    let (f, id) = idle(BOUND).await;
+    signal(&f, &id, "UserPromptSubmit").await;
+    assert!(matches!(
+        f.agents.enter(&id).await,
+        Err(agents::PromptError::Busy { .. })
+    ));
+    signal(&f, &id, "Stop").await;
+    f.until(|tree| status_of(tree, &id).kind == Kind::Idle)
+        .await;
+    f.agents.enter(&id).await.unwrap();
+    assert_eq!(until_typed(&f, 1).await, "\r");
+}
