@@ -488,9 +488,9 @@ impl Agents {
     pub async fn order_of_successor(&self, id: &str) -> Result<Option<String>, RpcError> {
         let id = id.to_owned();
         self.shared
-            .on_core(here!(), move |shared| -> Result<_, RpcError> {
-                let details = shared.rail().spawn_prompt(crate::rail::agent_id(&id)?)?;
-                let order = shared.node(&id)?.work();
+            .on_state(here!(), move |state| -> Result<_, RpcError> {
+                let details = state.rail().spawn_prompt(crate::rail::agent_id(&id)?)?;
+                let order = state.shared().node(&id)?.work();
                 Ok(order
                     .filter(|_| details.is_none())
                     .map(|order| crate::order::steer(&order, None)))

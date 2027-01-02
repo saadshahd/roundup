@@ -4,7 +4,7 @@
 
 roundup writes no code. Claude Code, Codex, OpenCode and Antigravity (agy) do the work in their own terminals; roundup brings you the next one that needs you, when you have capacity. No tab-checking.
 
-https://github.com/user-attachments/assets/c8faabfe-e099-4466-b145-775dad02394f
+![roundup on a Mac: a tag says the agent Upgrade Postgres is waiting. One click on its name at the top opens its terminal, one key answers it, and nobody is waiting until the next agent asks.](docs/readme-loop.gif)
 
 ```sh
 curl -fsSL https://roundup.sh/install | sh
@@ -24,7 +24,7 @@ Not for you if you want an assistant that writes code itself, or if you are not 
 
 | Today | With roundup |
 |---|---|
-| You lose track of which terminal is blocked on a prompt. | Each agent keeps its own terminal. ⌃⌘J opens the next one that needs you. |
+| You lose track of which terminal is blocked on a prompt. | Each agent keeps its own terminal. Click the name at the top to open the next one that needs you. |
 | You scan five windows for the one that is waiting. | The one that needs you comes to you; the rest wait. |
 | Alerts and context switches break your flow. | Nothing pushes at you. You pull the next one when you have capacity. |
 
