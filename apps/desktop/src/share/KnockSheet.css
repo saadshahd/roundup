@@ -86,3 +86,29 @@
   font-family: var(--font-mono);
   font-size: var(--text-small);
 }
+
+.tokens-sheet {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.tokens-sheet dt,
+.tokens-sheet dd {
+  margin: 0;
+}
+
+.tokens-sheet dd,
+.tokens-sheet li span:last-child {
+  text-align: end;
+}
+
+.tokens-sheet li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
