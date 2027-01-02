@@ -2,7 +2,7 @@
 
 Module: `crates/agents` (`src/claude_code/`, Rail store), `crates/contracts` and every caller, `packages/contracts/`, `apps/desktop/src` (`rail/`). Ids: WTK1, WTK2, WTK3, WTK4. Work Issue: [#13316](https://github.com/saadshahd/roundup/issues/13316). Observer: Rust tests on recorded transcripts and `engines.status` fixtures; Vitest against the fake App. None starts a real Engine.
 
-Owner's words: "add token consumtion per workstream. I want be able to see the total tokens and how much des that take from the total limit in percentage. both in relative and absolute". Today `engines.status` gives each Engine's limits as percent left (`EngineLimit.remaining_pct`), never in tokens, and no surface says which Workstream spent them. Related, not amended: the Door's context fill (#13312) is one Agent's context window; this is tokens spent against the plan's limit.
+Owner's words: "add token consumption per workstream. I want be able to see the total tokens and how much des that take from the total limit in percentage. both in relative and absolute". Today `engines.status` gives each Engine's limits as percent left (`EngineLimit.remaining_pct`), never in tokens, and no surface says which Workstream spent them. Related, not amended: the Door's context fill (#13312) is one Agent's context window; this is tokens spent against the plan's limit.
 
 Decided here (owner's open questions, settled for the build):
 
