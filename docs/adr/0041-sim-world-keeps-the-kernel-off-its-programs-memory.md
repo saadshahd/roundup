@@ -14,4 +14,4 @@ The two `vm` settings are the machine's, like the one of ADR 0040, and are left 
 
 One wait is left. When a program outside the world moves a process to another cgroup, a `fork` in the world waits for the kernel's one lock on cgroup membership (`cgroup_css_set_fork`). It made 1 of 291 traced pairs differ on a server that also ran CI jobs. Only a change to how the whole machine mounts its cgroups would stop it, so it stays.
 
-On that server, with 6 busy loops on the two CPUs of the test, SIM12 failed 17 of 25 times before and 0 of 50 after.
+On that server, with 6 busy loops on the two CPUs of the test, SIM12 failed 17 of 25 times before. After, it failed 0 of 100 times with `claude` installed and 2 of 150 without. Those 2 runs were not traced; the wait above is the likely cause.
