@@ -1,0 +1,12 @@
+# An Agent id sent as an integer is the Agent of that id (AI13571)
+
+Module: `crates/contracts` (`agent/`, the params with `id: String` or `agent: String`, including `NodeId` and `CheckReportParams`), `crates/rup` (`src/mcp/`). Terms: Agent (`GLOSSARY.md`). Specification for [#13571](https://github.com/saadshahd/roundup/issues/13571): `agent.checkReport` with `{"agent":38,...}` and `agent.stop` with `{"id":38}` failed with `invalid params: invalid type: integer `38`, expected a string (code -32602)`. Ids: AI13571. Contract change (rule 4): every Agent method whose params carry an Agent id as `String` also takes an integer; every caller changes in the same PR. No error-code change. Laws M1 to M10 untouched. `rail.tree` shows an Agent's `id` as a number, so a caller that copies it sends an integer; this is the mirror of `scenarios/terminal-id-as-integer.md` (TI13135), `scenarios/todo-id-as-text.md` (TIS1) and `scenarios/report-field-types.md` (RDT1).
+
+## Checks on main
+
+1. `crates/contracts/src/agent/launch.rs`, `CheckReportParams` and the params with `id: String`; `crates/contracts/src/agent/` for the others.
+2. `scenarios/terminal-id-as-integer.md`, heading **TI13135**: an integer or a string of digits is the same id, anything else is `INVALID_PARAMS`.
+
+## Scenarios
+
+**AI13571 an Agent id sent as an integer is the Agent of that id.** Given a running Agent with id 38, when `agent.stop` is called with `id` as the integer `38` or the string `"38"`, or `agent.checkReport` with `agent` as the integer `38` or the string `"38"`, then each pair reaches the same Agent with the same result, and the generated schema of `id` and `agent` allows an integer or a string of digits. Every other Agent method whose params carry an Agent id as a string takes the integer the same way. Given the id as `"abc"`, `"-1"`, `"5.5"`, `""`, `" 38"`, `1.5`, `true` or `null`, then the call is `INVALID_PARAMS` and nothing is stopped, checked or stored. Given an integer that is no Agent, then the answer is byte-for-byte that of the same id as a string. Tests: `ai13571_an_agent_id_given_as_an_integer_is_the_same_agent` (`agent.stop` and `agent.checkReport`, each with `38` and `"38"`) and `ai13571_an_agent_id_that_is_no_number_is_refused` in `crates/rupd/tests`, over an in-process Daemon, real Agents on a fake `claude`; `ai13571_no_agent_param_takes_only_a_string_id` in `crates/contracts/tests` fails for any Agent params struct whose id schema lacks the integer form; the Agent snapshots of `crates/rup/src/mcp/c4_policy.rs` move with the schema.

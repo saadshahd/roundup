@@ -18,14 +18,17 @@ impl Durable {
 }
 
 impl Shared {
-    pub(crate) async fn keep_record(&self) {
+    pub(crate) async fn keep_record(self: &Arc<Self>) {
         let durable = &self.rail_view.durable;
         let mut kept = durable.kept.lock().await;
         let recorded = durable.recorded();
         if *kept == recorded {
             return;
         }
-        let Some(log) = self.rail().write_ahead_log() else {
+        let log = self
+            .on_state(crate::core::here!(), |state| state.rail().write_ahead_log())
+            .await;
+        let Some(log) = log else {
             return;
         };
         let synced = crate::lane::unlaned()
