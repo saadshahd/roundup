@@ -51,7 +51,7 @@ impl Pads {
         ctx: &Ctx,
         workstream: &str,
         at: i64,
-        orders: &[String],
+        needed: &[String],
     ) -> Result<Settled, Error> {
         let store = self.store()?;
         let settled = store.atomically(|tx| {
@@ -71,7 +71,7 @@ impl Pads {
                 return Ok(none);
             }
             let spared =
-                |pad: &Pad| pad.kept || orders.iter().any(|order| names_pad(order, &pad.name));
+                |pad: &Pad| pad.kept || needed.iter().any(|text| names_pad(text, &pad.name));
             let kept =
                 u32::try_from(home.iter().filter(|pad| spared(pad)).count()).unwrap_or(u32::MAX);
             let record = self.clear_each(

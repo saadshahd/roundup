@@ -45,6 +45,10 @@ impl Agents {
         let _ = self.shared.events.stall.set(observer);
     }
 
+    pub fn observe_prompts(&self, observer: crate::PromptObserver) {
+        let _ = self.shared.events.inbox.prompted.set(observer);
+    }
+
     pub fn observe_inbox(&self, observer: crate::InboxObserver) {
         let shared = Arc::downgrade(&self.shared);
         let _ = self

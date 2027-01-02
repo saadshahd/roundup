@@ -25,6 +25,12 @@ fn owe(inner: &Inner, agent: &str, ids: impl IntoIterator<Item = u32>) {
         .extend(ids);
 }
 
+pub(crate) fn is_owed(inner: &Inner, agent: &str, id: u32) -> bool {
+    lock(&inner.owed_confirmations)
+        .get(agent)
+        .is_some_and(|ids| ids.contains(&id))
+}
+
 pub(crate) fn confirm_owed(inner: &Inner) -> bool {
     let owed = std::mem::take(&mut *lock(&inner.owed_confirmations));
     for (agent, ids) in owed {

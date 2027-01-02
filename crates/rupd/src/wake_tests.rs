@@ -794,3 +794,56 @@ async fn ise8838g_an_idle_ended_waiter_is_woken_on_the_deadline_and_on_a_finish(
         );
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn ap2b_a_wake_reaches_a_waiter_resting_at_done_and_not_an_ended_one() {
+    for (terminal, told) in [(Some("t-1"), 1), (None, 0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let origin = tokio::time::Instant::now();
+        let clock: messages::Clock =
+            Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+        let (daemon, _watchers, state, messages) =
+            crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+        *state.nodes.lock() = vec![
+            working_node("1", "waiter", 1_000_000),
+            working_node("2", "alpha", 1_000_000),
+        ];
+        let waker = waker_of(&daemon, &messages);
+        let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+        settle().await;
+        let waiter = Actor {
+            kind: ActorKind::Agent,
+            id: "1".into(),
+            parent: None,
+        };
+        let asked = WakeParams {
+            ids: vec!["2".into()],
+            any: None,
+            within: Some(5),
+        };
+        assert!(!waker.ask(&waiter, asked).await.unwrap().fired);
+        settle().await;
+        for node in state.nodes.lock().iter_mut() {
+            let waits = node.id == "1";
+            let door = node.door_mut().unwrap();
+            door.status.as_mut().unwrap().kind = if waits { Kind::Done } else { Kind::Idle };
+            if waits {
+                door.terminal_id = terminal.map(str::to_owned);
+            }
+        }
+        tokio::time::advance(Duration::from_secs(5 * 60)).await;
+        settle().await;
+        let notes: Vec<contracts::message::Message> = daemon
+            .reader()
+            .call(
+                "message",
+                "message.list",
+                serde_json::json!({"to": "1"}),
+                Actor::daemon(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(notes.len(), told, "{terminal:?}");
+        task.abort();
+    }
+}

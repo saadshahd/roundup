@@ -437,9 +437,13 @@ async fn scl9784a_a_delivered_order_carries_the_key_and_delivery() {
 
 impl Run {
     async fn pad(&self, name: &str) {
+        self.pad_by(&self.door, name).await;
+    }
+
+    async fn pad_by(&self, writer: &str, name: &str) {
         as_door(
             &self.daemon,
-            &self.door,
+            writer,
             "pad.create",
             json!({"name": name, "text": "notes"}),
         )
@@ -484,6 +488,21 @@ async fn scl11244a_a_pad_an_open_jobs_order_names_stays_and_an_unnamed_pad_leave
     run.open_job_settled(&job).await;
     assert_eq!(run.notes("[settled]").await.len(), 1);
     assert_eq!(run.pad_names().await, ["audit"]);
+}
+
+#[tokio::test]
+async fn pu15_a_settle_keeps_what_a_pickup_of_a_stopped_agent_needs() {
+    let run = Run::start().await;
+    run.pad("audit").await;
+    run.pad("scratch").await;
+    let job = run.job_ordering("Read the Pad audit").await;
+    let note = format!("note-{job}");
+    run.pad_by(&job, &note).await;
+    run.stop(&job).await;
+    call(&run.daemon, "agent.stop", json!({"id": job})).await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+    assert_eq!(run.pad_names().await, ["audit".to_owned(), note]);
 }
 
 #[tokio::test]
@@ -712,4 +731,24 @@ async fn sc12023d_a_message_to_an_ended_child_does_not_hide_its_siblings_end() {
     assert_eq!(stopped.len(), 1);
     let name = run.name(&done).await;
     assert!(stopped[0]["body"].as_str().unwrap().contains(&name));
+}
+
+#[tokio::test]
+async fn ap2b_a_door_resting_at_done_is_told_its_children_settled() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let attempt = run.attempt(&run.door).await;
+    let payload = json!({"hook_event_name":"SessionEnd","reason":"other"});
+    let signal = json!({"id":run.door,"attempt":attempt,"payload":payload});
+    call(&run.daemon, "agent.signal", signal).await;
+    let reader = run.daemon.reader();
+    let state = reader.load_state().await.unwrap();
+    let door = state.node(&run.door).unwrap();
+    assert_eq!(door.status.as_ref().unwrap().kind, contracts::Kind::Done);
+    assert!(door.terminal_id.is_some());
+
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
 }

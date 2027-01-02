@@ -423,6 +423,7 @@ impl Agents {
                 Ok((rail.has_conversation(agent)?, parked))
             })
             .await?;
+        let named = kind == NodeKind::Agent && parked.base.name != crate::name::UNNAMED;
         let own = model.is_some() || effort.is_some();
         let named_engine = engine;
         let resumes = saved && matches!(first, First::Saved);
@@ -538,7 +539,7 @@ impl Agents {
                     Slot::Starting {
                         attempt: attempt.clone(),
                         since: (state.shared().clock)(),
-                        named: false,
+                        named,
                         parked: VecDeque::new(),
                     },
                 );

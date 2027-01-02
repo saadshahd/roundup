@@ -1,6 +1,8 @@
 use super::*;
 
 pub type InboxObserver = Arc<dyn Fn(&str, &[u32]) + Send + Sync>;
+pub type PromptObserver =
+    Arc<dyn Fn(&str, &str) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 type ReadCursor = (PathBuf, Arc<Mutex<u64>>);
 pub(crate) type GrownObserver = Arc<dyn Fn(&str, &Path) + Send + Sync>;
@@ -11,6 +13,7 @@ pub(crate) struct InboxState {
     pub(crate) transcripts: Mutex<HashMap<String, ReadCursor>>,
     pub(super) watches: Mutex<HashMap<String, crate::file_stream::Handle>>,
     pub(crate) observer: std::sync::OnceLock<InboxObserver>,
+    pub(crate) prompted: std::sync::OnceLock<PromptObserver>,
     pub(crate) grown: std::sync::OnceLock<GrownObserver>,
 }
 
